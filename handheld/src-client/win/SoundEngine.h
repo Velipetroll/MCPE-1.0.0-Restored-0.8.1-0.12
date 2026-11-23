@@ -8,6 +8,7 @@
 #ifdef HAS_OPENAL
 #include <AL/al.h>
 #include <AL/alc.h>
+#include "FsbDecoder.h"
 extern "C" {
     extern const unsigned char PCM_click[];
     extern const unsigned char PCM_grass1[];
@@ -89,20 +90,31 @@ inline void fillFromPcm(ALuint buf, const unsigned char* pcmPtr) {
     alBufferData(buf, fmt, pcmPtr + 16, static_cast<ALsizei>(length * channels * bytesPerSample), sampleRate);
 }
 
+inline void loadFsbOrFallback(ALuint buf, const char* fsbPath, const unsigned char* fallbackPcm) {
+    std::vector<int16_t> pcm;
+    int sr = 22050, ch = 1;
+    if (FsbDecoder::decodeFadpcmFile(fsbPath, pcm, sr, ch)) {
+        ALenum fmt = (ch > 1) ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
+        alBufferData(buf, fmt, pcm.data(), static_cast<ALsizei>(pcm.size() * sizeof(int16_t)), sr);
+        return;
+    }
+    fillFromPcm(buf, fallbackPcm);
+}
+
 inline void generateSounds(State& s) {
     const int SR = 22050;
 
-    fillFromPcm(s.buffers[SND_CLICK], PCM_click);
-    fillFromPcm(s.buffers[SND_STEP], PCM_grass1);
-    fillFromPcm(s.buffers[SND_DIG], PCM_stone1);
-    fillFromPcm(s.buffers[SND_PLACE], PCM_wood1);
-    fillFromPcm(s.buffers[SND_HURT], PCM_hurt);
-    fillFromPcm(s.buffers[SND_EXPLODE], PCM_explode);
-    fillFromPcm(s.buffers[SND_BOW], PCM_bow);
-    fillFromPcm(s.buffers[SND_EAT], PCM_eat1);
-    fillFromPcm(s.buffers[SND_DOOR], PCM_door_open);
-    fillFromPcm(s.buffers[SND_ORB], PCM_pop);
-    fillFromPcm(s.buffers[SND_FIZZ], PCM_ignite);
+    loadFsbOrFallback(s.buffers[SND_CLICK], "assets/sounds/random/click.fsb", PCM_click);
+    loadFsbOrFallback(s.buffers[SND_STEP], "assets/sounds/step/grass1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_DIG], "assets/sounds/step/stone1.fsb", PCM_stone1);
+    loadFsbOrFallback(s.buffers[SND_PLACE], "assets/sounds/step/wood1.fsb", PCM_wood1);
+    loadFsbOrFallback(s.buffers[SND_HURT], "assets/sounds/random/hurt.fsb", PCM_hurt);
+    loadFsbOrFallback(s.buffers[SND_EXPLODE], "assets/sounds/random/explode1.fsb", PCM_explode);
+    loadFsbOrFallback(s.buffers[SND_BOW], "assets/sounds/random/bow.fsb", PCM_bow);
+    loadFsbOrFallback(s.buffers[SND_EAT], "assets/sounds/random/eat1.fsb", PCM_eat1);
+    loadFsbOrFallback(s.buffers[SND_DOOR], "assets/sounds/random/door_open.fsb", PCM_door_open);
+    loadFsbOrFallback(s.buffers[SND_ORB], "assets/sounds/random/orb.fsb", PCM_pop);
+    loadFsbOrFallback(s.buffers[SND_FIZZ], "assets/sounds/fire/ignite.fsb", PCM_ignite);
 
     // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
     {
