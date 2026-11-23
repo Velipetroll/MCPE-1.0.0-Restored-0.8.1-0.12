@@ -3,6 +3,7 @@
 #include "world/item/ItemInstance.h"
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -148,4 +149,13 @@ struct GuiContext {
 	void resumeGame();
 	void quitToTitle();
 	void requestQuit();
+
+	std::function<void(const std::string& name, float volume, float pitch)> onPlayUISound;
+	std::function<void(const std::string& eventName, float x, float y, float z)> onPlayIndividualSound;
+	void playUISound(const std::string& name, float volume = 1.0f, float pitch = 1.0f) const {
+		if (onPlayUISound) onPlayUISound(name, volume, pitch);
+	}
+	void playIndividualSound(const std::string& eventName, float x, float y, float z) const {
+		if (onPlayIndividualSound) onPlayIndividualSound(eventName, x, y, z);
+	}
 };

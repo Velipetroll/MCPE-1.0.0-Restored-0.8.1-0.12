@@ -75,8 +75,14 @@ struct WorldMobEntity {
 	float lavaHurtCooldown = 0.0f;
 	bool onGround = false;
 	bool inWater = false;
+	bool headInWater = false;
+	bool wasOnFire = false;
 	bool isSheared = false;
 	uint8_t woolColor = 0;
+	float ambientTickAccum = 0.0f;
+	int ambientSoundTime = -80;
+	float nextStepDist = 1.0f;
+	float fallDistance = 0.0f;
 
 	bool isHostile() const;
 	float halfWidth() const;

@@ -174,15 +174,18 @@ namespace {
 		for (int r = 0; r < 3; ++r) {
 			for (int c = 0; c < 9; ++c) {
 				if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
-					int idx = 9 + r * 9 + c;
-					handlePcNormalSlotClick(ctx->inventorySlots[static_cast<size_t>(idx)], carried, button);
+					if (handlePcNormalSlotClick(ctx->inventorySlots[static_cast<size_t>(9 + r * 9 + c)], carried, button)) {
+						ctx->playUISound("random.pop2", 1.0f, 0.3f);
+					}
 					return true;
 				}
 			}
 		}
 		for (int c = 0; c < 9; ++c) {
 			if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
-				handlePcNormalSlotClick(ctx->inventorySlots[static_cast<size_t>(c)], carried, button);
+				if (handlePcNormalSlotClick(ctx->inventorySlots[static_cast<size_t>(c)], carried, button)) {
+					ctx->playUISound("random.pop2", 1.0f, 0.3f);
+				}
 				return true;
 			}
 		}
@@ -847,7 +850,9 @@ void InventoryScreen::mouseClicked(int x, int y, int button) {
 		for (int i = 0; i < 4; ++i) {
 			if (pointInSlot(x, y, px + 8, py + 8 + i * 18)) {
 				if (carried.isNull() || getArmorSlotForItem(carried) == i) {
-					handlePcNormalSlotClick(context->armorSlots[static_cast<size_t>(i)], carried, button);
+					if (handlePcNormalSlotClick(context->armorSlots[static_cast<size_t>(i)], carried, button)) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
 				}
 				return;
 			}
@@ -857,6 +862,7 @@ void InventoryScreen::mouseClicked(int x, int y, int button) {
 			for (int c = 0; c < 2; ++c) {
 				if (pointInSlot(x, y, px + 98 + c * 18, py + 18 + r * 18)) {
 					if (handlePcNormalSlotClick(mCraftGrid.at(r * 2 + c), carried, button)) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 						updateCraftingResult();
 					}
 					return;
@@ -866,6 +872,7 @@ void InventoryScreen::mouseClicked(int x, int y, int button) {
 
 		if (pointInSlot(x, y, px + 154, py + 28)) {
 			if (handlePcResultSlotClick(mResultSlot, carried, mCraftGrid)) {
+				context->playUISound("random.pop2", 1.0f, 0.3f);
 				updateCraftingResult();
 			}
 			return;
@@ -893,6 +900,7 @@ void InventoryScreen::mouseReleased(int x, int y, int button) {
 				mSelectedItem = invIdx;
 				int hbSlot = std::max(0, std::min(8, context->selectedHotbarSlot));
 				std::swap(context->inventorySlots[static_cast<size_t>(hbSlot)], context->inventorySlots[static_cast<size_t>(invIdx)]);
+				context->playUISound("random.pop2", 1.0f, 0.3f);
 			}
 		}
 	}
@@ -1821,9 +1829,12 @@ void CreativeInventoryScreen::mouseClicked(int x, int y, int button) {
 			if (pointInSlot(x, y, px + 8 + c * 18, py + 112)) {
 				ItemInstance& slot = context->inventorySlots[static_cast<size_t>(c)];
 				if (button == 1 && mCarriedItem.isNull()) {
-					slot.setNull();
-				} else {
-					handlePcNormalSlotClick(slot, mCarriedItem, button);
+					if (!slot.isNull()) {
+						slot.setNull();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+				} else if (handlePcNormalSlotClick(slot, mCarriedItem, button)) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
 				}
 				context->selectedHotbarSlot = c;
 				return;
@@ -1862,11 +1873,13 @@ void CreativeInventoryScreen::mouseReleased(int x, int y, int button) {
 				}
 				if (foundSlot >= 0) {
 					context->selectedHotbarSlot = foundSlot;
+					context->playUISound("random.pop2", 1.0f, 0.3f);
 				} else {
 					int hbSlot = std::max(0, std::min(8, context->selectedHotbarSlot));
 					ItemInstance equip(chosen);
 					equip.set(1);
 					context->inventorySlots[static_cast<size_t>(hbSlot)] = equip;
+					context->playUISound("random.pop2", 1.0f, 0.3f);
 				}
 			}
 		}
@@ -2240,6 +2253,7 @@ void PaneCraftingScreen::mouseClicked(int x, int y, int button) {
 			for (int c = 0; c < 3; ++c) {
 				if (pointInSlot(x, y, px + 30 + c * 18, py + 17 + r * 18)) {
 					if (handlePcNormalSlotClick(mCraftGrid.at(r * 3 + c), mCarriedItem, button)) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 						updateCraftingResult();
 					}
 					return;
@@ -2249,6 +2263,7 @@ void PaneCraftingScreen::mouseClicked(int x, int y, int button) {
 
 		if (pointInSlot(x, y, px + 124, py + 35)) {
 			if (handlePcResultSlotClick(mResultSlot, mCarriedItem, mCraftGrid)) {
+				context->playUISound("random.pop2", 1.0f, 0.3f);
 				updateCraftingResult();
 			}
 			return;
@@ -2296,6 +2311,7 @@ void PaneCraftingScreen::buttonClicked(Button* button) {
 				if (Item::mCake && active.result.getId() == Item::mCake->getId() && Item::mBucket) {
 					context->addItemToInventory(ItemInstance(Item::mBucket, 3, 0));
 				}
+				context->playUISound("random.pop2", 1.0f, 0.3f);
 				recheckRecipes();
 			}
 		}
@@ -2813,7 +2829,10 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 
 			if (x >= inX && x < inX + 32 && y >= inY && y < inY + 32) {
 				if (mSelectedSlot == 0 && !fd.input.isNull()) {
+					int prevCnt = static_cast<int>(fd.input.getStackSize());
 					ItemInstance rem = context->addItemToInventoryRemainder(fd.input);
+					int newCnt = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+					if (newCnt < prevCnt) context->playUISound("random.pop2", 1.0f, 0.3f);
 					fd.input = rem;
 				}
 				mSelectedSlot = 0;
@@ -2821,7 +2840,10 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 			}
 			if (x >= fuelX && x < fuelX + 32 && y >= fuelY && y < fuelY + 32) {
 				if (mSelectedSlot == 1 && !fd.fuel.isNull()) {
+					int prevCnt = static_cast<int>(fd.fuel.getStackSize());
 					ItemInstance rem = context->addItemToInventoryRemainder(fd.fuel);
+					int newCnt = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+					if (newCnt < prevCnt) context->playUISound("random.pop2", 1.0f, 0.3f);
 					fd.fuel = rem;
 				}
 				mSelectedSlot = 1;
@@ -2835,6 +2857,7 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 					int afterCount = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
 					int taken = beforeCount - afterCount;
 					if (taken > 0) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 						grantFurnaceSmeltXp(context, takenSample, taken);
 					}
 					fd.output = rem;
@@ -2853,11 +2876,15 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 		FurnaceData& fd = context->furnaces[mPos];
 
 		if (pointInSlot(x, y, px + 56, py + 17)) {
-			handlePcNormalSlotClick(fd.input, mCarriedItem, button);
+			if (handlePcNormalSlotClick(fd.input, mCarriedItem, button)) {
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
 			return;
 		}
 		if (pointInSlot(x, y, px + 56, py + 53)) {
-			handlePcNormalSlotClick(fd.fuel, mCarriedItem, button);
+			if (handlePcNormalSlotClick(fd.fuel, mCarriedItem, button)) {
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
 			return;
 		}
 		if (pointInSlot(x, y, px + 116, py + 35)) {
@@ -2865,6 +2892,7 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 				ItemInstance takenSample(fd.output);
 				int beforeCount = static_cast<int>(fd.output.getStackSize());
 				if (handleTakeOnlySlotClick(fd.output, mCarriedItem)) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
 					int afterCount = fd.output.isNull() ? 0 : static_cast<int>(fd.output.getStackSize());
 					int taken = beforeCount - afterCount;
 					if (taken > 0) {
@@ -2896,6 +2924,7 @@ void FurnaceScreen::mouseReleased(int x, int y, int button) {
 					FurnaceData& fd = context->furnaces[mPos];
 					bool isSmeltable = !getSmeltingResult(src).isNull();
 					bool isFuel = getFuelBurnSeconds(src) > 0.0f;
+					int prevSrc = static_cast<int>(src.getStackSize());
 					if (mSelectedSlot == 1 && isFuel) {
 						transferItemStackOrMerge(src, fd.fuel);
 					} else if (mSelectedSlot == 0 && isSmeltable) {
@@ -2908,6 +2937,10 @@ void FurnaceScreen::mouseReleased(int x, int y, int button) {
 						transferItemStackOrMerge(src, fd.fuel);
 					} else {
 						transferItemStackOrMerge(src, (mSelectedSlot == 1) ? fd.fuel : fd.input);
+					}
+					int afterSrc = src.isNull() ? 0 : static_cast<int>(src.getStackSize());
+					if (afterSrc < prevSrc) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 					}
 				}
 			}
@@ -2944,11 +2977,14 @@ ChestScreen::ChestScreen(const BlockCoordKey& primaryPos, bool isDouble, const B
 	, mIsDouble(isDouble) {}
 
 void ChestScreen::closeScreen() {
-	if (context && !mCarriedItem.isNull()) {
-		context->addItemToInventory(mCarriedItem);
-		mCarriedItem.setNull();
+	if (context) {
+		context->playIndividualSound("chest.closed", mPrimaryPos.x + 0.5f, mPrimaryPos.y + 0.5f, mPrimaryPos.z + 0.5f);
+		if (!mCarriedItem.isNull()) {
+			context->addItemToInventory(mCarriedItem);
+			mCarriedItem.setNull();
+		}
+		context->startGame();
 	}
-	if (context) context->startGame();
 }
 
 void ChestScreen::init() {
@@ -3103,7 +3139,9 @@ void ChestScreen::mouseClicked(int x, int y, int button) {
 				int sy = paneY + 4 + (i / cols) * slotSize;
 				if (sy + slotSize > paneY + paneH) break;
 				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
-					moveIntoChest(context->inventorySlots[i]);
+					if (moveIntoChest(context->inventorySlots[i])) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
 					return;
 				}
 			}
@@ -3116,6 +3154,7 @@ void ChestScreen::mouseClicked(int x, int y, int button) {
 					ItemInstance& src = (i < 27) ? primary.slots[static_cast<size_t>(i)] : secondary->slots[static_cast<size_t>(i - 27)];
 					if (!src.isNull() && context->addItemToInventory(src)) {
 						src.setNull();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 					}
 					return;
 				}
@@ -3136,10 +3175,14 @@ void ChestScreen::mouseClicked(int x, int y, int button) {
 			for (int c = 0; c < 9; ++c) {
 				if (pointInSlot(x, y, px + 8 + c * 18, py + 18 + r * 18)) {
 					if (r < 3) {
-						handlePcNormalSlotClick(primary.slots[static_cast<size_t>(r * 9 + c)], mCarriedItem, button);
+						if (handlePcNormalSlotClick(primary.slots[static_cast<size_t>(r * 9 + c)], mCarriedItem, button)) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
 					} else if (mIsDouble) {
 						ChestData& secondary = context->chests[mSecondaryPos];
-						handlePcNormalSlotClick(secondary.slots[static_cast<size_t>((r - 3) * 9 + c)], mCarriedItem, button);
+						if (handlePcNormalSlotClick(secondary.slots[static_cast<size_t>((r - 3) * 9 + c)], mCarriedItem, button)) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
 					}
 					return;
 				}

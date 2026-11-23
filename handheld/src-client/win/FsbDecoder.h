@@ -65,7 +65,7 @@ inline bool decodeFadpcmFile(const std::string& path, std::vector<int16_t>& outP
     uint32_t nameSize    = rd32(&data[0x10]);
     uint32_t dataSize    = rd32(&data[0x14]);
     uint32_t codec       = rd32(&data[0x18]);
-    if (version != 1 || numStreams < 1 || codec != 0x10) return false;
+    if (version != 1 || numStreams < 1 || (codec != 0x10 && codec != 0x02)) return false;
 
     const size_t baseHeader = 0x3C;
     if (baseHeader + shSize + nameSize > data.size()) return false;
@@ -108,7 +108,24 @@ inline bool decodeFadpcmFile(const std::string& path, std::vector<int16_t>& outP
     size_t streamEnd = std::min(data.size(), baseHeader + shSize + nameSize + static_cast<size_t>(dataSize));
     if (streamEnd <= streamStart) return false;
 
-    // Frames are interleaved per channel: [ch0 frame][ch1 frame][ch0 frame]...
+    if (codec == 0x02) {
+        // PCM16 (little-endian interleaved int16)
+        const size_t bytesPerFrame = sizeof(int16_t) * static_cast<size_t>(channels);
+        const size_t availFrames = (streamEnd - streamStart) / bytesPerFrame;
+        const size_t frames = std::min<size_t>(availFrames, numSamples);
+        if (frames == 0) return false;
+        const size_t totalSamples = frames * static_cast<size_t>(channels);
+        outPcm.resize(totalSamples);
+        const uint8_t* src = &data[streamStart];
+        for (size_t i = 0; i < totalSamples; ++i) {
+            outPcm[i] = rd16s(src + i * 2);
+        }
+        outSampleRate = sampleRate;
+        outChannels = channels;
+        return true;
+    }
+
+    // FADPCM (codec == 0x10): Frames are interleaved per channel: [ch0 frame][ch1 frame][ch0 frame]...
     const size_t kFrame = 0x8C;
     const int kSamplesPerFrame = 256;
     std::vector<std::vector<int16_t>> chan(channels);

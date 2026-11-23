@@ -325,6 +325,22 @@ static float gBowPullTime = 0.0f;
 static bool gBowPulling = false;
 static int gPlayerFireTicks = 0;
 
+static std::string getBlockSoundTypeStr(BlockID bid) {
+	if (bid > 0 && bid < Block::NUM_BLOCK_TYPES && BlockGraphics::mBlocks[bid]) {
+		BlockSoundType st = BlockGraphics::mBlocks[bid]->getSoundType();
+		if (st == BlockSoundType::Silent) return "";
+		return BlockSoundTypeToString(st);
+	}
+	return "normal";
+}
+
+static void playBlockSoundEvent(const char* eventType, BlockID bid, float x, float y, float z) {
+	std::string bst = getBlockSoundTypeStr(bid);
+	if (!bst.empty()) {
+		SoundEngine::playBlockSound(eventType, bst, x, y, z);
+	}
+}
+
 struct FallingBlockEnt {
 	float x, y, z, vy, startY;
 	BlockID id;
@@ -534,8 +550,8 @@ public:
 
 			mPlayer = std::make_unique<Player>(*mLevel, gGuiContext.isCreative ? GameType::Creative : GameType::Survival);
 			mPlayer->setRegion(*mRegion);
-			mPlayer->mOnLevelUpSound = [](float volume) {
-				SoundEngine::play(SoundEngine::SND_LEVELUP, volume, 1.0f);
+			mPlayer->mOnLevelUpSound = [this](float volume) {
+				SoundEngine::playIndividualEvent("levelup", mCurrPos.x, mCurrPos.y, mCurrPos.z, volume, 1.0f, true);
 			};
 			mPlayer->mOnCompleteUsingItem = [this](const ItemInstance& completedItem) {
 				if (mUsingSlot >= 0 && mUsingSlot < 9) {
@@ -547,13 +563,15 @@ public:
 					}
 				}
 				if (completedItem.getUseAnimation() == UseAnimation::Eat) {
-					SoundEngine::play(SoundEngine::SND_BURP, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
+					SoundEngine::playIndividualEvent("burp", mCurrPos.x, mCurrPos.y, mCurrPos.z);
 				}
 				if (mPlayer) {
 					if (std::abs(mPlayer->mPos.x - mCurrPos.x) > 0.01f ||
 					    std::abs(mPlayer->mPos.y - mCurrPos.y) > 0.01f ||
 					    std::abs(mPlayer->mPos.z - mCurrPos.z) > 0.01f) {
+						SoundEngine::playEvent("mob.endermen.portal", mCurrPos.x, mCurrPos.y, mCurrPos.z, 1.0f, 1.0f);
 						teleportTo(mPlayer->mPos.x, mPlayer->mPos.y, mPlayer->mPos.z);
+						SoundEngine::playEvent("mob.endermen.portal", mPlayer->mPos.x, mPlayer->mPos.y, mPlayer->mPos.z, 1.0f, 1.0f);
 					}
 				}
 				mUsingSlot = -1;
@@ -806,15 +824,22 @@ public:
 			// Mob::causeFallDamage(fallDistance) (Mob.cpp L760-775)
 			int v3 = static_cast<int>(std::ceil(mFallDistance - 3.0f));
 			if (v3 > 0 && !gGuiContext.isCreative && !mIsFlying) {
-				SoundEngine::play(SoundEngine::SND_HURT, 0.75f, 1.0f);
+				SoundEngine::playEntitySound(v3 > 4 ? "fall.big" : "fall.small", "player",
+				                             mCurrPos.x, mCurrPos.y, mCurrPos.z);
 				int dealt = gGuiContext.applyDamage(v3, false);
 				if (dealt > 0) {
 					mHurtTime = 10;
 					mHurtDuration = 10;
 					mHurtDir = static_cast<float>((std::rand() % 2) * 180);
+					SoundEngine::playEntitySound(mWasInWater ? "hurt.in.water" : "hurt", "player",
+					                             mCurrPos.x, mCurrPos.y, mCurrPos.z);
 				}
 				if (tileID > 0) {
-					SoundEngine::play(SoundEngine::SND_STEP, 0.5f, 0.75f);
+					std::string bst = getBlockSoundTypeStr(tileID);
+					if (!bst.empty()) {
+						SoundEngine::playInteractiveSound("fall", "player", bst,
+						                                  mCurrPos.x, mCurrPos.y - 0.2f - mHeightOffset, mCurrPos.z);
+					}
 				}
 			}
 			mFallDistance = 0.0f;
@@ -889,10 +914,9 @@ public:
 				const int curUseDur = mPlayer->getItemUseDuration();
 				if (prevUseDur <= 26 && (curUseDur & 3) == 0 && curUseDur > 0) {
 					if (usingAnim == UseAnimation::Drink) {
-						SoundEngine::play(SoundEngine::SND_DRINK, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
+						SoundEngine::playEntitySound("drink", "player", mCurrPos.x, mCurrPos.y, mCurrPos.z);
 					} else {
-						SoundEngine::play(SoundEngine::SND_EAT, 0.5f + ParticleSystem::rand01() * 1.0f,
-						                  0.8f + ParticleSystem::rand01() * 0.4f);
+						SoundEngine::playEntitySound("eat", "player", mCurrPos.x, mCurrPos.y, mCurrPos.z);
 					}
 				}
 			}
@@ -902,7 +926,8 @@ public:
 				mHurtTime = mPlayer->mHurtTime;
 				mHurtDuration = mPlayer->mHurtDuration;
 				mHurtDir = mPlayer->mHurtDir;
-				SoundEngine::play(SoundEngine::SND_HURT, 0.8f);
+				SoundEngine::playEntitySound(mWasInWater ? "hurt.in.water" : "hurt", "player",
+				                             mCurrPos.x, mCurrPos.y, mCurrPos.z);
 			}
 			syncPlayerTransform();
 		}
@@ -977,7 +1002,14 @@ public:
 		}
 
 		// Entity::baseTick() (Entity.cpp L893-929): check water, reset fallDistance
+		bool prevInWater = mWasInWater;
 		if (isInWater(true)) {
+			if (!prevInWater) {
+				float splashVol = std::min(1.0f, std::sqrt(mPosDelta.x * mPosDelta.x * 0.2f + mPosDelta.y * mPosDelta.y + mPosDelta.z * mPosDelta.z * 0.2f) * 0.2f);
+				SoundEngine::playEntitySoundVolume("splash", "player",
+				                                   mCurrPos.x, mCurrPos.y - mHeightOffset * 0.5f, mCurrPos.z,
+				                                   splashVol);
+			}
 			mFallDistance = 0.0f;
 			mWasInWater = true;
 		} else {
@@ -1111,6 +1143,24 @@ public:
 			if (v7 || v8) {
 				mPosDelta.y += 0.04f;
 			} else if (mOnGround) {
+				BlockPos jumpBlkPos(Math::floor(mCurrPos.x), Math::floor(mCurrPos.y - 0.2f - mHeightOffset), Math::floor(mCurrPos.z));
+				BlockID jumpBlkId = getRegion().getBlockID(jumpBlkPos);
+				if (jumpBlkId == 0) {
+					BlockID belowId = getRegion().getBlockID(jumpBlkPos.below());
+					BlockID fenceId = Block::mFence ? Block::mFence->mID : BlockID(85);
+					BlockID gateId = Block::mFenceGateOak ? Block::mFenceGateOak->mID : BlockID(107);
+					BlockID wallId = Block::mCobblestoneWall ? Block::mCobblestoneWall->mID : BlockID(139);
+					if (belowId == fenceId || belowId == gateId || belowId == wallId) {
+						jumpBlkId = belowId;
+					}
+				}
+				if (jumpBlkId > 0) {
+					std::string bst = getBlockSoundTypeStr(jumpBlkId);
+					if (!bst.empty()) {
+						SoundEngine::playInteractiveSound("jump", "player", bst,
+						                                  mCurrPos.x, mCurrPos.y - mHeightOffset, mCurrPos.z);
+					}
+				}
 				if (mPlayer) {
 					mPlayer->mPosDelta = mPosDelta;
 					mPlayer->mRot.y = static_cast<float>(yaw - 90.0);
@@ -1409,6 +1459,7 @@ void Camera::move(const Vec3& posIn) {
 	}
 
 	float startPosX = mCurrPos.x;
+	float startPosY = mCurrPos.y;
 	float startPosZ = mCurrPos.z;
 
 	// Entity.cpp L518-526: web slow-down
@@ -1606,12 +1657,18 @@ void Camera::move(const Vec3& posIn) {
 		mPosDelta.z = 0.0f;
 	}
 
-	// Entity.cpp L744-767: walkDist (field_BC) accumulation & step sounds when !v34 (not sneaking on ground)
-	if (!v34 && !mIsFlying) {
+	// Entity.cpp L744-767: walkDist (field_BC) accumulation & step/swim/ladder sounds
+	if (!mIsFlying) {
 		float dxMoved = mCurrPos.x - startPosX;
+		float dyMoved = mCurrPos.y - startPosY;
 		float dzMoved = mCurrPos.z - startPosZ;
-		float v86 = std::sqrt(dxMoved * dxMoved + dzMoved * dzMoved);
-		mCurrWalkDist += v86 * 0.6f;
+		bool onLadderNow = onLadder();
+		float v86 = onLadderNow
+			? std::sqrt(dxMoved * dxMoved + dyMoved * dyMoved + dzMoved * dzMoved)
+			: std::sqrt(dxMoved * dxMoved + dzMoved * dzMoved);
+		if (!v34 || onLadderNow || mWasInWater) {
+			mCurrWalkDist += v86 * 0.6f;
+		}
 		int v87 = Math::floor(mCurrPos.x);
 		int v88 = Math::floor((mCurrPos.y - 0.2f) - mHeightOffset);
 		int v89 = Math::floor(mCurrPos.z);
@@ -1625,22 +1682,25 @@ void Camera::move(const Vec3& posIn) {
 				v90 = belowId;
 			}
 		}
-		if (mCurrWalkDist > static_cast<float>(mNextStepSound) && v90 > 0) {
+		if (mCurrWalkDist > static_cast<float>(mNextStepSound)) {
 			mNextStepSound = static_cast<int>(mCurrWalkDist) + 1;
-			const Block* stepBlk = Block::mBlocks[v90];
-			if (stepBlk && !stepBlk->getMaterial().isLiquid()) {
-				SoundEngine::SoundId stepSnd = SoundEngine::SND_STEP_STONE;
-				const Material& mat = stepBlk->getMaterial();
-				if (mat.isType(MaterialType::Dirt) || mat.isType(MaterialType::Leaves) || mat.isType(MaterialType::Plant) || mat.isType(MaterialType::TopSnow) || mat.isType(MaterialType::Snow)) {
-					stepSnd = SoundEngine::SND_STEP_GRASS;
-				} else if (mat.isType(MaterialType::Wood) || mat.isType(MaterialType::Cake)) {
-					stepSnd = SoundEngine::SND_STEP_WOOD;
-				} else if (mat.isType(MaterialType::Sand)) {
-					stepSnd = (stepBlk == Block::mGravel) ? SoundEngine::SND_STEP_GRAVEL : SoundEngine::SND_STEP_SAND;
-				} else if (mat.isType(MaterialType::Cloth) || mat.isType(MaterialType::Sponge) || mat.isType(MaterialType::Bed)) {
-					stepSnd = SoundEngine::SND_STEP_CLOTH;
+			if (onLadderNow) {
+				SoundEngine::playInteractiveSound("step", "player", "ladder",
+				                                  mCurrPos.x, mCurrPos.y - mHeightOffset, mCurrPos.z);
+			} else if (mWasInWater) {
+				float swimSpeed = std::min(1.0f, std::sqrt(dxMoved * dxMoved * 0.2f + dyMoved * dyMoved + dzMoved * dzMoved * 0.2f) * 0.35f);
+				SoundEngine::playEntitySoundVolume("swim", "player",
+				                                   mCurrPos.x, mCurrPos.y - mHeightOffset * 0.5f, mCurrPos.z,
+				                                   swimSpeed);
+			} else if (!v34 && mOnGround && v90 > 0) {
+				const Block* stepBlk = Block::mBlocks[v90];
+				if (stepBlk && !stepBlk->getMaterial().isLiquid()) {
+					std::string bst = getBlockSoundTypeStr(v90);
+					if (!bst.empty()) {
+						SoundEngine::playInteractiveSound("step", "player", bst,
+						                                  mCurrPos.x, mCurrPos.y - mHeightOffset, mCurrPos.z);
+					}
 				}
-				SoundEngine::play(stepSnd, 0.25f, 1.0f);
 			}
 		}
 	}
@@ -1678,9 +1738,6 @@ void mouse_button_callback(GLFWwindow* window, int button, int action, int mods)
 		int guiX = static_cast<int>(glinput.mouseXPos) * gGuiContext.guiWidth / std::max(1, screenx);
 		int guiY = static_cast<int>(glinput.mouseYPos) * gGuiContext.guiHeight / std::max(1, screeny);
 		if (action == GLFW_PRESS) {
-			if (button == GLFW_MOUSE_BUTTON_LEFT) {
-				SoundEngine::play(SoundEngine::SND_CLICK, 0.5f);
-			}
 			gGuiContext.currentScreen->mouseClicked(guiX, guiY, button);
 		} else if (action == GLFW_RELEASE) {
 			gGuiContext.currentScreen->mouseReleased(guiX, guiY, button);
@@ -1792,6 +1849,13 @@ GLFWwindow* renderThreadInit()
 	gGuiOptions.load("options.txt");
 	gGuiContext.options = &gGuiOptions;
 	SoundEngine::init();
+	SoundEngine::setMasterVolume(gGuiOptions.soundVolume);
+	gGuiContext.onPlayUISound = [](const std::string& name, float volume, float pitch) {
+		SoundEngine::playUI(name, volume, pitch);
+	};
+	gGuiContext.onPlayIndividualSound = [](const std::string& eventName, float x, float y, float z) {
+		SoundEngine::playIndividualEvent(eventName, x, y, z);
+	};
 	updateGuiScale();
 	gGuiContext.setScreen(new StartMenuScreen());
 	glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
@@ -2257,10 +2321,12 @@ bool openInteractiveBlockScreen(BlockSource& region, const BlockPos& pos, BlockI
 				break;
 			}
 		}
+		SoundEngine::playIndividualEvent("chest.open", pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.5f);
 		guiCtx.setScreen(new ChestScreen(primary, isDouble, secondary));
 		return true;
 	}
 	if (block == Block::mEnderChest) {
+		SoundEngine::playIndividualEvent("chest.open", pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.5f);
 		guiCtx.setScreen(new ChestScreen(BlockCoordKey{ pos.x, pos.y, pos.z }, false));
 		return true;
 	}
@@ -2568,6 +2634,9 @@ void updateWorldItemEntities(std::vector<WorldItemEntity>& items,
 			e.vel.y -= 0.04f;
 			const Block& curBlock = region.getBlock(Math::floor(e.pos.x), Math::floor(e.pos.y), Math::floor(e.pos.z));
 			if (curBlock.getMaterial().isType(MaterialType::Lava)) {
+				if ((e.age % 5) == 0) {
+					SoundEngine::playEntitySound("fizz", "itementity", e.pos.x, e.pos.y, e.pos.z);
+				}
 				e.vel.y = 0.2f;
 				e.vel.x = (itemTickRng.nextFloat() - itemTickRng.nextFloat()) * 0.2f;
 				e.vel.z = (itemTickRng.nextFloat() - itemTickRng.nextFloat()) * 0.2f;
@@ -2638,7 +2707,12 @@ void updateWorldItemEntities(std::vector<WorldItemEntity>& items,
 				AABB itemBB(e.pos.x - HALF_W, e.pos.y - RIDING_HEIGHT, e.pos.z - HALF_W,
 				            e.pos.x + HALF_W, e.pos.y - RIDING_HEIGHT + HEIGHT, e.pos.z + HALF_W);
 				if (itemBB.intersects(pickupBox)) {
+					int beforeCount = static_cast<int>(e.item.getStackSize());
 					ItemInstance rem = guiCtx.addItemToInventoryRemainder(e.item);
+					int afterCount = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+					if (afterCount < beforeCount) {
+						SoundEngine::playIndividualEvent("pop", e.pos.x, e.pos.y, e.pos.z, 1.0f, 1.0f, true);
+					}
 					if (rem.isNull() || rem.getStackSize() <= 0) {
 						items[i] = std::move(items.back());
 						items.pop_back();
@@ -4854,6 +4928,7 @@ void renderThreadStuff()
 		}
 		auto frameStartTP = std::chrono::high_resolution_clock::now();
 		WorkerPool::pumpMainThreadCallbacks();
+		SoundEngine::setMasterVolume(gGuiOptions.soundVolume);
 		lastFrame = currentFrame;
 		currentFrame = glfwGetTime();
 
@@ -5055,6 +5130,8 @@ void renderThreadStuff()
 			auto triggerPlayerDeath = [&]() {
 				dropPlayerXpOnDeath();
 				if (gGuiContext.currentScreen) return;
+				SoundEngine::playEntitySound(c.mWasInWater ? "death.in.water" : "death", "player",
+				                             c.mPos.x, c.mPos.y, c.mPos.z);
 				if (!gGuiContext.isCreative) {
 					static Random deathDropRng;
 					Vec3 deathPos(c.mPos.x, c.mBB.min.y + 0.5f, c.mPos.z);
@@ -5077,7 +5154,8 @@ void renderThreadStuff()
 				if (gGuiContext.isCreative || curHealth <= 0) return;
 				int dealt = gGuiContext.applyDamage(rawDmg, false);
 				if (dealt > 0) {
-					SoundEngine::play(SoundEngine::SND_HURT, 0.9f);
+					SoundEngine::playEntitySound(c.mWasInWater ? "hurt.in.water" : "hurt", "player",
+					                             c.mPos.x, c.mPos.y, c.mPos.z);
 					c.mHurtTime = 10;
 					c.mHurtDuration = 10;
 					float kLen = std::sqrt(knockDir.x * knockDir.x + knockDir.z * knockDir.z);
@@ -5107,6 +5185,7 @@ void renderThreadStuff()
 					              c.cameraFront.y * 5.5f + 1.5f,
 					              c.cameraFront.z * 5.5f);
 					spawnWorldItem(worldItems, dropItem, spawnPos, spawnVel, 1.2f);
+					SoundEngine::playIndividualEvent("drop.slot", c.mPos.x, c.mPos.y, c.mPos.z, 1.0f, 1.0f, true);
 				}
 				gGuiContext.pendingWorldDrops.clear();
 			}
@@ -5160,7 +5239,7 @@ void renderThreadStuff()
 						if (touchingLava) gPlayerFireTicks = std::max(gPlayerFireTicks, 600);
 						if (touchingWater && gPlayerFireTicks > 0) {
 							gPlayerFireTicks = 0;
-							SoundEngine::play(SoundEngine::SND_EXPLODE, 0.25f, 1.8f);
+							SoundEngine::playEntitySound("fizz", "player", c.mPos.x, c.mPos.y - c.mHeightOffset * 0.5f, c.mPos.z);
 							ParticleSystem::spawnSmoke(c.mPos.x, c.mBB.min.y + 0.8f, c.mPos.z, 0.0f, 0.05f, 0.0f, 100, &region);
 						}
 						if (hazardDamageCooldown <= 0.0f && hazDmg > 0) {
@@ -5196,6 +5275,7 @@ void renderThreadStuff()
 						              c.cameraFront.y * 6.0f + 1.5f,
 						              c.cameraFront.z * 6.0f);
 						spawnWorldItem(worldItems, dropStack, spawnPos, spawnVel, 1.2f);
+						SoundEngine::playIndividualEvent("drop.slot", c.mPos.x, c.mPos.y, c.mPos.z, 1.0f, 1.0f, true);
 						held.remove(dropAmt);
 						if (held.getStackSize() <= 0) {
 							held.setNull();
@@ -5256,8 +5336,10 @@ void renderThreadStuff()
 								         (mobDropRng.nextFloat() - 0.5f) * 2.4f);
 								spawnWorldItem(worldItems, dropItem, dropPos, vel, 0.25f);
 							});
-						if (landed) {
-							SoundEngine::play(SoundEngine::SND_HURT, 0.8f, 0.9f + (std::rand() % 20) * 0.01f);
+						if (!landed) {
+							const auto& tm = mobManager.mobs[static_cast<size_t>(targetMobIdx)];
+							SoundEngine::playEntitySound("attack.nodamage", "player",
+							                             tm.pos.x, tm.pos.y + tm.height() * 0.5f, tm.pos.z);
 						}
 						if (landed && !gGuiContext.isCreative) {
 							if (c.mPlayer) {
@@ -5271,6 +5353,7 @@ void renderThreadStuff()
 								int nextAux = static_cast<int>(held.getAuxValue()) + wear;
 								if (nextAux > maxDur) {
 									held.setNull();
+									SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
 								} else {
 									held.setAuxValue(static_cast<short>(nextAux));
 								}
@@ -5297,20 +5380,11 @@ void renderThreadStuff()
 
 					int blockTintCol = (block == Block::mGrass) ? 0xFFFFFF : block->getColor(region, hitPos, fb.data);
 					if (region.removeBlock(hitPos)) {
-						SoundEngine::SoundId digSnd = SoundEngine::SND_DIG_STONE;
-						const Material& mat = block->getMaterial();
-						if (mat.isType(MaterialType::Dirt) || mat.isType(MaterialType::Leaves) || mat.isType(MaterialType::Plant) || mat.isType(MaterialType::TopSnow) || mat.isType(MaterialType::Snow)) {
-							digSnd = SoundEngine::SND_DIG_GRASS;
-						} else if (mat.isType(MaterialType::Wood) || mat.isType(MaterialType::Cake)) {
-							digSnd = SoundEngine::SND_DIG_WOOD;
-						} else if (mat.isType(MaterialType::Sand)) {
-							digSnd = (block == Block::mGravel) ? SoundEngine::SND_DIG_GRAVEL : SoundEngine::SND_DIG_SAND;
-						} else if (mat.isType(MaterialType::Cloth) || mat.isType(MaterialType::Sponge) || mat.isType(MaterialType::Bed)) {
-							digSnd = SoundEngine::SND_DIG_CLOTH;
-						} else if (mat.isType(MaterialType::Glass) || mat.isType(MaterialType::Ice)) {
-							digSnd = SoundEngine::SND_DIG_GLASS;
+						if (block == Block::mFire) {
+							SoundEngine::playIndividualEvent("extinguish.fire", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
+						} else {
+							playBlockSoundEvent("break", fb.id, hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
 						}
-						SoundEngine::play(digSnd, 0.85f, 0.9f + (std::rand() % 20) * 0.01f);
 						float pr = ((blockTintCol >> 16) & 0xFF) / 255.0f;
 						float pg = ((blockTintCol >> 8) & 0xFF) / 255.0f;
 						float pb = (blockTintCol & 0xFF) / 255.0f;
@@ -5385,6 +5459,7 @@ void renderThreadStuff()
 								int nextAux = static_cast<int>(held.getAuxValue()) + wear;
 								if (nextAux > maxDur) {
 									held.setNull();
+									SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
 								} else {
 									held.setAuxValue(static_cast<short>(nextAux));
 								}
@@ -5473,6 +5548,17 @@ void renderThreadStuff()
 								}
 							} else {
 								static float crackParticleAccum = 0.0f;
+								static float hitSoundAccum = 0.20f;
+								static BlockPos lastHitSoundPos(0, -999, 0);
+								if (!(lastHitSoundPos == hitPos)) {
+									lastHitSoundPos = hitPos;
+									hitSoundAccum = 0.20f;
+								}
+								hitSoundAccum += survDt;
+								if (hitSoundAccum >= 0.20f) {
+									hitSoundAccum = 0.0f;
+									playBlockSoundEvent("hit", fb.id, hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
+								}
 								crackParticleAccum += survDt;
 								if (crackParticleAccum >= 0.09f) {
 									crackParticleAccum = 0.0f;
@@ -5561,14 +5647,18 @@ void renderThreadStuff()
 								              c.mPos.y - 0.10f + c.cameraFront.y * 0.20f,
 								              c.mPos.z + rightVec.z * 0.16f + c.cameraFront.z * 0.20f);
 								ProjectileTntSystem::spawnArrow(spawnPos, Vec3(c.cameraFront.x, c.cameraFront.y, c.cameraFront.z), speed, dmg, true);
-								SoundEngine::play(SoundEngine::SND_BOW, 1.0f, (1.0f / (((std::rand() % 100) / 100.0f) * 0.4f + 1.2f)) + launchPower * 0.5f);
+								SoundEngine::playIndividualEvent("bow", spawnPos.x, spawnPos.y, spawnPos.z);
 								if (!gGuiContext.isCreative && arrowSlot >= 0) {
 									ItemInstance& aSlot = gGuiContext.inventorySlots[static_cast<size_t>(arrowSlot)];
 									aSlot.remove(1);
 									if (aSlot.getStackSize() <= 0) aSlot.setNull();
 									int nextAux = static_cast<int>(held.getAuxValue()) + 1;
-									if (nextAux > 384) held.setNull();
-									else held.setAuxValue(static_cast<short>(nextAux));
+									if (nextAux > 384) {
+										held.setNull();
+										SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
+									} else {
+										held.setAuxValue(static_cast<short>(nextAux));
+									}
 								}
 							}
 						}
@@ -5628,14 +5718,17 @@ void renderThreadStuff()
 								    Vec3 dvel((shearRng.nextFloat() - 0.5f) * 2.4f, 2.8f + shearRng.nextFloat() * 0.8f, (shearRng.nextFloat() - 0.5f) * 2.4f);
 								    spawnWorldItem(worldItems, dropItem, dropPos, dvel, 0.25f);
 							    })) {
-								SoundEngine::play(SoundEngine::SND_DIG, 0.8f, 1.2f);
 								c.triggerSwing();
 								if (!gGuiContext.isCreative) {
 									int maxDur = getItemMaxDurability(held);
 									if (maxDur > 0) {
 										int nextAux = static_cast<int>(held.getAuxValue()) + 1;
-										if (nextAux > maxDur) held.setNull();
-										else held.setAuxValue(static_cast<short>(nextAux));
+										if (nextAux > maxDur) {
+											held.setNull();
+											SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
+										} else {
+											held.setAuxValue(static_cast<short>(nextAux));
+										}
 									}
 								}
 								handledRightClick = true;
@@ -5652,7 +5745,6 @@ void renderThreadStuff()
 						} else if (Item::mBucket && held.getItem() == Item::mBucket && held.getAuxValue() == 0 && !gGuiContext.isCreative) {
 							// MCPE 0.8.1 Cow::interactWithPlayer: fill empty bucket with milk (aux = 1)
 							if (mobManager.milkCow(targetMobIdx)) {
-								SoundEngine::play(SoundEngine::SND_EAT, 0.7f, 1.1f);
 								c.triggerSwing();
 								ItemInstance milkBucket(Item::mBucket, 1, 1);
 								if (held.getStackSize() <= 1) {
@@ -5678,7 +5770,6 @@ void renderThreadStuff()
 									                               &c.getRegion());
 								    }
 							    })) {
-								SoundEngine::play(SoundEngine::SND_EAT, 0.65f, 1.15f);
 								c.triggerSwing();
 								if (!gGuiContext.isCreative) {
 									held.remove(1);
@@ -5697,10 +5788,16 @@ void renderThreadStuff()
 							region.removeBlock(hitPos);
 							rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 							ProjectileTntSystem::spawnPrimedTnt(hitPos.x + 0.5f, static_cast<float>(hitPos.y), hitPos.z + 0.5f);
+							SoundEngine::playIndividualEvent("ignite", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
+							SoundEngine::playEvent("random.fuse", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f, 1.0f, 1.0f);
 							if (!gGuiContext.isCreative) {
 								int nextAux = static_cast<int>(held.getAuxValue()) + 1;
-								if (nextAux > 64) held.setNull();
-								else held.setAuxValue(static_cast<short>(nextAux));
+								if (nextAux > 64) {
+									held.setNull();
+									SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
+								} else {
+									held.setAuxValue(static_cast<short>(nextAux));
+								}
 							}
 							c.triggerSwing();
 							handledRightClick = true;
@@ -5709,8 +5806,7 @@ void renderThreadStuff()
 								Block::mCake->use(*c.mPlayer, hitPos);
 								gGuiContext.health = c.mPlayer->getHealth();
 								rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-								SoundEngine::play(SoundEngine::SND_EAT, 0.5f + ParticleSystem::rand01() * 1.0f,
-								                  0.8f + ParticleSystem::rand01() * 0.4f);
+								SoundEngine::playEntitySound("eat", "player", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
 								c.triggerSwing();
 								handledRightClick = true;
 							}
@@ -5739,7 +5835,9 @@ void renderThreadStuff()
 								rebuildChunksForBlock(secondPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 							}
 							rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-							SoundEngine::play(SoundEngine::SND_DOOR, 0.75f);
+							SoundEngine::playEvent((ParticleSystem::rand01() < 0.5f) ? "random.door_open" : "random.door_close",
+							                       hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f,
+							                       1.0f, 0.9f + ParticleSystem::rand01() * 0.1f);
 							c.triggerSwing();
 							handledRightClick = true;
 						} else if (hitBlk && hitBlk->hasProperty(BlockProperty::Trap) && !hitBlk->getMaterial().isType(MaterialType::Metal)) {
@@ -5747,7 +5845,9 @@ void renderThreadStuff()
 							bool wasOpen = hitBlk->getBlockState(BlockState::OpenBit).getBool(fb.data);
 							trap->setOpen(region, hitPos, !wasOpen);
 							rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-							SoundEngine::play(SoundEngine::SND_DOOR, 0.75f);
+							SoundEngine::playEvent((ParticleSystem::rand01() < 0.5f) ? "random.door_open" : "random.door_close",
+							                       hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f,
+							                       1.0f, 0.9f + ParticleSystem::rand01() * 0.1f);
 							c.triggerSwing();
 							handledRightClick = true;
 						} else if (hitBlk && hitBlk->hasProperty(BlockProperty::FenceGate)) {
@@ -5770,7 +5870,9 @@ void renderThreadStuff()
 							}
 							region.setBlockAndData(hitPos, FullBlock(fb.id, newData), Block::UPDATE_ALL);
 							rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-							SoundEngine::play(SoundEngine::SND_DOOR, 0.75f);
+							SoundEngine::playEvent((ParticleSystem::rand01() < 0.5f) ? "random.door_open" : "random.door_close",
+							                       hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f,
+							                       1.0f, 0.9f + ParticleSystem::rand01() * 0.1f);
 							c.triggerSwing();
 							handledRightClick = true;
 						} else if (Block::mLever && fb.id == Block::mLever->mID) {
@@ -5788,7 +5890,8 @@ void renderThreadStuff()
 							else if (dirBits == 5 || dirBits == 6) leverFacing = Facing::UP;
 							region.updateNeighborsAt(hitPos - Facing::DIRECTION[leverFacing]);
 							rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-							SoundEngine::play(SoundEngine::SND_CLICK, 0.75f, bOpen ? 0.5f : 0.6f);
+							SoundEngine::playEvent("random.click", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f,
+							                       0.3f, bOpen ? 0.5f : 0.6f);
 							c.triggerSwing();
 							handledRightClick = true;
 						} else if (openInteractiveBlockScreen(region, hitPos, fb.id, gGuiContext)) {
@@ -5805,7 +5908,7 @@ void renderThreadStuff()
 						if (c.mPlayer) {
 							c.mPlayer->removeAllEffects();
 						}
-						SoundEngine::play(SoundEngine::SND_DRINK, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
+						SoundEngine::playEntitySound("drink", "player", c.mPos.x, c.mPos.y, c.mPos.z);
 						handledRightClick = true;
 					}
 
@@ -5856,7 +5959,7 @@ void renderThreadStuff()
 									doorBlockToPlace->getBlockState(BlockState::UpperBlockBit).set(upperData, 1);
 									if (region.setBlockAndData(lowerPos, FullBlock(doorBlockToPlace->mID, lowerData), Block::UPDATE_ALL) &&
 									    region.setBlockAndData(upperPos, FullBlock(doorBlockToPlace->mID, upperData), Block::UPDATE_ALL)) {
-										SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f);
+										playBlockSoundEvent("place", doorBlockToPlace->mID, lowerPos.x + 0.5f, lowerPos.y + 0.5f, lowerPos.z + 0.5f);
 										c.triggerSwing();
 										if (!gGuiContext.isCreative) {
 											held.remove(1);
@@ -5903,6 +6006,7 @@ void renderThreadStuff()
 									Block::mBed->getBlockState(BlockState::HeadPieceBit).set(headData, 1);
 									if (region.setBlockAndData(footPos, FullBlock(Block::mBed->mID, footData), Block::UPDATE_ALL) &&
 									    region.setBlockAndData(headPos, FullBlock(Block::mBed->mID, headData), Block::UPDATE_ALL)) {
+										playBlockSoundEvent("place", Block::mBed->mID, footPos.x + 0.5f, footPos.y + 0.5f, footPos.z + 0.5f);
 										c.triggerSwing();
 										if (!gGuiContext.isCreative) {
 											held.remove(1);
@@ -5939,7 +6043,7 @@ void renderThreadStuff()
 											signBlock->getBlockState(BlockState::FacingDirection).set(signData, face);
 										}
 										if (region.setBlockAndData(placePos, FullBlock(signBlock->mID, signData), Block::UPDATE_ALL)) {
-											SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f);
+											playBlockSoundEvent("place", signBlock->mID, placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 											c.triggerSwing();
 											if (!gGuiContext.isCreative) {
 												held.remove(1);
@@ -5996,12 +6100,16 @@ void renderThreadStuff()
 						if (Item::mFlintAndSteel && hid == Item::mFlintAndSteel->getId() && face < Facing::MAX) {
 							if (placePos.y >= 1 && placePos.y < 127 && region.getBlockID(placePos) == BlockID::AIR && Block::mFire) {
 								region.setBlockAndData(placePos, FullBlock(Block::mFire->mID, 0), Block::UPDATE_ALL);
-								SoundEngine::play(SoundEngine::SND_EXPLODE, 0.3f, 1.5f);
+								SoundEngine::playIndividualEvent("ignite", placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 								c.triggerSwing();
 								if (!gGuiContext.isCreative) {
 									int nextAux = static_cast<int>(held.getAuxValue()) + 1;
-									if (nextAux > 64) held.setNull();
-									else held.setAuxValue(static_cast<short>(nextAux));
+									if (nextAux > 64) {
+										held.setNull();
+										SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
+									} else {
+										held.setAuxValue(static_cast<short>(nextAux));
+									}
 								}
 								updateLightingAndRebuildChunks(region, placePos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 								handledRightClick = true;
@@ -6018,6 +6126,8 @@ void renderThreadStuff()
 								}
 								if (newAux > 0) {
 									region.removeBlock(placePos);
+									SoundEngine::playIndividualEvent(newAux == 10 ? "bucket.fill.lava" : "bucket.fill.water",
+									                                 placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 									c.triggerSwing();
 									if (!gGuiContext.isCreative) {
 										ItemInstance filled(Item::mBucket, 1, newAux);
@@ -6033,6 +6143,8 @@ void renderThreadStuff()
 								if (eid == BlockID::AIR || (eb && eb->getMaterial().isReplaceable())) {
 									BlockID placeLiq = (baux == 10) ? Block::mFlowingLava->mID : Block::mFlowingWater->mID;
 									region.setBlockAndData(placePos, FullBlock(placeLiq, 0), Block::UPDATE_ALL);
+									SoundEngine::playIndividualEvent(baux == 10 ? "bucket.empty.lava" : "bucket.empty.water",
+									                                 placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 									c.triggerSwing();
 									if (!gGuiContext.isCreative) {
 										held = ItemInstance(Item::mBucket, 1, 0);
@@ -6054,7 +6166,7 @@ void renderThreadStuff()
 							}
 						} else if (Item::mPainting && hid == Item::mPainting->getId() && face < Facing::MAX) {
 							if (PaintingSystem::tryPlacePainting(region, hitPos, face)) {
-								SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f);
+								SoundEngine::playBlockSound("place", "wood", hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
 								c.triggerSwing();
 								if (!gGuiContext.isCreative) {
 									held.remove(1);
@@ -6068,7 +6180,7 @@ void renderThreadStuff()
 							if ((eid == BlockID::AIR || (eb && eb->getMaterial().isReplaceable())) &&
 								Block::mRedStoneDust && Block::mRedStoneDust->mayPlace(region, placePos)) {
 								region.setBlockAndData(placePos, FullBlock(Block::mRedStoneDust->mID, 0), Block::UPDATE_ALL);
-								SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f);
+								playBlockSoundEvent("place", Block::mRedStoneDust->mID, placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 								c.triggerSwing();
 								if (!gGuiContext.isCreative) {
 									held.remove(1);
@@ -6096,7 +6208,7 @@ void renderThreadStuff()
 							if ((hbId == Block::mGrass->mID || hbId == Block::mDirt->mID) &&
 							    region.getBlockID(hitPos.above()) == BlockID::AIR && face != Facing::DOWN) {
 								region.setBlockAndData(hitPos, FullBlock(Block::mFarmland->mID, 0), Block::UPDATE_ALL);
-								SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.9f);
+								playBlockSoundEvent("item.use.on", Block::mFarmland->mID, hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
 								c.triggerSwing();
 								if (hbId == Block::mGrass->mID && (std::rand() % 8) == 0 && !gGuiContext.isCreative) {
 									const Item* seed = ((std::rand() % 15) == 0 && Item::mSeeds_beetroot) ? Item::mSeeds_beetroot : Item::mSeeds_wheat;
@@ -6107,8 +6219,12 @@ void renderThreadStuff()
 								if (!gGuiContext.isCreative) {
 									int maxD = getItemMaxDurability(held);
 									int nextAux = static_cast<int>(held.getAuxValue()) + 1;
-									if (maxD > 0 && nextAux > maxD) held.setNull();
-									else held.setAuxValue(static_cast<short>(nextAux));
+									if (maxD > 0 && nextAux > maxD) {
+										held.setNull();
+										SoundEngine::playIndividualEvent("break", c.mPos.x, c.mPos.y, c.mPos.z);
+									} else {
+										held.setAuxValue(static_cast<short>(nextAux));
+									}
 								}
 								rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 								handledRightClick = true;
@@ -6129,7 +6245,7 @@ void renderThreadStuff()
 								bool ok = needsFarmland ? (face == Facing::UP && region.getBlockID(hitPos) == Block::mFarmland->mID)
 								                        : cropBlock->mayPlace(region, placePos, face);
 								if (ok && region.setBlockAndData(placePos, FullBlock(cropBlock->mID, 0), Block::UPDATE_ALL)) {
-									SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f);
+									playBlockSoundEvent("place", cropBlock->mID, placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 									c.triggerSwing();
 									if (!gGuiContext.isCreative) {
 										held.remove(1);
@@ -6151,7 +6267,7 @@ void renderThreadStuff()
 						              c.mPos.y - 0.10f + c.cameraFront.y * 0.25f,
 						              c.mPos.z + rightVec.z * 0.16f + c.cameraFront.z * 0.25f);
 						ProjectileTntSystem::spawnArrow(spawnPos, Vec3(c.cameraFront.x, c.cameraFront.y, c.cameraFront.z), 30.0f, 0, true);
-						SoundEngine::play(SoundEngine::SND_BOW, 0.5f, 1.4f);
+						SoundEngine::playEntitySound("throw", "player", spawnPos.x, spawnPos.y, spawnPos.z);
 						c.triggerSwing();
 						if (!gGuiContext.isCreative) {
 							held.remove(1);
@@ -6185,7 +6301,7 @@ void renderThreadStuff()
 										            static_cast<float>(hitPos.x + 1), static_cast<float>(hitPos.y + 1), static_cast<float>(hitPos.z + 1));
 										if (!fullBB.intersects(c.mBB) &&
 										    region.setBlockAndData(hitPos, FullBlock(doubleSlab->mID, static_cast<DataID>(hitVariant)), Block::UPDATE_ALL)) {
-											SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f + (std::rand() % 15) * 0.01f);
+											playBlockSoundEvent("place", doubleSlab->mID, hitPos.x + 0.5f, hitPos.y + 0.5f, hitPos.z + 0.5f);
 											c.triggerSwing();
 											if (!gGuiContext.isCreative) {
 												held.remove(1);
@@ -6356,7 +6472,7 @@ void renderThreadStuff()
 											allowPlace = false;
 										}
 										if (allowPlace && region.setBlockAndData(placePos, FullBlock(placeBlock->mID, placeData), Block::UPDATE_ALL)) {
-											SoundEngine::play(SoundEngine::SND_PLACE, 0.75f, 0.95f + (std::rand() % 15) * 0.01f);
+											playBlockSoundEvent("place", placeBlock->mID, placePos.x + 0.5f, placePos.y + 0.5f, placePos.z + 0.5f);
 											c.triggerSwing();
 											if (!gGuiContext.isCreative) {
 												held.remove(1);
@@ -6412,7 +6528,10 @@ void renderThreadStuff()
 				bool allowPickup = (gGuiContext.state == GameState::InGame && !gGuiContext.currentScreen);
 				updateWorldItemEntities(worldItems, worldItemTickAccum, deltaTime, c.getRegion(), c.mBB, gGuiContext, allowPickup);
 				SoundEngine::setMasterVolume(gGuiOptions.soundVolume);
-				SoundEngine::setListener(c.mPos.x, c.mPos.y, c.mPos.z, static_cast<float>(c.yaw));
+				SoundEngine::setListener(c.mPos.x, c.mPos.y, c.mPos.z,
+				                         static_cast<float>(c.yaw - 90.0),
+				                         static_cast<float>(-c.pitch));
+				SoundEngine::update();
 				ParticleSystem::tick(clampedDt, &c.getRegion());
 
 				// Wire 1:1 0.8.1 world callbacks (popResource, FallingBlock, NetherReactor, FireSmoke, BlockSourceListener)
@@ -6457,11 +6576,11 @@ void renderThreadStuff()
 						auto orb = std::make_unique<ExperienceOrb>(*commandContext.level, reg, pos, orbValue, targetPlayer);
 						xpOrbs.push_back(std::move(orb));
 					});
-					ExperienceOrb::setPickupSoundCallback([](const Vec3&, float volume, float pitch) {
-						SoundEngine::play(SoundEngine::SND_ORB, volume, pitch);
+					ExperienceOrb::setPickupSoundCallback([](const Vec3& pos, float volume, float pitch) {
+						SoundEngine::playEvent("random.orb", pos.x, pos.y, pos.z, volume, pitch);
 					});
-					ExperienceOrb::setFizzSoundCallback([](const Vec3&, float volume, float pitch) {
-						SoundEngine::play(SoundEngine::SND_FIZZ, volume, pitch);
+					ExperienceOrb::setFizzSoundCallback([](const Vec3& pos, float volume, float pitch) {
+						SoundEngine::playEvent("random.fizz", pos.x, pos.y, pos.z, volume, pitch);
 					});
 				}
 
@@ -6720,7 +6839,9 @@ void renderThreadStuff()
 							bool brokenAnvil = false;
 							DataID placeData = fb.data;
 							if (isAnvil) {
-								SoundEngine::play(SoundEngine::SND_DIG, 0.9f, 0.6f);
+								SoundEngine::playEvent("random.anvil_land",
+								                       landPos.x + 0.5f, landPos.y + 0.5f, landPos.z + 0.5f,
+								                       0.3f, 0.9f + ParticleSystem::rand01() * 0.1f);
 								if (fallDist > 1.0f) {
 									int dmg = std::min(40, std::max(0, static_cast<int>(std::floor(fallDist - 1.0f)) * 2));
 									if (dmg > 0) {
@@ -6744,6 +6865,7 @@ void renderThreadStuff()
 									reg.setBlockAndData(landPos, FullBlock(fb.id, placeData), Block::UPDATE_ALL);
 									updateLightingAndRebuildChunks(reg, landPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 								} else if (!fb.creative && Block::mBlocks[fb.id]) {
+									playBlockSoundEvent("break", fb.id, landPos.x + 0.5f, landPos.y + 0.5f, landPos.z + 0.5f);
 									Block::mBlocks[fb.id]->popResource(reg, landPos, ItemInstance(fb.id, 1, placeData));
 								}
 							}
@@ -6761,7 +6883,31 @@ void renderThreadStuff()
 						            basePos.y + animRng.nextGaussianInt(16),
 						            basePos.z + animRng.nextGaussianInt(16));
 						if (ap.y >= 1 && ap.y < 127) {
-							reg.getBlock(ap).animateTick(reg, ap, animRng);
+							const Block& animBlk = reg.getBlock(ap);
+							animBlk.animateTick(reg, ap, animRng);
+							if (&animBlk == Block::mFire) {
+								SoundEngine::playIndividualEvent("fire", ap.x + 0.5f, ap.y + 0.5f, ap.z + 0.5f);
+							} else if (&animBlk == Block::mPortal) {
+								if (animRng.nextInt(10) == 0) {
+									SoundEngine::playIndividualEvent("portal", ap.x + 0.5f, ap.y + 0.5f, ap.z + 0.5f);
+								}
+							} else if (&animBlk == Block::mFlowingWater || &animBlk == Block::mStillWater) {
+								if (animRng.nextInt(16) == 0) {
+									int depth = reg.getData(ap) & 0xF;
+									if (depth >= 1 && depth <= 7) {
+										SoundEngine::playIndividualEvent("water", ap.x + 0.5f, ap.y + 0.5f, ap.z + 0.5f);
+									}
+								}
+							} else if (&animBlk == Block::mFlowingLava || &animBlk == Block::mStillLava) {
+								if (reg.getBlockID(ap.above()) == BlockID::AIR) {
+									if (animRng.nextInt(100) == 0) {
+										SoundEngine::playIndividualEvent("lava.pop", ap.x + 0.5f, ap.y + 0.5f, ap.z + 0.5f);
+									}
+									if (animRng.nextInt(50) == 0) {
+										SoundEngine::playIndividualEvent("lava", ap.x + 0.5f, ap.y + 0.5f, ap.z + 0.5f);
+									}
+								}
+							}
 						}
 					}
 				}
@@ -6832,7 +6978,7 @@ void renderThreadStuff()
 					damagePlayer,
 					[&](const Vec3& expPos, float radius) {
 						static Random expRng;
-						SoundEngine::playAt(SoundEngine::SND_EXPLODE, expPos.x, expPos.y, expPos.z, 1.0f);
+						SoundEngine::playIndividualEvent("explode", expPos.x, expPos.y, expPos.z);
 						ParticleSystem::spawnExplosion(expPos.x, expPos.y, expPos.z, radius, &c.getRegion());
 						BlockSource& reg = c.getRegion();
 						int r = static_cast<int>(std::ceil(radius));
@@ -6926,8 +7072,8 @@ void renderThreadStuff()
 											Vec3 dvel((arrowDropRng.nextFloat() - 0.5f) * 2.4f, 3.0f, (arrowDropRng.nextFloat() - 0.5f) * 2.4f);
 											spawnWorldItem(worldItems, dropItem, dropPos, dvel, 0.25f);
 										});
-									if (landed) {
-										SoundEngine::play(SoundEngine::SND_HURT, 0.8f);
+									if (landed && a.damage > 0) {
+										SoundEngine::playIndividualEvent("bow.hit", nx, ny, nz);
 									}
 									hitEntity = true;
 								}
@@ -6935,6 +7081,9 @@ void renderThreadStuff()
 								if (nx >= c.mBB.min.x && nx <= c.mBB.max.x &&
 								    ny >= c.mBB.min.y && ny <= c.mBB.max.y &&
 								    nz >= c.mBB.min.z && nz <= c.mBB.max.z) {
+									if (a.damage > 0) {
+										SoundEngine::playIndividualEvent("bow.hit", nx, ny, nz);
+									}
 									damagePlayer(a.damage, Vec3(a.vx, 0.0f, a.vz));
 									hitEntity = true;
 								}
@@ -6959,6 +7108,9 @@ void renderThreadStuff()
 								}
 								a.inGround = true;
 								a.vx = a.vy = a.vz = 0.0f;
+								if (a.damage > 0) {
+									SoundEngine::playIndividualEvent("bow.hit", a.x, a.y, a.z);
+								}
 							} else {
 								a.x = nx; a.y = ny; a.z = nz;
 							}
@@ -6976,7 +7128,7 @@ void renderThreadStuff()
 						t.fuse -= clampedDt;
 						if (t.fuse <= 0.0f) {
 							static Random tntRng;
-							SoundEngine::playAt(SoundEngine::SND_EXPLODE, t.x, t.y + 0.5f, t.z, 1.0f);
+							SoundEngine::playIndividualEvent("explode", t.x, t.y + 0.5f, t.z);
 							ParticleSystem::spawnExplosion(t.x, t.y + 0.5f, t.z, 3.8f, &reg);
 							int cx = Math::floor(t.x), cy = Math::floor(t.y + 0.5f), cz = Math::floor(t.z);
 							float radius = 3.8f;

@@ -131,5 +131,6 @@ void TouchSwitch::mouseClicked(GuiContext* ctx, int x, int y, int button) {
 	if (!active || !visible || button != 0) return;
 	if (pointInside(x, y) && mOptions) {
 		mOptions->toggle(mOption);
+		if (ctx) ctx->playUISound("random.click", 1.0f, 1.0f);
 	}
 }

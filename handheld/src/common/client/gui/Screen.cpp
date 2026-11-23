@@ -80,6 +80,9 @@ void Screen::mouseReleased(int x, int y, int button) {
 		lastPressedButton = nullptr;
 		releasedBtn->released(x, y);
 		if (releasedBtn->clicked(context, x, y)) {
+			if (context) {
+				context->playUISound("random.click", 1.0f, 1.0f);
+			}
 			buttonClicked(releasedBtn);
 			return;
 		}

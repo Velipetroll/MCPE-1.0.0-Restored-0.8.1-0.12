@@ -2,6 +2,8 @@
 #include "client/game/MobSystem.h"
 #include "client/game/WorldLighting.h"
 #include "client/gui/GuiComponent.h"
+#include "client/renderer/block/BlockGraphics.h"
+#include "../src-client/win/SoundEngine.h"
 #include "util/Math.h"
 #include "util/Random.h"
 #include "world/entity/item/ExperienceOrb.h"
@@ -489,6 +491,61 @@ uint8_t pickRandomSheepColor(Random& rng) {
 	return 0; // white
 }
 
+const char* getMobEntityName(MobType type) {
+	switch (type) {
+	case MobType::Pig:       return "pig";
+	case MobType::Cow:       return "cow";
+	case MobType::Sheep:     return "sheep";
+	case MobType::Chicken:   return "chicken";
+	case MobType::Zombie:    return "zombie";
+	case MobType::Creeper:   return "creeper";
+	case MobType::Skeleton:  return "skeleton";
+	case MobType::Spider:    return "spider";
+	case MobType::PigZombie: return "pigzombie";
+	}
+	return "pig";
+}
+
+bool hasCustomMobStepSound(MobType type) {
+	switch (type) {
+	case MobType::Pig:
+	case MobType::Cow:
+	case MobType::Sheep:
+	case MobType::Chicken:
+	case MobType::Zombie:
+	case MobType::Skeleton:
+	case MobType::Spider:
+		return true;
+	case MobType::Creeper:
+	case MobType::PigZombie:
+		return false;
+	}
+	return false;
+}
+
+std::string getMobBlockSoundTypeStr(BlockID bid) {
+	if (bid > 0 && bid < Block::NUM_BLOCK_TYPES && BlockGraphics::mBlocks[bid]) {
+		BlockSoundType st = BlockGraphics::mBlocks[bid]->getSoundType();
+		if (st == BlockSoundType::Silent) return "";
+		return BlockSoundTypeToString(st);
+	}
+	return "normal";
+}
+
+void playMobHurtOrDeathSound(const WorldMobEntity& mob, bool isDeath) {
+	const char* ent = getMobEntityName(mob.type);
+	const char* evt = isDeath
+		? (mob.headInWater ? "death.in.water" : "death")
+		: (mob.headInWater ? "hurt.in.water" : "hurt");
+	SoundEngine::playEntitySound(evt, ent, mob.pos.x, mob.pos.y + mob.height() * 0.85f, mob.pos.z, mob.isBaby);
+}
+
+void playMobAmbientSound(const WorldMobEntity& mob) {
+	const char* ent = getMobEntityName(mob.type);
+	const char* evt = mob.headInWater ? "ambient.in.water" : (mob.isBaby ? "ambient.baby" : "ambient");
+	SoundEngine::playEntitySound(evt, ent, mob.pos.x, mob.pos.y + mob.height() * 0.85f, mob.pos.z, mob.isBaby);
+}
+
 int getMaxHealthForType(MobType type) {
 	switch (type) {
 	case MobType::Pig:      return 10;
@@ -729,11 +786,24 @@ std::vector<Vec3> computeGridPath(BlockSource& region, const Vec3& start, const 
 
 void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 	AABB bbOrg = mob.getAABB();
+	bool wasInWater = mob.inWater;
 	bool submerged = false;
 	AABB waterProbe(bbOrg.min.x + 0.06f, bbOrg.min.y + 0.12f, bbOrg.min.z + 0.06f,
 	                bbOrg.max.x - 0.06f, bbOrg.max.y - 0.10f, bbOrg.max.z - 0.06f);
 	mob.inWater = checkAABBAnyLiquid(region, waterProbe, MaterialType::Water, submerged,
 	                                 bbOrg.min.y + mob.height() * 0.42f);
+	mob.headInWater = region.getMaterial(Math::floor(mob.pos.x),
+	                                     Math::floor(mob.pos.y + mob.height() * 0.85f),
+	                                     Math::floor(mob.pos.z)).isType(MaterialType::Water);
+	if (!wasInWater && mob.inWater && !mob.isDying && mob.age > 0.25f) {
+		float tickVx = mob.vel.x * 0.05f;
+		float tickVy = mob.vel.y * 0.05f;
+		float tickVz = mob.vel.z * 0.05f;
+		float splashVol = std::min(1.0f, std::sqrt(tickVx * tickVx * 0.2f + tickVy * tickVy + tickVz * tickVz * 0.2f) * 0.2f);
+		SoundEngine::playEntitySoundVolume("splash", getMobEntityName(mob.type),
+		                                   mob.pos.x, mob.pos.y + mob.height() * 0.5f, mob.pos.z,
+		                                   splashVol, mob.isBaby);
+	}
 
 	float grav = 28.0f;
 	float tickScale = dt / 0.05f;
@@ -826,6 +896,7 @@ void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 	}
 
 	float prevX = mob.pos.x;
+	float prevY = mob.pos.y;
 	float prevZ = mob.pos.z;
 	mob.pos.x = (bb.min.x + bb.max.x) * 0.5f;
 	mob.pos.y = bb.min.y;
@@ -840,12 +911,35 @@ void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 		mob.onGround = onGroundNow;
 	}
 
+	if (mob.inWater) {
+		mob.fallDistance = 0.0f;
+	} else if (mob.onGround) {
+		if (!wasOnGround && mob.fallDistance > 3.0f && !mob.isDying) {
+			int fallDmgApprox = static_cast<int>(std::ceil(mob.fallDistance - 3.0f));
+			SoundEngine::playEntitySound(fallDmgApprox > 4 ? "fall.big" : "fall.small",
+			                             getMobEntityName(mob.type),
+			                             mob.pos.x, mob.pos.y, mob.pos.z, mob.isBaby);
+			BlockID fallBid = region.getBlockID(Math::floor(mob.pos.x), Math::floor(mob.pos.y - 0.2f), Math::floor(mob.pos.z));
+			if (fallBid > 0) {
+				std::string bst = getMobBlockSoundTypeStr(fallBid);
+				if (!bst.empty()) {
+					SoundEngine::playInteractiveSound("fall", getMobEntityName(mob.type), bst,
+					                                  mob.pos.x, mob.pos.y, mob.pos.z);
+				}
+			}
+		}
+		mob.fallDistance = 0.0f;
+	} else if (mob.pos.y < prevY) {
+		mob.fallDistance += (prevY - mob.pos.y);
+	}
+
 	// MCPE 0.8.1 jump rules:
 	// - In water + collided horizontally: hop out onto shore if +0.6 blocks above is free (Mob.cpp L981-985)
 	// - With an active path: only jump when MoveControl/PathfinderMob requests it (waypoint higher & within 1 block)
 	// - Without an active path: jump on horizontal collision if 1-block ledge has clearance (PathfinderMob.cpp L170)
 	// - Sheep eating grass or dying mobs cannot jump (Sheep.cpp L202-206, Mob.cpp L1100)
 	bool blockedByState = mob.isDying || (mob.type == MobType::Sheep && mob.eatTimer > 0.0f);
+	bool jumpedFromGround = false;
 	if (!blockedByState) {
 		if (mob.inWater && hitHoriz && (std::abs(mob.moveDirX) > 0.05f || std::abs(mob.moveDirZ) > 0.05f)) {
 			AABB shoreCheck = bb.translated(Vec3(0.0f, 0.60f, 0.0f));
@@ -857,6 +951,7 @@ void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 				if (mob.wantsJump) {
 					mob.vel.y = 8.4f;
 					mob.onGround = false;
+					jumpedFromGround = true;
 				}
 			} else if (hitHoriz && (std::abs(mob.moveDirX) > 0.05f || std::abs(mob.moveDirZ) > 0.05f)) {
 				float dLen = std::sqrt(mob.moveDirX * mob.moveDirX + mob.moveDirZ * mob.moveDirZ);
@@ -866,7 +961,18 @@ void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 				if (region.fetchCollisionShapes(region, jumpCheck, nullptr, false, nullptr).empty()) {
 					mob.vel.y = 8.4f;
 					mob.onGround = false;
+					jumpedFromGround = true;
 				}
+			}
+		}
+	}
+	if (jumpedFromGround) {
+		BlockID jumpBid = region.getBlockID(Math::floor(mob.pos.x), Math::floor(mob.pos.y - 0.2f), Math::floor(mob.pos.z));
+		if (jumpBid > 0) {
+			std::string bst = getMobBlockSoundTypeStr(jumpBid);
+			if (!bst.empty()) {
+				SoundEngine::playInteractiveSound("jump", getMobEntityName(mob.type), bst,
+				                                  mob.pos.x, mob.pos.y, mob.pos.z);
 			}
 		}
 	}
@@ -876,6 +982,33 @@ void moveMobWithPhysics(WorldMobEntity& mob, float dt, BlockSource& region) {
 	float dz = mob.pos.z - prevZ;
 	float dist = std::sqrt(dx * dx + dz * dz);
 	mob.walkDist += dist;
+	float moveDist = mob.walkDist * 0.6f;
+	if (moveDist > mob.nextStepDist && !mob.isDying) {
+		mob.nextStepDist = static_cast<float>(static_cast<int>(moveDist) + 1);
+		if (mob.inWater) {
+			float tickVx = mob.vel.x * 0.05f;
+			float tickVy = mob.vel.y * 0.05f;
+			float tickVz = mob.vel.z * 0.05f;
+			float swimVol = std::min(1.0f, std::sqrt(tickVx * tickVx * 0.2f + tickVy * tickVy + tickVz * tickVz * 0.2f) * 0.35f);
+			SoundEngine::playEntitySoundVolume("swim", getMobEntityName(mob.type),
+			                                   mob.pos.x, mob.pos.y + mob.height() * 0.5f, mob.pos.z,
+			                                   swimVol, mob.isBaby);
+		} else if (mob.onGround) {
+			if (hasCustomMobStepSound(mob.type)) {
+				SoundEngine::playEntitySound("step", getMobEntityName(mob.type),
+				                             mob.pos.x, mob.pos.y, mob.pos.z, mob.isBaby);
+			} else {
+				BlockID stepBid = region.getBlockID(Math::floor(mob.pos.x), Math::floor(mob.pos.y - 0.2f), Math::floor(mob.pos.z));
+				if (stepBid > 0) {
+					std::string bst = getMobBlockSoundTypeStr(stepBid);
+					if (!bst.empty()) {
+						SoundEngine::playInteractiveSound("step", getMobEntityName(mob.type), bst,
+						                                  mob.pos.x, mob.pos.y, mob.pos.z);
+					}
+				}
+			}
+		}
+	}
 	float v2 = (mob.isBurning || mob.hurtTimer > 0.0f) ? 1.5f : 1.0f;
 	if (!mob.onGround && mob.vel.y > 0.0f) {
 		v2 *= 0.35f;
@@ -1071,7 +1204,10 @@ bool MobManager::damageMob(int index,
 		mob.isDying = true;
 		mob.deathTimer = 0.0f;
 		mob.desiredSpeed = 0.0f;
+		playMobHurtOrDeathSound(mob, true);
 		spawnDropsForMob(mob, onDropItem);
+	} else {
+		playMobHurtOrDeathSound(mob, false);
 	}
 	return true;
 }
@@ -1106,6 +1242,7 @@ bool MobManager::shearSheep(int index,
 	if (mob.isDying || mob.type != MobType::Sheep || mob.isSheared || mob.isBaby) return false;
 
 	mob.isSheared = true;
+	SoundEngine::playIndividualEvent("shear", mob.pos.x, mob.pos.y + mob.height() * 0.5f, mob.pos.z);
 	if (onDropItem && Block::mWool) {
 		int count = 1 + mobRng().nextInt(3);
 		Vec3 dropPos(mob.pos.x, mob.pos.y + 1.0f, mob.pos.z);
@@ -1139,6 +1276,7 @@ bool MobManager::milkCow(int index) {
 	WorldMobEntity& mob = mobs[static_cast<size_t>(index)];
 	if (mob.isDying || mob.type != MobType::Cow || mob.isBaby || mob.milkCooldown > 0.0f) return false;
 	mob.milkCooldown = 1.0f; // milkedTicks > 20 in Cow.cpp L45
+	SoundEngine::playIndividualEvent("milk", mob.pos.x, mob.pos.y + mob.height() * 0.5f, mob.pos.z);
 	return true;
 }
 
@@ -1325,6 +1463,7 @@ void MobManager::update(float dt,
 			m.eatTimer = std::max(0.0f, m.eatTimer - dt);
 			if (m.eatTimer <= 0.0f && m.type == MobType::Sheep) {
 				m.isSheared = false; // Sheep::ate() regrows wool
+				SoundEngine::playBlockSound("break", "grass", m.pos.x, m.pos.y, m.pos.z);
 			}
 		}
 
@@ -1353,8 +1492,19 @@ void MobManager::update(float dt,
 			continue;
 		}
 
+		// Ambient vocalization (1:1 Mob::baseTick)
+		m.ambientTickAccum += dt;
+		while (m.ambientTickAccum >= 0.05f) {
+			m.ambientTickAccum -= 0.05f;
+			if (((m.ambientSoundTime++ & 15) == 0) && rng.nextInt(1000) < m.ambientSoundTime) {
+				m.ambientSoundTime = -160;
+				playMobAmbientSound(m);
+			}
+		}
+
 		// Fire / Lava / Sunlight burn
 		m.isBurning = false;
+		bool tookHazardDamage = false;
 		if (m.lavaHurtCooldown > 0.0f) m.lavaHurtCooldown = std::max(0.0f, m.lavaHurtCooldown - dt);
 		bool inLava = false;
 		bool inFire = false;
@@ -1383,9 +1533,14 @@ void MobManager::update(float dt,
 				m.lavaHurtCooldown = 0.5f;
 				m.health -= 4;
 				m.hurtTimer = 0.50f;
+				tookHazardDamage = true;
 			}
 		}
 		if (m.inWater) {
+			if (m.onFireTicks > 0 && !inLava) {
+				SoundEngine::playEntitySound("fizz", getMobEntityName(m.type),
+				                             m.pos.x, m.pos.y + m.height() * 0.5f, m.pos.z, m.isBaby);
+			}
 			m.onFireTicks = 0;
 		}
 		if ((m.type == MobType::Zombie || m.type == MobType::Skeleton) && sunFactor > 0.68f && !m.inWater) {
@@ -1402,15 +1557,19 @@ void MobManager::update(float dt,
 				m.onFireTicks = std::max(0, m.onFireTicks - 20);
 				m.health -= 1;
 				m.hurtTimer = 0.50f;
+				tookHazardDamage = true;
 			}
 		}
 		if (m.health <= 0) {
 			m.isDying = true;
 			m.deathTimer = 0.0f;
 			m.desiredSpeed = 0.0f;
+			playMobHurtOrDeathSound(m, true);
 			spawnDropsForMob(m, onDropItem);
 			++i;
 			continue;
+		} else if (tookHazardDamage) {
+			playMobHurtOrDeathSound(m, false);
 		}
 
 		// Soft mob-to-mob & mob-to-player separation push (MCPE Mob::pushEntities L184-214)
@@ -1456,6 +1615,10 @@ void MobManager::update(float dt,
 			if (!m.hasTarget) {
 				if (dist <= 16.0f && canSeePlayer) {
 					m.hasTarget = true;
+					if (m.type == MobType::PigZombie) {
+						SoundEngine::playEntitySound("mad", "pigzombie",
+						                             m.pos.x, m.pos.y + m.height() * 0.85f, m.pos.z, m.isBaby);
+					}
 				}
 			} else {
 				if (dist > 32.0f && !canSeePlayer) {
@@ -1542,6 +1705,10 @@ void MobManager::update(float dt,
 					m.moveDirZ = 0.0f;
 					desiredSpeed = 0.0f;
 					targetBodyYaw = playerYaw;
+					if (m.fuseTimer <= 0.0f) {
+						SoundEngine::playEntitySound("fuse", "creeper",
+						                             m.pos.x, m.pos.y + m.height() * 0.5f, m.pos.z, m.isBaby);
+					}
 					m.fuseTimer += dt;
 					if (m.fuseTimer >= 1.5f) {
 						Vec3 expPos(m.pos.x, m.pos.y + 0.7f, m.pos.z);
@@ -1595,6 +1762,7 @@ void MobManager::update(float dt,
 						arrow.pitch = std::atan2(arrow.vel.y, hVel) * kRadToDeg;
 						arrow.damage = 3;
 						arrows.push_back(arrow);
+						SoundEngine::playIndividualEvent("bow", arrow.pos.x, arrow.pos.y, arrow.pos.z);
 						m.attackCooldown = 3.0f;
 					}
 				}
@@ -1882,6 +2050,7 @@ void MobManager::update(float dt,
 				AABB arrowBB(nextPos.x - 0.15f, nextPos.y - 0.15f, nextPos.z - 0.15f,
 				             nextPos.x + 0.15f, nextPos.y + 0.15f, nextPos.z + 0.15f);
 				if (arrowBB.intersects(playerBB)) {
+					SoundEngine::playIndividualEvent("bow.hit", nextPos.x, nextPos.y, nextPos.z);
 					if (onDamagePlayer) {
 						onDamagePlayer(a.damage, Vec3(a.vel.x, 0.0f, a.vel.z));
 					}
@@ -1896,6 +2065,7 @@ void MobManager::update(float dt,
 				a.pos = blockHit.getPos();
 				a.vel = Vec3::ZERO;
 				a.stuck = true;
+				SoundEngine::playIndividualEvent("bow.hit", a.pos.x, a.pos.y, a.pos.z);
 			} else {
 				a.pos = nextPos;
 			}
@@ -2354,6 +2524,8 @@ bool MobManager::spawnMobAt(MobType type, float x, float y, float z) {
 	m.headYaw = m.yaw;
 	m.headPitch = 0.0f;
 	m.health = m.maxHealth;
+	SoundEngine::playEntitySound(m.isBaby ? "ambient.baby" : "ambient", getMobEntityName(m.type),
+	                             x, y + m.height() * 0.85f, z, m.isBaby);
 	mobs.push_back(std::move(m));
 	return true;
 }
