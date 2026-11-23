@@ -9,19 +9,6 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include "FsbDecoder.h"
-extern "C" {
-    extern const unsigned char PCM_click[];
-    extern const unsigned char PCM_grass1[];
-    extern const unsigned char PCM_stone1[];
-    extern const unsigned char PCM_wood1[];
-    extern const unsigned char PCM_hurt[];
-    extern const unsigned char PCM_explode[];
-    extern const unsigned char PCM_bow[];
-    extern const unsigned char PCM_eat1[];
-    extern const unsigned char PCM_door_open[];
-    extern const unsigned char PCM_pop[];
-    extern const unsigned char PCM_ignite[];
-}
 #endif
 
 namespace SoundEngine {
@@ -92,55 +79,42 @@ inline float randf() {
     return (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * 2.0f - 1.0f;
 }
 
-inline void fillFromPcm(ALuint buf, const unsigned char* pcmPtr) {
-    int32_t channels = *reinterpret_cast<const int32_t*>(pcmPtr);
-    int32_t bytesPerSample = *reinterpret_cast<const int32_t*>(pcmPtr + 4);
-    int32_t sampleRate = *reinterpret_cast<const int32_t*>(pcmPtr + 8);
-    int32_t length = *reinterpret_cast<const int32_t*>(pcmPtr + 12);
-    ALenum fmt = (channels > 1)
-        ? (bytesPerSample == 1 ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16)
-        : (bytesPerSample == 1 ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16);
-    alBufferData(buf, fmt, pcmPtr + 16, static_cast<ALsizei>(length * channels * bytesPerSample), sampleRate);
-}
-
-inline void loadFsbOrFallback(ALuint buf, const char* fsbPath, const unsigned char* fallbackPcm) {
+inline void loadFsb(ALuint buf, const char* fsbPath) {
     std::vector<int16_t> pcm;
     int sr = 22050, ch = 1;
     if (FsbDecoder::decodeFadpcmFile(fsbPath, pcm, sr, ch)) {
         ALenum fmt = (ch > 1) ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
         alBufferData(buf, fmt, pcm.data(), static_cast<ALsizei>(pcm.size() * sizeof(int16_t)), sr);
-        return;
     }
-    fillFromPcm(buf, fallbackPcm);
 }
 
 inline void generateSounds(State& s) {
     const int SR = 22050;
 
-    loadFsbOrFallback(s.buffers[SND_CLICK], "assets/sounds/random/click.fsb", PCM_click);
-    loadFsbOrFallback(s.buffers[SND_STEP], "assets/sounds/step/grass1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_DIG], "assets/sounds/step/stone1.fsb", PCM_stone1);
-    loadFsbOrFallback(s.buffers[SND_PLACE], "assets/sounds/step/wood1.fsb", PCM_wood1);
-    loadFsbOrFallback(s.buffers[SND_HURT], "assets/sounds/damage/hit1.fsb", PCM_hurt);
-    loadFsbOrFallback(s.buffers[SND_EXPLODE], "assets/sounds/random/explode1.fsb", PCM_explode);
-    loadFsbOrFallback(s.buffers[SND_BOW], "assets/sounds/random/bow.fsb", PCM_bow);
-    loadFsbOrFallback(s.buffers[SND_EAT], "assets/sounds/random/eat1.fsb", PCM_eat1);
-    loadFsbOrFallback(s.buffers[SND_DOOR], "assets/sounds/random/door_open.fsb", PCM_door_open);
-    loadFsbOrFallback(s.buffers[SND_ORB], "assets/sounds/random/orb.fsb", PCM_pop);
-    loadFsbOrFallback(s.buffers[SND_FIZZ], "assets/sounds/fire/ignite.fsb", PCM_ignite);
-    loadFsbOrFallback(s.buffers[SND_STEP_GRASS], "assets/sounds/step/grass1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_STEP_STONE], "assets/sounds/step/stone1.fsb", PCM_stone1);
-    loadFsbOrFallback(s.buffers[SND_STEP_WOOD], "assets/sounds/step/wood1.fsb", PCM_wood1);
-    loadFsbOrFallback(s.buffers[SND_STEP_SAND], "assets/sounds/step/sand1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_STEP_GRAVEL], "assets/sounds/step/gravel1.fsb", PCM_stone1);
-    loadFsbOrFallback(s.buffers[SND_STEP_CLOTH], "assets/sounds/step/cloth1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_DIG_GRASS], "assets/sounds/dig/grass1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_DIG_STONE], "assets/sounds/dig/stone1.fsb", PCM_stone1);
-    loadFsbOrFallback(s.buffers[SND_DIG_WOOD], "assets/sounds/dig/wood1.fsb", PCM_wood1);
-    loadFsbOrFallback(s.buffers[SND_DIG_SAND], "assets/sounds/dig/sand1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_DIG_GRAVEL], "assets/sounds/dig/gravel1.fsb", PCM_stone1);
-    loadFsbOrFallback(s.buffers[SND_DIG_CLOTH], "assets/sounds/dig/cloth1.fsb", PCM_grass1);
-    loadFsbOrFallback(s.buffers[SND_DIG_GLASS], "assets/sounds/random/glass1.fsb", PCM_stone1);
+    loadFsb(s.buffers[SND_CLICK], "assets/sounds/random/click.fsb");
+    loadFsb(s.buffers[SND_STEP], "assets/sounds/step/grass1.fsb");
+    loadFsb(s.buffers[SND_DIG], "assets/sounds/step/stone1.fsb");
+    loadFsb(s.buffers[SND_PLACE], "assets/sounds/step/wood1.fsb");
+    loadFsb(s.buffers[SND_HURT], "assets/sounds/damage/hit1.fsb");
+    loadFsb(s.buffers[SND_EXPLODE], "assets/sounds/random/explode1.fsb");
+    loadFsb(s.buffers[SND_BOW], "assets/sounds/random/bow.fsb");
+    loadFsb(s.buffers[SND_EAT], "assets/sounds/random/eat1.fsb");
+    loadFsb(s.buffers[SND_DOOR], "assets/sounds/random/door_open.fsb");
+    loadFsb(s.buffers[SND_ORB], "assets/sounds/random/orb.fsb");
+    loadFsb(s.buffers[SND_FIZZ], "assets/sounds/fire/ignite.fsb");
+    loadFsb(s.buffers[SND_STEP_GRASS], "assets/sounds/step/grass1.fsb");
+    loadFsb(s.buffers[SND_STEP_STONE], "assets/sounds/step/stone1.fsb");
+    loadFsb(s.buffers[SND_STEP_WOOD], "assets/sounds/step/wood1.fsb");
+    loadFsb(s.buffers[SND_STEP_SAND], "assets/sounds/step/sand1.fsb");
+    loadFsb(s.buffers[SND_STEP_GRAVEL], "assets/sounds/step/gravel1.fsb");
+    loadFsb(s.buffers[SND_STEP_CLOTH], "assets/sounds/step/cloth1.fsb");
+    loadFsb(s.buffers[SND_DIG_GRASS], "assets/sounds/dig/grass1.fsb");
+    loadFsb(s.buffers[SND_DIG_STONE], "assets/sounds/dig/stone1.fsb");
+    loadFsb(s.buffers[SND_DIG_WOOD], "assets/sounds/dig/wood1.fsb");
+    loadFsb(s.buffers[SND_DIG_SAND], "assets/sounds/dig/sand1.fsb");
+    loadFsb(s.buffers[SND_DIG_GRAVEL], "assets/sounds/dig/gravel1.fsb");
+    loadFsb(s.buffers[SND_DIG_CLOTH], "assets/sounds/dig/cloth1.fsb");
+    loadFsb(s.buffers[SND_DIG_GLASS], "assets/sounds/random/glass1.fsb");
 
     // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
     {
