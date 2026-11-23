@@ -1177,6 +1177,8 @@ if(UNIX AND NOT ANDROID)
         target_include_directories(minecraftpe PRIVATE ${OPENAL_INCLUDE_DIR})
         target_link_libraries(minecraftpe PUBLIC ${OPENAL_LIBRARY})
         target_compile_definitions(minecraftpe PRIVATE HAS_OPENAL=1)
+        target_sources(minecraftpe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/MCPE-0.8.1/minecraftpe/impl/pcm_data.c")
+        set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../../reference/MCPE-0.8.1/minecraftpe/impl/pcm_data.c" PROPERTIES SKIP_PRECOMPILE_HEADERS ON INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/MCPE-0.8.1/minecraftpe/headers")
     endif()
 endif()
 

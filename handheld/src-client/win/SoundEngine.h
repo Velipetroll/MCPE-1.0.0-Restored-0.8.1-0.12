@@ -8,6 +8,19 @@
 #ifdef HAS_OPENAL
 #include <AL/al.h>
 #include <AL/alc.h>
+extern "C" {
+    extern const unsigned char PCM_click[];
+    extern const unsigned char PCM_grass1[];
+    extern const unsigned char PCM_stone1[];
+    extern const unsigned char PCM_wood1[];
+    extern const unsigned char PCM_hurt[];
+    extern const unsigned char PCM_explode[];
+    extern const unsigned char PCM_bow[];
+    extern const unsigned char PCM_eat1[];
+    extern const unsigned char PCM_door_open[];
+    extern const unsigned char PCM_pop[];
+    extern const unsigned char PCM_ignite[];
+}
 #endif
 
 namespace SoundEngine {
@@ -65,149 +78,31 @@ inline float randf() {
     return (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * 2.0f - 1.0f;
 }
 
+inline void fillFromPcm(ALuint buf, const unsigned char* pcmPtr) {
+    int32_t channels = *reinterpret_cast<const int32_t*>(pcmPtr);
+    int32_t bytesPerSample = *reinterpret_cast<const int32_t*>(pcmPtr + 4);
+    int32_t sampleRate = *reinterpret_cast<const int32_t*>(pcmPtr + 8);
+    int32_t length = *reinterpret_cast<const int32_t*>(pcmPtr + 12);
+    ALenum fmt = (channels > 1)
+        ? (bytesPerSample == 1 ? AL_FORMAT_STEREO8 : AL_FORMAT_STEREO16)
+        : (bytesPerSample == 1 ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16);
+    alBufferData(buf, fmt, pcmPtr + 16, static_cast<ALsizei>(length * channels * bytesPerSample), sampleRate);
+}
+
 inline void generateSounds(State& s) {
     const int SR = 22050;
 
-    // 1. SND_CLICK: short crisp UI click (~35ms)
-    {
-        int n = SR * 35 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 120.0f);
-            float v = std::sin(2.0f * 3.14159265f * 950.0f * t) * 0.5f + randf() * 0.15f;
-            pcm[i] = static_cast<int16_t>(v * env * 14000.0f);
-        }
-        fillBuffer(s.buffers[SND_CLICK], pcm, SR);
-    }
-
-    // 2. SND_STEP: soft footstep (~70ms)
-    {
-        int n = SR * 70 / 1000;
-        std::vector<int16_t> pcm(n);
-        float lp = 0.0f;
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 45.0f);
-            lp = lp * 0.8f + randf() * 0.2f;
-            float thud = std::sin(2.0f * 3.14159265f * 110.0f * t) * 0.4f;
-            pcm[i] = static_cast<int16_t>((lp * 1.5f + thud) * env * 12000.0f);
-        }
-        fillBuffer(s.buffers[SND_STEP], pcm, SR);
-    }
-
-    // 3. SND_DIG: block break crunch (~110ms)
-    {
-        int n = SR * 110 / 1000;
-        std::vector<int16_t> pcm(n);
-        float lp = 0.0f;
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 28.0f);
-            lp = lp * 0.65f + randf() * 0.35f;
-            float tone = std::sin(2.0f * 3.14159265f * (160.0f - t * 400.0f) * t) * 0.35f;
-            pcm[i] = static_cast<int16_t>((lp + tone) * env * 18000.0f);
-        }
-        fillBuffer(s.buffers[SND_DIG], pcm, SR);
-    }
-
-    // 4. SND_PLACE: block place thud (~80ms)
-    {
-        int n = SR * 80 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 40.0f);
-            float v = std::sin(2.0f * 3.14159265f * (180.0f - t * 600.0f) * t) * 0.7f + randf() * 0.25f;
-            pcm[i] = static_cast<int16_t>(v * env * 16000.0f);
-        }
-        fillBuffer(s.buffers[SND_PLACE], pcm, SR);
-    }
-
-    // 5. SND_HURT: hit / damage (~130ms)
-    {
-        int n = SR * 130 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 24.0f);
-            float freq = 260.0f * std::exp(-t * 8.0f);
-            float v = std::sin(2.0f * 3.14159265f * freq * t) * 0.6f + randf() * 0.35f;
-            pcm[i] = static_cast<int16_t>(v * env * 19000.0f);
-        }
-        fillBuffer(s.buffers[SND_HURT], pcm, SR);
-    }
-
-    // 6. SND_EXPLODE: TNT explosion (~700ms)
-    {
-        int n = SR * 700 / 1000;
-        std::vector<int16_t> pcm(n);
-        float lp = 0.0f;
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 4.5f);
-            lp = lp * 0.85f + randf() * 0.15f;
-            float sub = std::sin(2.0f * 3.14159265f * 55.0f * t) * 0.4f;
-            float v = (lp * 2.2f + sub) * env;
-            if (v > 1.0f) v = 1.0f;
-            if (v < -1.0f) v = -1.0f;
-            pcm[i] = static_cast<int16_t>(v * 28000.0f);
-        }
-        fillBuffer(s.buffers[SND_EXPLODE], pcm, SR);
-    }
-
-    // 7. SND_BOW: bow twang + arrow whoosh (~180ms)
-    {
-        int n = SR * 180 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 18.0f);
-            float twang = std::sin(2.0f * 3.14159265f * (220.0f + 80.0f * std::exp(-t * 25.0f)) * t) * 0.55f;
-            float whoosh = randf() * 0.25f * std::exp(-t * 12.0f);
-            pcm[i] = static_cast<int16_t>((twang + whoosh) * env * 18000.0f);
-        }
-        fillBuffer(s.buffers[SND_BOW], pcm, SR);
-    }
-
-    // 8. SND_EAT: crunch (~120ms)
-    {
-        int n = SR * 120 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 22.0f) * (0.6f + 0.4f * std::sin(2.0f * 3.14159265f * 35.0f * t));
-            pcm[i] = static_cast<int16_t>(randf() * env * 14000.0f);
-        }
-        fillBuffer(s.buffers[SND_EAT], pcm, SR);
-    }
-
-    // 9. SND_DOOR: wooden door / fence gate creak-clack (~140ms)
-    {
-        int n = SR * 140 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 20.0f);
-            float v = std::sin(2.0f * 3.14159265f * (150.0f + t * 220.0f) * t) * 0.55f + randf() * 0.2f;
-            pcm[i] = static_cast<int16_t>(v * env * 15000.0f);
-        }
-        fillBuffer(s.buffers[SND_DOOR], pcm, SR);
-    }
-
-    // 10. SND_ORB: XP orb pickup bell chime (~130ms)
-    {
-        int n = SR * 130 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 24.0f) * std::min(1.0f, t * 400.0f);
-            float v = std::sin(2.0f * 3.14159265f * 1046.5f * t) * 0.65f +
-                      std::sin(2.0f * 3.14159265f * 1567.98f * t) * 0.35f;
-            pcm[i] = static_cast<int16_t>(v * env * 22000.0f);
-        }
-        fillBuffer(s.buffers[SND_ORB], pcm, SR);
-    }
+    fillFromPcm(s.buffers[SND_CLICK], PCM_click);
+    fillFromPcm(s.buffers[SND_STEP], PCM_grass1);
+    fillFromPcm(s.buffers[SND_DIG], PCM_stone1);
+    fillFromPcm(s.buffers[SND_PLACE], PCM_wood1);
+    fillFromPcm(s.buffers[SND_HURT], PCM_hurt);
+    fillFromPcm(s.buffers[SND_EXPLODE], PCM_explode);
+    fillFromPcm(s.buffers[SND_BOW], PCM_bow);
+    fillFromPcm(s.buffers[SND_EAT], PCM_eat1);
+    fillFromPcm(s.buffers[SND_DOOR], PCM_door_open);
+    fillFromPcm(s.buffers[SND_ORB], PCM_pop);
+    fillFromPcm(s.buffers[SND_FIZZ], PCM_ignite);
 
     // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
     {
@@ -229,18 +124,6 @@ inline void generateSounds(State& s) {
             pcm[i] = static_cast<int16_t>(sum * 20000.0f);
         }
         fillBuffer(s.buffers[SND_LEVELUP], pcm, SR);
-    }
-
-    // 12. SND_FIZZ: lava/fire sizzle (~140ms)
-    {
-        int n = SR * 140 / 1000;
-        std::vector<int16_t> pcm(n);
-        for (int i = 0; i < n; ++i) {
-            float t = static_cast<float>(i) / SR;
-            float env = std::exp(-t * 18.0f);
-            pcm[i] = static_cast<int16_t>(randf() * env * 12000.0f);
-        }
-        fillBuffer(s.buffers[SND_FIZZ], pcm, SR);
     }
 }
 
