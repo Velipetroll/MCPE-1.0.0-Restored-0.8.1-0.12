@@ -546,7 +546,9 @@ public:
 						slot = completedItem;
 					}
 				}
-				SoundEngine::play(SoundEngine::SND_EAT, 0.8f);
+				if (completedItem.getUseAnimation() == UseAnimation::Eat) {
+					SoundEngine::play(SoundEngine::SND_BURP, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
+				}
 				if (mPlayer) {
 					if (std::abs(mPlayer->mPos.x - mCurrPos.x) > 0.01f ||
 					    std::abs(mPlayer->mPos.y - mCurrPos.y) > 0.01f ||
@@ -861,6 +863,9 @@ public:
 		}
 		if (mPlayer) {
 			syncPlayerTransform();
+			bool wasUsingFoodOrDrink = false;
+			int prevUseDur = 0;
+			UseAnimation usingAnim = UseAnimation::None;
 			if (mPlayer->isUsingItem()) {
 				int heldSlotIdx = std::max(0, std::min(8, gGuiContext.selectedHotbarSlot));
 				if (mUsingSlot >= 0 && heldSlotIdx != mUsingSlot) {
@@ -868,13 +873,10 @@ public:
 					mUsingSlot = -1;
 					mEatSoundTicks = 0;
 				} else if (const ItemInstance* usingItem = mPlayer->getItemInUse()) {
-					if (usingItem->getUseAnimation() == UseAnimation::Eat && mPlayer->getTicksUsingItem() > 0) {
-						if ((mEatSoundTicks % 4) == 0) {
-							SoundEngine::play(SoundEngine::SND_EAT, 0.5f, 0.9f + ParticleSystem::rand01() * 0.2f);
-						}
-						++mEatSoundTicks;
-					} else {
-						mEatSoundTicks = 0;
+					usingAnim = usingItem->getUseAnimation();
+					if (usingAnim == UseAnimation::Eat || usingAnim == UseAnimation::Drink) {
+						wasUsingFoodOrDrink = true;
+						prevUseDur = mPlayer->getItemUseDuration();
 					}
 				}
 			} else {
@@ -883,6 +885,17 @@ public:
 			}
 			const int prevHurt = mPlayer->mHurtTime;
 			mPlayer->normalTick();
+			if (wasUsingFoodOrDrink && mPlayer->isUsingItem()) {
+				const int curUseDur = mPlayer->getItemUseDuration();
+				if (prevUseDur <= 26 && (curUseDur & 3) == 0 && curUseDur > 0) {
+					if (usingAnim == UseAnimation::Drink) {
+						SoundEngine::play(SoundEngine::SND_DRINK, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
+					} else {
+						SoundEngine::play(SoundEngine::SND_EAT, 0.5f + ParticleSystem::rand01() * 1.0f,
+						                  0.8f + ParticleSystem::rand01() * 0.4f);
+					}
+				}
+			}
 			gGuiContext.health = mPlayer->getHealth();
 			gGuiContext.syncXpFromPlayer();
 			if (mPlayer->mHurtTime > prevHurt) {
@@ -5696,7 +5709,8 @@ void renderThreadStuff()
 								Block::mCake->use(*c.mPlayer, hitPos);
 								gGuiContext.health = c.mPlayer->getHealth();
 								rebuildChunksForBlock(hitPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-								SoundEngine::play(SoundEngine::SND_EAT, 0.8f);
+								SoundEngine::play(SoundEngine::SND_EAT, 0.5f + ParticleSystem::rand01() * 1.0f,
+								                  0.8f + ParticleSystem::rand01() * 0.4f);
 								c.triggerSwing();
 								handledRightClick = true;
 							}
@@ -5791,7 +5805,7 @@ void renderThreadStuff()
 						if (c.mPlayer) {
 							c.mPlayer->removeAllEffects();
 						}
-						SoundEngine::play(SoundEngine::SND_EAT, 0.8f);
+						SoundEngine::play(SoundEngine::SND_DRINK, 0.5f, 0.9f + ParticleSystem::rand01() * 0.1f);
 						handledRightClick = true;
 					}
 

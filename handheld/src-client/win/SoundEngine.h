@@ -22,6 +22,10 @@ enum SoundId {
     SND_EXPLODE,
     SND_BOW,
     SND_EAT,
+    SND_EAT2,
+    SND_EAT3,
+    SND_BURP,
+    SND_DRINK,
     SND_DOOR,
     SND_ORB,
     SND_LEVELUP,
@@ -104,6 +108,10 @@ inline void generateSounds(State& s) {
     loadFsb(s.buffers[SND_EXPLODE], "random/explode1.fsb");
     loadFsb(s.buffers[SND_BOW], "random/bow.fsb");
     loadFsb(s.buffers[SND_EAT], "random/eat1.fsb");
+    loadFsb(s.buffers[SND_EAT2], "random/eat2.fsb");
+    loadFsb(s.buffers[SND_EAT3], "random/eat3.fsb");
+    loadFsb(s.buffers[SND_BURP], "random/burp.fsb");
+    loadFsb(s.buffers[SND_DRINK], "random/drink.fsb");
     loadFsb(s.buffers[SND_DOOR], "random/door_open.fsb");
     loadFsb(s.buffers[SND_ORB], "random/orb.fsb");
     loadFsb(s.buffers[SND_FIZZ], "fire/ignite.fsb");
@@ -233,6 +241,10 @@ inline ALuint acquireSource(State& s) {
 inline void play(SoundId id, float volume = 1.0f, float pitch = 1.0f) {
     State& s = getState();
     if (!s.initialized || id < 0 || id >= SND_COUNT) return;
+    if (id == SND_EAT) {
+        static const SoundId kEatVars[3] = { SND_EAT, SND_EAT2, SND_EAT3 };
+        id = kEatVars[std::rand() % 3];
+    }
     float gain = volume * s.masterVolume;
     if (gain <= 0.001f) return;
     if (gain > 1.0f) gain = 1.0f;
@@ -251,6 +263,10 @@ inline void play(SoundId id, float volume = 1.0f, float pitch = 1.0f) {
 inline void playAt(SoundId id, float x, float y, float z, float volume = 1.0f, float pitch = 1.0f) {
     State& s = getState();
     if (!s.initialized || id < 0 || id >= SND_COUNT) return;
+    if (id == SND_EAT) {
+        static const SoundId kEatVars[3] = { SND_EAT, SND_EAT2, SND_EAT3 };
+        id = kEatVars[std::rand() % 3];
+    }
     float gain = volume * s.masterVolume * getVolumeMult(x, y, z);
     if (gain <= 0.001f) return;
     if (gain > 1.0f) gain = 1.0f;
