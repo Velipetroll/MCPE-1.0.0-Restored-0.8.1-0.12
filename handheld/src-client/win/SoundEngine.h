@@ -49,7 +49,14 @@ inline State& getState() {
     return s;
 }
 
-inline void fillBuffer(ALuint buf, const std::vector<int16_t>& samples, int sampleRate = 22050) {
+inline void fillBuffer(ALuint buf, std::vector<int16_t>& samples, int sampleRate = 22050) {
+    // Apply short 2ms fade-in/fade-out to prevent start/end clicks
+    int fade = std::min(static_cast<int>(samples.size()) / 4, sampleRate * 2 / 1000);
+    for (int i = 0; i < fade; ++i) {
+        float w = static_cast<float>(i) / static_cast<float>(fade);
+        samples[i] = static_cast<int16_t>(samples[i] * w);
+        samples[samples.size() - 1 - i] = static_cast<int16_t>(samples[samples.size() - 1 - i] * w);
+    }
     alBufferData(buf, AL_FORMAT_MONO16, samples.data(),
                  static_cast<ALsizei>(samples.size() * sizeof(int16_t)), sampleRate);
 }
