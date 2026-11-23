@@ -121,7 +121,7 @@ inline void generateSounds(State& s) {
     loadFsbOrFallback(s.buffers[SND_STEP], "assets/sounds/step/grass1.fsb", PCM_grass1);
     loadFsbOrFallback(s.buffers[SND_DIG], "assets/sounds/step/stone1.fsb", PCM_stone1);
     loadFsbOrFallback(s.buffers[SND_PLACE], "assets/sounds/step/wood1.fsb", PCM_wood1);
-    loadFsbOrFallback(s.buffers[SND_HURT], "assets/sounds/random/hurt.fsb", PCM_hurt);
+    loadFsbOrFallback(s.buffers[SND_HURT], "assets/sounds/damage/hit1.fsb", PCM_hurt);
     loadFsbOrFallback(s.buffers[SND_EXPLODE], "assets/sounds/random/explode1.fsb", PCM_explode);
     loadFsbOrFallback(s.buffers[SND_BOW], "assets/sounds/random/bow.fsb", PCM_bow);
     loadFsbOrFallback(s.buffers[SND_EAT], "assets/sounds/random/eat1.fsb", PCM_eat1);
