@@ -5,9 +5,12 @@
 #include "Options.h"
 #include "Font.h"
 #include "world/item/Item.h"
+#include "world/entity/item/ExperienceOrb.h"
+#include "world/entity/player/Player.h"
 #include "world/level/block/Block.h"
 #include "world/level/block/entity/SignBlockEntity.h"
 #include "world/level/material/Material.h"
+#include "util/Math.h"
 #include <glad/glad.h>
 #include <algorithm>
 #include <chrono>
@@ -2445,6 +2448,68 @@ bool handleTakeOnlySlotClick(ItemInstance& slot, ItemInstance& carried) {
 	return false;
 }
 
+float furnaceXpRewardMultiplier(const ItemInstance& item) {
+	if (item.isNull()) return 0.0f;
+	auto isBlk = [&](const Block* blk) {
+		return blk && (item.isInstance(blk) || item.getId() == blk->mID);
+	};
+	if (item.isInstance(Item::mDiamond) || item.isInstance(Item::mEmerald) || item.isInstance(Item::mGoldIngot)) {
+		return 1.0f;
+	}
+	if (item.isInstance(Item::mIronIngot) || item.isInstance(Item::mRedStone)) {
+		return 0.7f;
+	}
+	if (isBlk(Block::mHardenedClay) ||
+	    item.isInstance(Item::mPotatoBaked) ||
+	    item.isInstance(Item::mBeef_cooked) ||
+	    item.isInstance(Item::mChicken_cooked) ||
+	    item.isInstance(Item::mMutton_cooked) ||
+	    item.isInstance(Item::mRabbitCooked) ||
+	    item.isInstance(Item::mFish_cooked_cod) ||
+	    item.isInstance(Item::mFish_cooked_salmon)) {
+		return 0.35f;
+	}
+	if (item.isInstance(Item::mBrick)) {
+		return 0.3f;
+	}
+	if (item.isInstance(Item::mDye_powder) || item.isInstance(Item::mNetherQuartz)) {
+		return 0.2f;
+	}
+	if (isBlk(Block::mSponge)) {
+		return 0.15f;
+	}
+	if (item.isInstance(Item::mCoal)) {
+		return (item.getAuxValue() == 1) ? 0.15f : 0.1f;
+	}
+	if (isBlk(Block::mStoneBrick) ||
+	    item.isInstance(Item::mNetherbrick) ||
+	    isBlk(Block::mStone) || item.getId() == 1 ||
+	    isBlk(Block::mGlass)) {
+		return 0.1f;
+	}
+	return 0.0f;
+}
+
+void grantFurnaceSmeltXp(GuiContext* context, const ItemInstance& takenItem, int takenCount) {
+	if (!context || !context->localPlayer || takenCount <= 0) return;
+	float mult = furnaceXpRewardMultiplier(takenItem);
+	if (mult > 0.0f) {
+		float total = mult * static_cast<float>(takenCount);
+		int floored = static_cast<int>(total);
+		int ceiled = (static_cast<float>(floored) != total) ? (floored + 1) : floored;
+		int xp = floored;
+		if (total != static_cast<float>(ceiled)) {
+			float frac = static_cast<float>(ceiled) - total;
+			if (Math::random() >= frac) {
+				xp += 1;
+			}
+		}
+		if (xp > 0) {
+			ExperienceOrb::spawnOrbs(context->localPlayer->getRegion(), context->localPlayer->getPos(), xp, context->localPlayer);
+		}
+	}
+}
+
 } // namespace
 
 void tickFurnaces(GuiContext& ctx, float dt) {
@@ -2764,7 +2829,14 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 			}
 			if (x >= outX && x < outX + 32 && y >= outY && y < outY + 32) {
 				if (!fd.output.isNull()) {
+					ItemInstance takenSample(fd.output);
+					int beforeCount = static_cast<int>(fd.output.getStackSize());
 					ItemInstance rem = context->addItemToInventoryRemainder(fd.output);
+					int afterCount = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+					int taken = beforeCount - afterCount;
+					if (taken > 0) {
+						grantFurnaceSmeltXp(context, takenSample, taken);
+					}
 					fd.output = rem;
 				}
 				return;
@@ -2789,7 +2861,17 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 			return;
 		}
 		if (pointInSlot(x, y, px + 116, py + 35)) {
-			handleTakeOnlySlotClick(fd.output, mCarriedItem);
+			if (!fd.output.isNull()) {
+				ItemInstance takenSample(fd.output);
+				int beforeCount = static_cast<int>(fd.output.getStackSize());
+				if (handleTakeOnlySlotClick(fd.output, mCarriedItem)) {
+					int afterCount = fd.output.isNull() ? 0 : static_cast<int>(fd.output.getStackSize());
+					int taken = beforeCount - afterCount;
+					if (taken > 0) {
+						grantFurnaceSmeltXp(context, takenSample, taken);
+					}
+				}
+			}
 			return;
 		}
 		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) {

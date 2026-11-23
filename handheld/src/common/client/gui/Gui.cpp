@@ -42,6 +42,7 @@ void Gui::render(float partialTicks, int guiW, int guiH, Options* options, Font*
 	renderCrosshair(guiW, guiH);
 	renderHotbar(guiW, guiH, font, ctx);
 	if (showSurvivalHud) {
+		renderExperienceBar(guiW, guiH, font, ctx);
 		renderHearts(guiW, guiH, ctx);
 		renderHunger(guiW, guiH, ctx);
 		if (armor > 0) {
@@ -51,7 +52,8 @@ void Gui::render(float partialTicks, int guiW, int guiH, Options* options, Font*
 	if (ctx && ctx->statusBannerTimer > 0.0f && !ctx->statusBannerText.empty() && font) {
 		float fade = std::min(1.0f, ctx->statusBannerTimer * 2.0f);
 		uint32_t alpha = static_cast<uint32_t>(fade * 255.0f);
-		drawCenteredString(font, ctx->statusBannerText, guiW / 2, guiH - 58, (alpha << 24) | 0x00FFFFFF);
+		int bannerY = showSurvivalHud ? (guiH - 64) : (guiH - 58);
+		drawCenteredString(font, ctx->statusBannerText, guiW / 2, bannerY, (alpha << 24) | 0x00FFFFFF);
 	}
 	if (options && options->useTouchUI) {
 		renderTouchButtons(guiW, guiH, font);
@@ -194,11 +196,54 @@ void Gui::renderHotbar(int guiW, int guiH, Font* font, GuiContext* ctx) {
 	}
 }
 
+void Gui::renderExperienceBar(int guiW, int guiH, Font* font, GuiContext* ctx) {
+	int xpLevel = 0;
+	float xpProgress = 0.0f;
+	if (ctx) {
+		if (ctx->localPlayer) {
+			xpLevel = ctx->localPlayer->getPlayerLevel();
+			xpProgress = ctx->localPlayer->getLevelProgress();
+		} else {
+			xpLevel = ctx->xpLevel;
+			xpProgress = ctx->xpProgress;
+		}
+	}
+	xpProgress = std::max(0.0f, std::min(1.0f, xpProgress));
+
+	int barX = guiW / 2 - 91;
+	int barY = guiH - 29;
+	int fillW = std::max(0, std::min(182, static_cast<int>(xpProgress * 183.0f)));
+
+	if (bindTexture("textures/gui/icons.png")) {
+		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+		blit(barX, barY, 0, 64, 182, 5, 256, 256);
+		if (fillW > 0) {
+			blit(barX, barY, 0, 69, fillW, 5, 256, 256);
+		}
+	} else {
+		fill(barX, barY, barX + 182, barY + 5, 0xFF222222);
+		if (fillW > 0) {
+			fill(barX, barY, barX + fillW, barY + 5, 0xFF80FF20);
+		}
+	}
+
+	if (xpLevel > 0 && font) {
+		std::string lvlStr = std::to_string(xpLevel);
+		int tx = guiW / 2 - font->width(lvlStr) / 2;
+		int ty = guiH - 35;
+		font->draw(lvlStr, tx + 1, ty, 0xFF000000, false);
+		font->draw(lvlStr, tx - 1, ty, 0xFF000000, false);
+		font->draw(lvlStr, tx, ty + 1, 0xFF000000, false);
+		font->draw(lvlStr, tx, ty - 1, 0xFF000000, false);
+		font->draw(lvlStr, tx, ty, 0xFF80FF20, false);
+	}
+}
+
 void Gui::renderHearts(int guiW, int guiH, GuiContext* ctx) {
 	(void)ctx;
 	const int numSlots = s_useTouchUI ? 10 : 9;
 	int startX = guiW / 2 - 10 * numSlots;
-	int y = guiH - 32;
+	int y = guiH - 39;
 
 	if (bindTexture("textures/gui/icons.png")) {
 		for (int i = 0; i < 10; ++i) {
@@ -231,7 +276,7 @@ void Gui::renderHunger(int guiW, int guiH, GuiContext* ctx) {
 
 	const int numSlots = s_useTouchUI ? 10 : 9;
 	int rightEdge = guiW / 2 + 10 * numSlots + 2;
-	int baseY = guiH - 32;
+	int baseY = guiH - 39;
 	const int NUM_ICONS = FoodConstants::MAX_FOOD / 2;
 
 	int bgU = hasHungerEffect ? 133 : 16;
@@ -264,7 +309,7 @@ void Gui::renderHunger(int guiW, int guiH, GuiContext* ctx) {
 void Gui::renderArmor(int guiW, int guiH) {
 	const int numSlots = s_useTouchUI ? 10 : 9;
 	int startX = guiW / 2 - 10 * numSlots;
-	int y = guiH - 42;
+	int y = guiH - 49;
 
 	if (bindTexture("textures/gui/icons.png")) {
 		for (int i = 0; i < 10; ++i) {

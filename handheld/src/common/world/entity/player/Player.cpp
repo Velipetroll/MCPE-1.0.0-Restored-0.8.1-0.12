@@ -10,7 +10,7 @@
 
 #include "world/entity/player/Player.h"
 //#include "world/entity/player/PlayerInventoryProxy.h"
-//#include "nbt/CompoundTag.h"
+#include "nbt/CompoundTag.h"
 //#include "network/PacketSender.h"
 //#include "network/packet/AddPlayerPacket.h"
 //#include "network/packet/AddItemPacket.h"
@@ -64,7 +64,7 @@
 //#include "network/packet/EntityEventPacket.h"
 //#include "client/sound/SoundPlayer.h"
 #include "world/entity/EntityDamageSource.h"
-//#include "world/entity/item/ExperienceOrb.h"
+#include "world/entity/item/ExperienceOrb.h"
 //#include "certificates/ExtendedCertificate.h"
 
 #define PLAYER_MAX_LEVEL 24791
@@ -95,6 +95,7 @@ Player::Player(Level& level, GameType playerGameType)
 	, mPlayerGameType(playerGameType) {
 	mCategories |= EntityCategory::Player;
 	registerAttributes();
+	resetPlayerLevel();
 	mHeightOffset = DEFAULT_PLAYER_HEIGHT_OFFSET;
 	setPlayerGameType(mPlayerGameType);
 }
@@ -2535,132 +2536,132 @@ void Player::causeFoodExhaustion(float exhaustionAmount) {
 	getMutableAttribute(Player::EXHAUSTION)->addBuff(InstantaneousAttributeBuff(exhaustionAmount));
 }
 //
-//int Player::getExperienceReward(void) const {
-//	return std::min(getPlayerLevel() * 7, 100);
-//}
-//
-//int Player::getEnchantmentSeed(void) const {
-//	return mEnchantmentSeed;
-//}
-//
-//void Player::getNewEnchantmentSeed(void) {
-//	mEnchantmentSeed = mRandom.nextInt();
-//}
-//
-//void Player::spawnExperienceOrb(const Vec3& pos, int count) {
-//	if (!getLevel().isClientSide()) {
-//		return;
-//	}
-//
-//	SpawnExperienceOrbPacket packet(pos, count);
-//	mPacketSender.send(packet);
-//}
-//
-//void Player::lavaHurt() {
-//	Mob::lavaHurt();
-//	if (hasEffect(*MobEffect::FIRE_RESISTANCE)) {
-//		if (!getLevel().isClientSide()) {
-//			EventPacket packet(this, MinecraftEventing::AchievementIds::StayinFrosty);
-//			sendEventPacket(packet);
-//		}
-//	}
-//}
-//
-//void Player::addExperience(int xp) {
-//	float progress = getLevelProgress() + (static_cast<float>(xp) / getXpNeededForNextLevel());
-//
-//	mScore += xp;
-//
-//	while (progress >= 1.0f) {
-//		progress = (progress - 1) * getXpNeededForNextLevel();
-//		addLevels(1);
-//		progress /= getXpNeededForNextLevel();
-//	}
-//
-//	auto experience = getMutableAttribute(Player::EXPERIENCE);
-//	experience->resetToMinValue();
-//	experience->addBuff(InstantaneousAttributeBuff(progress));
-//}
-//
-//void Player::addLevels(int levels) {
-//	if (getLevel().isClientSide()) {
-//		EntityEventPacket p(getRuntimeID(), EntityEvent::ADD_PLAYER_LEVELS, levels);
-//		getLevel().getPacketSender()->send(p);
-//	}
-//
-//	_addLevels(levels);
-//}
-//
-//void Player::_addLevels(int levels) {
-//	if (getPlayerLevel() + levels < 0) {
-//		resetPlayerLevel();
-//	}
-//	else {
-//		getMutableAttribute(Player::LEVEL)->addBuff(InstantaneousAttributeBuff(static_cast<float>(levels)));
-//	}
-//
-//	int playerLevel = getPlayerLevel();
-//	if (levels > 0 && playerLevel % 5 == 0 && mLastLevelUpTime < mTickCount - SharedConstants::TicksPerSecond * 5.0f) {
-//		float volume = playerLevel > 30 ? 1 : playerLevel / 30.0f;
-//		getLevel().broadcastSoundEvent(getRegion(), LevelSoundEvent::LevelUp, getAttachPos(EntityLocation::Body), static_cast<int>(volume * 0.75f * std::numeric_limits<float>::max()));
-//		mLastLevelUpTime = mTickCount;
-//	}
-//
-//	mPlayerLevelChanged = true;
-//}
-//
-//int Player::getPlayerLevel(void) const {
-//	return static_cast<int>(getAttribute(Player::LEVEL).getCurrentValue());
-//}
-//
-//float Player::getLevelProgress(void) const {
-//	return getAttribute(Player::EXPERIENCE).getCurrentValue();
-//}
-//
-//Dimension* Player::getDimension() const {
-//	return getLevel().getDimension(getDimensionId());
-//}
-//
-//Unique<Packet> Player::getAddPacket(){
-//	return make_unique<AddPlayerPacket>(*this);
-//}
-//
-//bool Player::isWorldBuilder() {
-//	return mAbilities.isWorldBuilder();
-//}
-//
-//int Player::getXpNeededForNextLevel(void) const {
-//	// hold onto the previous computations and only recompute when player level changes
-//	int result = mPreviousLevelRequirement;
-//
-//	if (mPlayerLevelChanged) {
-//		// intentional int truncation -- minor hack that corresponds ranges of integers to a switch statement
-//		int playerLevel = getPlayerLevel();
-//		int index = playerLevel / 15;
-//
-//		switch (index) {
-//		// level < 15
-//		case 0:
-//			result = 7 + playerLevel * 2;
-//			break;
-//
-//		// level >= 15
-//		case 1:
-//			result = 7 + 30 + (playerLevel - 15) * 5;
-//			break;
-//
-//		// level >= 30
-//		default:
-//			result = 7 + 30 + 15 * 5 + (playerLevel - 30) * 9;
-//			break;
-//		}
-//
-//		mPlayerLevelChanged = false;
-//		mPreviousLevelRequirement = result;
-//	}
-//
-//	return result;
-//}
+int Player::getExperienceReward(void) const {
+	return std::min(getPlayerLevel() * 7, 100);
+}
+
+void Player::spawnExperienceOrb(const Vec3& pos, int count) {
+	if (!getLevel().isClientSide()) {
+		return;
+	}
+	if (mOnSpawnExperienceOrb) {
+		mOnSpawnExperienceOrb(pos, count);
+	}
+}
+
+void Player::readAdditionalSaveData(const CompoundTag& tag) {
+	if (tag.contains("PlayerLevel") && tag.contains("PlayerLevelProgress")) {
+		getMutableAttribute(Player::LEVEL)->setDefaultValue(
+			static_cast<float>(tag.getInt("PlayerLevel")),
+			enum_cast(AttributeOperands::OPERAND_CURRENT)
+		);
+		getMutableAttribute(Player::EXPERIENCE)->setDefaultValue(
+			tag.getFloat("PlayerLevelProgress"),
+			enum_cast(AttributeOperands::OPERAND_CURRENT)
+		);
+	} else {
+		getMutableAttribute(Player::LEVEL)->setDefaultValue(0.0f, enum_cast(AttributeOperands::OPERAND_MIN));
+		getMutableAttribute(Player::EXPERIENCE)->setDefaultValue(0.0f, enum_cast(AttributeOperands::OPERAND_MIN));
+	}
+	mPlayerLevelChanged = true;
+	getXpNeededForNextLevel();
+}
+
+void Player::addAdditionalSaveData(CompoundTag& entityTag) {
+	entityTag.putInt("PlayerLevel", getPlayerLevel());
+	entityTag.putFloat("PlayerLevelProgress", getLevelProgress());
+}
+
+void Player::addExperience(int xp) {
+	float progress = getLevelProgress() + (static_cast<float>(xp) / static_cast<float>(getXpNeededForNextLevel()));
+
+	mScore += xp;
+
+	while (progress >= 1.0f) {
+		progress = (progress - 1.0f) * static_cast<float>(getXpNeededForNextLevel());
+		addLevels(1);
+		progress /= static_cast<float>(getXpNeededForNextLevel());
+	}
+
+	auto experience = getMutableAttribute(Player::EXPERIENCE);
+	experience->resetToMinValue();
+	experience->addBuff(InstantaneousAttributeBuff(progress, static_cast<AttributeBuffType>(8)));
+}
+
+void Player::addLevels(int levels) {
+	_addLevels(levels);
+}
+
+void Player::_addLevels(int levels) {
+	if (getPlayerLevel() + levels < 0) {
+		resetPlayerLevel();
+	}
+	else {
+		getMutableAttribute(Player::LEVEL)->addBuff(InstantaneousAttributeBuff(static_cast<float>(levels), static_cast<AttributeBuffType>(8)));
+	}
+
+	int playerLevel = getPlayerLevel();
+	if (levels > 0 && (playerLevel % 5) == 0 &&
+	    static_cast<float>(mLastLevelUpTime) < static_cast<float>(mTickCount) + (-100.0f)) {
+		float volume = playerLevel > 30 ? 1.0f : static_cast<float>(playerLevel) / 30.0f;
+		if (mOnLevelUpSound) {
+			mOnLevelUpSound(volume * 0.75f);
+		}
+		mLastLevelUpTime = mTickCount;
+	}
+
+	mPlayerLevelChanged = true;
+}
+
+int Player::getPlayerLevel(void) const {
+	return static_cast<int>(getAttribute(Player::LEVEL).getCurrentValue());
+}
+
+float Player::getLevelProgress(void) const {
+	return getAttribute(Player::EXPERIENCE).getCurrentValue();
+}
+
+int Player::getXpNeededForNextLevel(void) const {
+	// hold onto the previous computations and only recompute when player level changes
+	int result = mPreviousLevelRequirement;
+
+	if (mPlayerLevelChanged) {
+		// intentional int truncation -- minor hack that corresponds ranges of integers to a switch statement
+		int playerLevel = getPlayerLevel();
+		int index = playerLevel / 15;
+
+		switch (index) {
+		// level < 15
+		case 0:
+			result = 7 + playerLevel * 2;
+			break;
+
+		// level >= 15
+		case 1:
+			result = playerLevel * 5 - 38;
+			break;
+
+		// level >= 30
+		default:
+			result = playerLevel * 9 - 158;
+			break;
+		}
+
+		mPlayerLevelChanged = false;
+		mPreviousLevelRequirement = result;
+	}
+
+	return result;
+}
+
+void Player::resetPlayerLevel(void) {
+	getMutableAttribute(Player::LEVEL)->resetToMinValue();
+	getMutableAttribute(Player::EXPERIENCE)->resetToMinValue();
+
+	mLastLevelUpTime = 0;
+	mPlayerLevelChanged = false;
+	mPreviousLevelRequirement = 7;
+}
 //
 //std::string Player::filterValidUserName(const std::string& value) {
 //	std::string validName;

@@ -2170,9 +2170,9 @@ void Mob::_doSprintParticleEffect() {
 //	}
 //}
 //
-//int Mob::getExperienceReward(void) const {
-//	return 0;
-//}
+int Mob::getExperienceReward(void) const {
+	return 0;
+}
 //
 //void Mob::dropEquipment(const EntityDamageSource& source, int lootBonusLevel) {
 //	int equipmentSlots = static_cast<int>(EquipmentSlot::_count);

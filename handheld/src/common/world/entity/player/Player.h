@@ -125,6 +125,8 @@ public:
 	void checkMovementStats(const Vec3& d);
 
 	std::function<void(const ItemInstance&)> mOnCompleteUsingItem;
+	std::function<void(float volume)> mOnLevelUpSound;
+	std::function<void(const Vec3& pos, int count)> mOnSpawnExperienceOrb;
 
 	virtual void die(const EntityDamageSource& source) override;
 	virtual void resetPos(bool clearMore);
@@ -430,16 +432,19 @@ public:
 //	virtual bool isPushableByPiston() const override;
 //
 //	// experience methods
-//	virtual void addExperience(int xp);
-//	virtual void addLevels(int levels);	// levels can be added or removed, but level will not become negative
-//	int getPlayerLevel(void) const;
-//	float getLevelProgress(void) const;	// progress to next level [0.0, 1.0)
-//	int getXpNeededForNextLevel(void) const;
-//	void resetPlayerLevel(void);
-//	virtual int getExperienceReward(void) const override;
+	virtual void addExperience(int xp);
+	virtual void addLevels(int levels);	// levels can be added or removed, but level will not become negative
+	int getPlayerLevel(void) const;
+	float getLevelProgress(void) const;	// progress to next level [0.0, 1.0)
+	int getXpNeededForNextLevel(void) const;
+	void resetPlayerLevel(void);
+	virtual int getExperienceReward(void) const override;
 //	int getEnchantmentSeed(void) const;
 //	void getNewEnchantmentSeed(void);
-//	void spawnExperienceOrb(const Vec3& pos, int count);
+	void spawnExperienceOrb(const Vec3& pos, int count);
+
+	virtual void readAdditionalSaveData(const CompoundTag& tag);
+	virtual void addAdditionalSaveData(CompoundTag& entityTag);
 //
 //	virtual Unique<Packet> getAddPacket() override;
 //
@@ -646,16 +651,15 @@ public:
 //
 //	EntityType mLastHurtBy = EntityType::Undefined;
 //
-//private:
-//
-//	void _registerElytraLoopSound();
-//
-//	// experience related
-//	int mLastLevelUpTime;
-//
-//	// reduces some redundant experience calculations
-//	mutable bool mPlayerLevelChanged;
-//	mutable int mPreviousLevelRequirement;
+private:
+	void _addLevels(int levels);
+
+	// experience related
+	int mLastLevelUpTime = 0;
+
+	// reduces some redundant experience calculations
+	mutable bool mPlayerLevelChanged = false;
+	mutable int mPreviousLevelRequirement = 7;
 //
 //	BlockPos mRespawnPosition;
 //	bool mIsForcedRespawnPos;

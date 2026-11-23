@@ -25,6 +25,8 @@ struct WorldMetadata {
 	int health = 20;
 	int hunger = 20;
 	float saturation = 5.0f;
+	int playerLevel = 0;
+	float playerLevelProgress = 0.0f;
 	int selectedHotbarSlot = 0;
 	bool hasInventory = false;
 	std::array<ItemInstance, 36> inventorySlots;

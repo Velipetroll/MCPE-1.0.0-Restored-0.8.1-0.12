@@ -11,7 +11,7 @@
 // #include "world/level/Spawner.h"
 #include "world/entity/player/Player.h"
 // #include "world/entity/item/ItemEntity.h"
-// #include "world/entity/item/ExperienceOrb.h"
+#include "world/entity/item/ExperienceOrb.h"
 #include "world/item/Item.h"
 #include "world/entity/Entity.h"
 #include "world/level/BlockSource.h"
@@ -905,6 +905,11 @@ void Block::spawnResources(BlockSource& region, const BlockPos& pos, int data, f
 			continue;
 		}
 		popResource(region, pos, ItemInstance(type, 1, getSpawnResourcesAuxValue(data)));
+	}
+
+	int xp = getExperienceDrop(level.getRandom());
+	if (xp > 0) {
+		ExperienceOrb::spawnOrbs(region, Vec3(pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.5f), xp, nullptr);
 	}
 }
 

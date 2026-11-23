@@ -22,6 +22,9 @@ enum SoundId {
     SND_BOW,
     SND_EAT,
     SND_DOOR,
+    SND_ORB,
+    SND_LEVELUP,
+    SND_FIZZ,
     SND_COUNT
 };
 
@@ -179,6 +182,54 @@ inline void generateSounds(State& s) {
             pcm[i] = static_cast<int16_t>(v * env * 15000.0f);
         }
         fillBuffer(s.buffers[SND_DOOR], pcm, SR);
+    }
+
+    // 10. SND_ORB: XP orb pickup bell chime (~130ms)
+    {
+        int n = SR * 130 / 1000;
+        std::vector<int16_t> pcm(n);
+        for (int i = 0; i < n; ++i) {
+            float t = static_cast<float>(i) / SR;
+            float env = std::exp(-t * 24.0f) * std::min(1.0f, t * 400.0f);
+            float v = std::sin(2.0f * 3.14159265f * 1046.5f * t) * 0.65f +
+                      std::sin(2.0f * 3.14159265f * 1567.98f * t) * 0.35f;
+            pcm[i] = static_cast<int16_t>(v * env * 22000.0f);
+        }
+        fillBuffer(s.buffers[SND_ORB], pcm, SR);
+    }
+
+    // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
+    {
+        int n = SR * 480 / 1000;
+        std::vector<int16_t> pcm(n);
+        static const float kNotes[4] = { 523.25f, 659.25f, 783.99f, 1046.50f };
+        for (int i = 0; i < n; ++i) {
+            float t = static_cast<float>(i) / SR;
+            float sum = 0.0f;
+            for (int k = 0; k < 4; ++k) {
+                float nt = t - static_cast<float>(k) * 0.075f;
+                if (nt >= 0.0f) {
+                    float env = std::exp(-nt * 10.0f) * std::min(1.0f, nt * 250.0f);
+                    sum += std::sin(2.0f * 3.14159265f * kNotes[k] * nt) * env * 0.35f;
+                }
+            }
+            if (sum > 1.0f) sum = 1.0f;
+            if (sum < -1.0f) sum = -1.0f;
+            pcm[i] = static_cast<int16_t>(sum * 20000.0f);
+        }
+        fillBuffer(s.buffers[SND_LEVELUP], pcm, SR);
+    }
+
+    // 12. SND_FIZZ: lava/fire sizzle (~140ms)
+    {
+        int n = SR * 140 / 1000;
+        std::vector<int16_t> pcm(n);
+        for (int i = 0; i < n; ++i) {
+            float t = static_cast<float>(i) / SR;
+            float env = std::exp(-t * 18.0f);
+            pcm[i] = static_cast<int16_t>(randf() * env * 12000.0f);
+        }
+        fillBuffer(s.buffers[SND_FIZZ], pcm, SR);
     }
 }
 

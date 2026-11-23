@@ -207,6 +207,7 @@ common/world/entity/EntityClassTree.cpp
 common/world/entity/EntityDefinitionIdentifier.cpp
 common/world/entity/EntityTypes.cpp
 common/world/entity/Mob.cpp
+common/world/entity/item/ExperienceOrb.cpp
 common/world/entity/player/Abilities.cpp
 common/world/entity/player/Player.cpp
 common/world/food/FoodConstants.cpp
@@ -664,6 +665,7 @@ common/world/entity/EntityDefinitionIdentifier.h
 common/world/entity/EntityTypes.h
 common/world/entity/Mob.h
 common/world/entity/ParticleType.h
+common/world/entity/item/ExperienceOrb.h
 common/world/entity/player/Abilities.h
 common/world/entity/player/Player.h
 common/world/food/FoodConstants.h

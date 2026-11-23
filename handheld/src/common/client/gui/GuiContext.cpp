@@ -82,6 +82,24 @@ void GuiContext::resetSurvivalStats() {
 	hurtFlashTimer = 0.0f;
 }
 
+void GuiContext::syncXpFromPlayer() {
+	if (localPlayer) {
+		xpLevel = localPlayer->getPlayerLevel();
+		xpProgress = localPlayer->getLevelProgress();
+		xpTotal = localPlayer->mScore;
+	}
+}
+
+void GuiContext::resetXp() {
+	xpLevel = 0;
+	xpProgress = 0.0f;
+	xpTotal = 0;
+	if (localPlayer) {
+		localPlayer->resetPlayerLevel();
+		localPlayer->mScore = 0;
+	}
+}
+
 int GuiContext::applyDamage(int rawDamage, bool ignoreArmor) {
 	if (rawDamage <= 0 || isCreative) return 0;
 

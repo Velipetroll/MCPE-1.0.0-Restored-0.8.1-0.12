@@ -61,6 +61,8 @@ struct WorldMobEntity {
 	float desiredSpeed = 0.0f;
 	bool isDying = false;
 	float deathTimer = 0.0f;
+	float lastHurtByPlayerTimer = 0.0f;
+	bool hasDroppedExperience = false;
 	float inLoveTimer = 0.0f;
 	float heartParticleTimer = 0.0f;
 	float breedProgress = 0.0f;

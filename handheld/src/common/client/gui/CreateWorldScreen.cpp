@@ -297,6 +297,8 @@ void CreateWorldScreen::buttonClicked(Button* button) {
 		meta.health = 20;
 		meta.hunger = 20;
 		meta.saturation = 5.0f;
+		meta.playerLevel = 0;
+		meta.playerLevelProgress = 0.0f;
 		meta.hasPlayerPos = false;
 		meta.hasInventory = false;
 		saveWorldMetadata(worldDir, meta);
@@ -306,6 +308,7 @@ void CreateWorldScreen::buttonClicked(Button* button) {
 		context->activeWorldSeed = seed;
 		context->isCreative = mCreativeMode;
 		context->resetSurvivalStats();
+		context->resetXp();
 		context->respawnRequested = true;
 		context->worldOpenRequested = true;
 		context->setScreen(new ProgressScreen());

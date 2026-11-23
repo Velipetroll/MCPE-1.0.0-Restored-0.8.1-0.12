@@ -641,13 +641,13 @@ public:
 
 	bool canGrowChorus() const;    // Only End Stone and Chorus Plant Blocks can grow Chorus
 
+	virtual bool canBeSilkTouched() const;
+	virtual ItemInstance getSilkTouchItemInstance(DataID data) const;
+
 protected:
 	virtual Block& init();
 
 	const MobSpawnerData* getTypeToSpawn(BlockSource& region, EntityType category, const BlockPos& pos) const;
-
-	virtual bool canBeSilkTouched() const;
-	virtual ItemInstance getSilkTouchItemInstance(DataID data) const;
 
 	virtual void setVisualShape(const AABB& shape);
 	virtual void setVisualShape(const Vec3& min, const Vec3& max);

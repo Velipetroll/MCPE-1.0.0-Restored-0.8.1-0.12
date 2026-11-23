@@ -78,6 +78,9 @@ struct GuiContext {
 	bool inventoryInitialized = false;
 	bool isCreative = false;
 	int health = 20;
+	int xpLevel = 0;
+	float xpProgress = 0.0f;
+	int xpTotal = 0;
 	Player* localPlayer = nullptr;
 	int hudTickCount = 0;
 	float hurtFlashTimer = 0.0f;
@@ -133,6 +136,8 @@ struct GuiContext {
 	ItemInstance addItemToInventoryRemainder(const ItemInstance& item);
 	bool addItemToInventory(const ItemInstance& item);
 	void resetSurvivalStats();
+	void syncXpFromPlayer();
+	void resetXp();
 	int applyDamage(int rawDamage, bool ignoreArmor = false);
 	void addChatMessage(const std::string& msg);
 	void executeCommand(const std::string& cmdLine);

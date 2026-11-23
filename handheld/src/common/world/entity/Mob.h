@@ -404,7 +404,7 @@ public:
 //
 //	virtual int getDamageAfterArmorAbsorb(const EntityDamageSource& source, int damage);
 //	
-//	virtual int getExperienceReward(void) const; // *** Def ***
+	virtual int getExperienceReward(void) const; // *** Def ***
 //	
 //	virtual void dropEquipment(const EntityDamageSource& source, int lootBonusLevel);
 //
@@ -501,7 +501,7 @@ public:
 //
 //	int mAmbientPlayBackInterval = 2000;
 //
-//	bool mSpawnedXP = false;
+	bool mHasDroppedExperience = false;
 //
 //private:
 //	Mob* updateMobId(EntityUniqueID& entityId);

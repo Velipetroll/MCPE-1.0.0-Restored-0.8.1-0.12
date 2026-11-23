@@ -3,6 +3,7 @@
 #include "GuiContext.h"
 #include "Options.h"
 #include "Font.h"
+#include "world/entity/player/Player.h"
 #include <glad/glad.h>
 
 void DeathScreen::init() {
@@ -67,10 +68,18 @@ void DeathScreen::buttonClicked(Button* button) {
 	if (!context || !button || mTickCounter <= 29) return;
 	if (button->id == 1) {
 		context->resetSurvivalStats();
+		context->resetXp();
+		if (context->localPlayer) {
+			context->localPlayer->mHasDroppedExperience = false;
+		}
 		context->respawnRequested = true;
 		context->startGame();
 	} else if (button->id == 2) {
 		context->resetSurvivalStats();
+		context->resetXp();
+		if (context->localPlayer) {
+			context->localPlayer->mHasDroppedExperience = false;
+		}
 		context->respawnRequested = true;
 		context->quitToTitle();
 	}

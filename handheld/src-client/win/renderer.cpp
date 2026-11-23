@@ -39,7 +39,10 @@
 #include "world/effect/MobEffect.h"
 #include "world/entity/EntityDamageSource.h"
 #include "world/entity/ParticleType.h"
+#include "world/entity/item/ExperienceOrb.h"
 #include "world/entity/player/Player.h"
+#include "nbt/CompoundTag.h"
+#include "nbt/ListTag.h"
 #include "world/food/FoodConstants.h"
 #include "world/item/FoodItemComponent.h"
 #include "world/item/Item.h"
@@ -531,6 +534,9 @@ public:
 
 			mPlayer = std::make_unique<Player>(*mLevel, gGuiContext.isCreative ? GameType::Creative : GameType::Survival);
 			mPlayer->setRegion(*mRegion);
+			mPlayer->mOnLevelUpSound = [](float volume) {
+				SoundEngine::play(SoundEngine::SND_LEVELUP, volume, 1.0f);
+			};
 			mPlayer->mOnCompleteUsingItem = [this](const ItemInstance& completedItem) {
 				if (mUsingSlot >= 0 && mUsingSlot < 9) {
 					ItemInstance& slot = gGuiContext.inventorySlots[static_cast<size_t>(mUsingSlot)];
@@ -878,6 +884,7 @@ public:
 			const int prevHurt = mPlayer->mHurtTime;
 			mPlayer->normalTick();
 			gGuiContext.health = mPlayer->getHealth();
+			gGuiContext.syncXpFromPlayer();
 			if (mPlayer->mHurtTime > prevHurt) {
 				mHurtTime = mPlayer->mHurtTime;
 				mHurtDuration = mPlayer->mHurtDuration;
@@ -2766,6 +2773,117 @@ void renderWorldItemEntities(const std::vector<WorldItemEntity>& items,
 	glMatrixMode(GL_MODELVIEW);
 }
 
+bool hasSilkTouchEnchant(const ItemInstance& item) {
+	if (!item.isEnchanted() || !item.getUserData()) return false;
+	const ListTag* enchants = item.getUserData()->getList(ItemInstance::TAG_ENCHANTS);
+	if (!enchants) return false;
+	for (int i = 0; i < enchants->size(); ++i) {
+		const Tag* t = enchants->get(i);
+		if (t && t->getId() == Tag::Type::Compound) {
+			const CompoundTag* ct = static_cast<const CompoundTag*>(t);
+			if (ct->getShort("id") == 16) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void renderExperienceOrbs(const std::vector<std::unique_ptr<ExperienceOrb>>& orbs,
+                          float camRotY,
+                          float camRotX,
+                          float partialTicks,
+                          const glm::mat4& projection,
+                          const glm::mat4& view) {
+	if (orbs.empty()) return;
+
+	glUseProgram(0);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadMatrixf(glm::value_ptr(projection));
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadMatrixf(glm::value_ptr(view));
+
+	glEnable(GL_DEPTH_TEST);
+	glDepthMask(GL_TRUE);
+	glEnable(GL_TEXTURE_2D);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_ALPHA_TEST);
+	glAlphaFunc(GL_GREATER, 0.05f);
+
+	if (GuiComponent::bindTexture("textures/entity/experience_orb.png")) {
+		const glm::mat4 vp = projection * view;
+		glm::vec4 fPlanes[6];
+		for (int i = 0; i < 4; ++i) {
+			fPlanes[0][i] = vp[i][3] + vp[i][0];
+			fPlanes[1][i] = vp[i][3] - vp[i][0];
+			fPlanes[2][i] = vp[i][3] + vp[i][1];
+			fPlanes[3][i] = vp[i][3] - vp[i][1];
+			fPlanes[4][i] = vp[i][3] + vp[i][2];
+			fPlanes[5][i] = vp[i][3] - vp[i][2];
+		}
+
+		for (const auto& orbPtr : orbs) {
+			if (!orbPtr || orbPtr->isRemoved()) continue;
+			const ExperienceOrb& orb = *orbPtr;
+			Vec3 rp = orb.getPosExtrapolated(partialTicks);
+
+			bool vis = true;
+			for (int p = 0; p < 6; ++p) {
+				const float len = std::sqrt(fPlanes[p].x * fPlanes[p].x + fPlanes[p].y * fPlanes[p].y + fPlanes[p].z * fPlanes[p].z);
+				if (fPlanes[p].x * rp.x + fPlanes[p].y * rp.y + fPlanes[p].z * rp.z + fPlanes[p].w < -0.75f * len) {
+					vis = false;
+					break;
+				}
+			}
+			if (!vis) continue;
+
+			int icon = orb.getIconIndex();
+			int col = icon % 4;
+			int row = icon / 4;
+			float u0 = static_cast<float>(col * 16) * 0.015625f;
+			float u1 = static_cast<float>(col * 16 + 16) * 0.015625f;
+			float v0 = static_cast<float>(row * 16) * 0.015625f;
+			float v1 = static_cast<float>(row * 16 + 16) * 0.015625f;
+
+			float t = (static_cast<float>(orb.mTickCount) + partialTicks) * 0.5f;
+			float cr = (Math::sin(t) + 1.0f) * 0.5f;
+			float cg = 1.0f;
+			float cb = (Math::sin(t + (4.0f / 3.0f) * Math::PI) + 1.0f) * 0.1f;
+			float ca = 0.5f;
+
+			glPushMatrix();
+			glTranslatef(rp.x, rp.y, rp.z);
+			glScalef(0.3f, 0.3f, 0.3f);
+			glRotatef(180.0f - camRotY, 0.0f, 1.0f, 0.0f);
+			glRotatef(-0.75f * camRotX, 1.0f, 0.0f, 0.0f);
+
+			glColor4f(cr, cg, cb, ca);
+			glBegin(GL_QUADS);
+			glTexCoord2f(u0, v1); glVertex3f(-0.5f, -0.25f, 0.0f);
+			glTexCoord2f(u1, v1); glVertex3f( 0.5f, -0.25f, 0.0f);
+			glTexCoord2f(u1, v0); glVertex3f( 0.5f,  0.75f, 0.0f);
+			glTexCoord2f(u0, v0); glVertex3f(-0.5f,  0.75f, 0.0f);
+			glEnd();
+
+			glPopMatrix();
+		}
+	}
+
+	glDisable(GL_ALPHA_TEST);
+	glDisable(GL_BLEND);
+	glEnable(GL_CULL_FACE);
+	glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+}
+
 struct CelestialInfo {
 	float timeOfDay = 0.0f;   // 0=noon, 0.25=sunset, 0.5=midnight, 0.75=sunrise
 	float sunHeight = 1.0f;   // cos(timeOfDay * 2pi)
@@ -4385,6 +4503,7 @@ void renderThreadStuff()
 	Recipes::getInstance()->init();
 
 	std::vector<WorldItemEntity> worldItems;
+	std::vector<std::unique_ptr<ExperienceOrb>> xpOrbs;
 	float worldItemTickAccum = 0.0f;
 	MobManager mobManager;
 	float lastLightmapSun = -1.0f;
@@ -4527,6 +4646,7 @@ void renderThreadStuff()
 		lastUnloadCamChunkPos = ChunkPos(INT_MAX, INT_MAX);
 		lastUnloadRenderDist = -1;
 		worldItems.clear();
+		xpOrbs.clear();
 		worldItemTickAccum = 0.0f;
 		mobManager.clear();
 		PaintingSystem::clear();
@@ -4572,14 +4692,22 @@ void renderThreadStuff()
 		commandContext.level = level;
 		commandContext.dim = &level->createDimension(Overworld);
 		c.setWorld(commandContext.level, commandContext.dim);
-		if (c.mPlayer && meta.health > 0) {
-			const int curOp = enum_cast(AttributeOperands::OPERAND_CURRENT);
-			c.mPlayer->serializationSetHealth(static_cast<float>(std::min(20, meta.health)));
-			c.mPlayer->getMutableAttribute(Player::HUNGER)->serializationSetValue(
-				static_cast<float>(std::max(0, std::min(FoodConstants::MAX_FOOD, meta.hunger))), curOp);
-			c.mPlayer->getMutableAttribute(Player::SATURATION)->serializationSetValue(
-				std::max(0.0f, std::min(FoodConstants::MAX_SATURATION, meta.saturation)), curOp);
-			gGuiContext.health = c.mPlayer->getHealth();
+		if (c.mPlayer) {
+			if (meta.health > 0) {
+				const int curOp = enum_cast(AttributeOperands::OPERAND_CURRENT);
+				c.mPlayer->serializationSetHealth(static_cast<float>(std::min(20, meta.health)));
+				c.mPlayer->getMutableAttribute(Player::HUNGER)->serializationSetValue(
+					static_cast<float>(std::max(0, std::min(FoodConstants::MAX_FOOD, meta.hunger))), curOp);
+				c.mPlayer->getMutableAttribute(Player::SATURATION)->serializationSetValue(
+					std::max(0.0f, std::min(FoodConstants::MAX_SATURATION, meta.saturation)), curOp);
+				gGuiContext.health = c.mPlayer->getHealth();
+			}
+			CompoundTag xpTag;
+			xpTag.putInt("PlayerLevel", meta.playerLevel);
+			xpTag.putFloat("PlayerLevelProgress", meta.playerLevelProgress);
+			c.mPlayer->readAdditionalSaveData(xpTag);
+			c.mPlayer->mHasDroppedExperience = false;
+			gGuiContext.syncXpFromPlayer();
 		}
 		chunkBuilder = make_unique<RenderChunkBuilder>(commandContext.dim->getChunkSource());
 		asyncBuilderPool.clear();
@@ -4873,6 +5001,7 @@ void renderThreadStuff()
 						}
 						hasInitialSpawn = true;
 						gGuiContext.respawnRequested = false;
+						if (c.mPlayer) c.mPlayer->mHasDroppedExperience = false;
 					}
 				} else {
 					auto* spawnChunk = acquireHeldChunk(commandContext.dim->getChunkSource(), ChunkPos(0, 0));
@@ -4880,11 +5009,27 @@ void renderThreadStuff()
 						c.spawnAtSurface();
 						hasInitialSpawn = true;
 						gGuiContext.respawnRequested = false;
+						if (c.mPlayer) c.mPlayer->mHasDroppedExperience = false;
 					}
 				}
 			}
 
+			auto dropPlayerXpOnDeath = [&]() {
+				if (!gGuiContext.isCreative && c.mPlayer && !c.mPlayer->mHasDroppedExperience) {
+					int reward = c.mPlayer->getExperienceReward();
+					if (reward > 0) {
+						Vec3 deathPos(c.mPos.x, c.mBB.min.y + 0.5f, c.mPos.z);
+						ExperienceOrb::spawnOrbs(c.getRegion(), deathPos, reward, nullptr);
+					}
+					c.mPlayer->mHasDroppedExperience = true;
+					c.mPlayer->resetPlayerLevel();
+					c.mPlayer->mScore = 0;
+					gGuiContext.syncXpFromPlayer();
+				}
+			};
+
 			auto triggerPlayerDeath = [&]() {
+				dropPlayerXpOnDeath();
 				if (gGuiContext.currentScreen) return;
 				if (!gGuiContext.isCreative) {
 					static Random deathDropRng;
@@ -5004,8 +5149,11 @@ void renderThreadStuff()
 					c.teleportTo(gGuiContext.pendingTpX, gGuiContext.pendingTpY, gGuiContext.pendingTpZ);
 					gGuiContext.pendingTeleport = false;
 				}
-				if (!gGuiContext.isCreative && (c.mPlayer ? c.mPlayer->getHealth() : gGuiContext.health) <= 0 && !gGuiContext.currentScreen) {
-					triggerPlayerDeath();
+				if (!gGuiContext.isCreative && (c.mPlayer ? c.mPlayer->getHealth() : gGuiContext.health) <= 0) {
+					dropPlayerXpOnDeath();
+					if (!gGuiContext.currentScreen) {
+						triggerPlayerDeath();
+					}
 				}
 
 				if (glinput.NewKeyDown(GLFW_KEY_Q)) {
@@ -5183,7 +5331,11 @@ void renderThreadStuff()
 						} else if (!gGuiContext.isCreative && block == Block::mTopSnow && canHarvest && Item::mSnowBall) {
 							block->popResource(region, hitPos, ItemInstance(Item::mSnowBall, 1 + (fb.data & 7) / 2, 0));
 						} else if (!gGuiContext.isCreative && canHarvest) {
-							block->spawnResources(region, hitPos, fb.data, 1.0f, 0);
+							if (hasSilkTouchEnchant(held) && block->canBeSilkTouched()) {
+								block->popResource(region, hitPos, block->getSilkTouchItemInstance(fb.data));
+							} else {
+								block->spawnResources(region, hitPos, fb.data, 1.0f, 0);
+							}
 						}
 						if (!gGuiContext.isCreative && block->getDestroySpeed() > 0.0f) {
 							if (c.mPlayer) {
@@ -6261,6 +6413,17 @@ void renderThreadStuff()
 						[&](bool night) {
 							if (night) gGuiContext.worldTime = 18000.0;
 						});
+					ExperienceOrb::setSpawnOrbCallback([&](BlockSource& reg, const Vec3& pos, int orbValue, Player* targetPlayer) {
+						if (!commandContext.level) return;
+						auto orb = std::make_unique<ExperienceOrb>(*commandContext.level, reg, pos, orbValue, targetPlayer);
+						xpOrbs.push_back(std::move(orb));
+					});
+					ExperienceOrb::setPickupSoundCallback([](const Vec3&, float volume, float pitch) {
+						SoundEngine::play(SoundEngine::SND_ORB, volume, pitch);
+					});
+					ExperienceOrb::setFizzSoundCallback([](const Vec3&, float volume, float pitch) {
+						SoundEngine::play(SoundEngine::SND_FIZZ, volume, pitch);
+					});
 				}
 
 				{
@@ -6282,6 +6445,33 @@ void renderThreadStuff()
 					MinecartSystem::tickAll(reg, mobManager.mobs, c.mBB,
 					                        Vec3(c.mPos.x, c.mPos.y, c.mPos.z),
 					                        c.mPosDelta, c.ridingMinecartId);
+					for (size_t xi = 0; xi < xpOrbs.size(); ) {
+						ExperienceOrb* orb = xpOrbs[xi].get();
+						if (!orb || orb->isRemoved() || orb->mPos.y < -32.0f) {
+							xpOrbs[xi] = std::move(xpOrbs.back());
+							xpOrbs.pop_back();
+							continue;
+						}
+						LevelChunk* orbLc = reg.getChunk(ChunkPos(Math::floor(orb->mPos.x) >> 4, Math::floor(orb->mPos.z) >> 4));
+						if (!orbLc || orbLc->getState() != ChunkState::Loaded) {
+							++xi;
+							continue;
+						}
+						orb->tickWithTarget(c.mPlayer.get());
+						if (allowPickup && c.mPlayer && c.mPlayer->isAlive() && !orb->isRemoved()) {
+							AABB pickupBox = c.mBB.expanded(Vec3(1.0f, 0.5f, 1.0f));
+							if (orb->mBB.intersects(pickupBox)) {
+								orb->playerTouch(*c.mPlayer);
+							}
+						}
+						if (orb->isRemoved()) {
+							xpOrbs[xi] = std::move(xpOrbs.back());
+							xpOrbs.pop_back();
+							continue;
+						}
+						++xi;
+					}
+					gGuiContext.syncXpFromPlayer();
 					int pcx = Math::floor(c.mPos.x) >> 4;
 					int pcz = Math::floor(c.mPos.z) >> 4;
 					Tick curTick(worldTickCounter);
@@ -7538,6 +7728,7 @@ void renderThreadStuff()
 			glActiveTexture(GL_TEXTURE0);
 
 			renderWorldItemEntities(worldItems, c.getRegion(), skyInfo.sunFactor, static_cast<float>(c.yaw) - 90.0f, worldItemTickAccum / 0.05f, projection, view);
+			renderExperienceOrbs(xpOrbs, static_cast<float>(c.yaw) - 90.0f, static_cast<float>(-c.pitch), minecartAlpha, projection, view);
 
 			mobManager.render(c.getRegion(), projection, view, skyInfo.sunFactor);
 

@@ -4,6 +4,7 @@
 #include "client/gui/GuiComponent.h"
 #include "util/Math.h"
 #include "util/Random.h"
+#include "world/entity/item/ExperienceOrb.h"
 #include "world/item/Item.h"
 #include "world/level/BlockPos.h"
 #include "world/level/BlockSource.h"
@@ -963,6 +964,29 @@ bool MobManager::isAnimalFood(MobType type, const ItemInstance& item) {
 	}
 }
 
+namespace {
+int getExperienceRewardForMob(const WorldMobEntity& mob, Random& rng) {
+	if (mob.lastHurtByPlayerTimer <= 0.0f) {
+		return 0;
+	}
+	switch (mob.type) {
+	case MobType::Pig:
+	case MobType::Cow:
+	case MobType::Sheep:
+	case MobType::Chicken:
+		return mob.isBaby ? 0 : (static_cast<int>(rng.nextUnsignedInt() & 1u) + 1);
+	case MobType::Zombie:
+	case MobType::PigZombie:
+		return mob.isBaby ? 12 : 5;
+	case MobType::Creeper:
+	case MobType::Skeleton:
+	case MobType::Spider:
+		return 5;
+	}
+	return 0;
+}
+} // namespace
+
 void MobManager::spawnDropsForMob(const WorldMobEntity& mob,
                                   const std::function<void(const ItemInstance&, const Vec3&)>& onDropItem) const {
 	if (!onDropItem || mob.isBaby) return; // MCPE Mob::die: babies don't drop loot
@@ -1017,6 +1041,7 @@ bool MobManager::damageMob(int index,
 
 	mob.health = std::max(0, mob.health - std::max(1, damage));
 	mob.hurtTimer = 0.50f;    // hurtTime = 10 ticks
+	mob.lastHurtByPlayerTimer = 5.0f; // Mob::PLAYER_HURT_EXPERIENCE_TIME = 100 ticks (5s)
 	mob.walkSpeedVis = 1.5f;  // field_16C = 1.5 (leg-kick burst on hit)
 
 	// Exact MCPE 0.8.1 Mob::knockback (Mob.cpp L792-814): halve existing vel, add 0.4 blocks/tick (8.0 m/s)
@@ -1277,6 +1302,7 @@ void MobManager::update(float dt,
 
 		m.age += dt;
 		if (m.hurtTimer > 0.0f) m.hurtTimer = std::max(0.0f, m.hurtTimer - dt);
+		if (m.lastHurtByPlayerTimer > 0.0f) m.lastHurtByPlayerTimer = std::max(0.0f, m.lastHurtByPlayerTimer - dt);
 		if (m.attackCooldown > 0.0f) m.attackCooldown = std::max(0.0f, m.attackCooldown - dt);
 		if (m.panicTimer > 0.0f) m.panicTimer = std::max(0.0f, m.panicTimer - dt);
 		if (m.attackSwing > 0.0f) m.attackSwing = std::max(0.0f, m.attackSwing - dt * 2.8f);
@@ -1309,6 +1335,13 @@ void MobManager::update(float dt,
 			m.wantsJump = false;
 			moveMobWithPhysics(m, dt, region);
 			if (m.deathTimer >= 1.0f) {
+				if (!m.hasDroppedExperience) {
+					m.hasDroppedExperience = true;
+					int xpReward = getExperienceRewardForMob(m, rng);
+					if (xpReward > 0) {
+						ExperienceOrb::spawnOrbs(region, m.pos, xpReward, nullptr);
+					}
+				}
 				if (onDeathPoof) {
 					onDeathPoof(m.pos, m.halfWidth(), m.height());
 				}
@@ -1654,6 +1687,7 @@ void MobManager::update(float dt,
 						baby.babyTimer = 120.0f;
 						baby.woolColor = (rng.nextInt(2) == 0) ? m.woolColor : partner.woolColor;
 						newbornBabies.push_back(baby);
+						ExperienceOrb::spawnOrbs(region, m.pos, 1, 7, nullptr);
 						if (onHearts) {
 							onHearts(m.pos, m.halfWidth(), m.height(), 7);
 						}

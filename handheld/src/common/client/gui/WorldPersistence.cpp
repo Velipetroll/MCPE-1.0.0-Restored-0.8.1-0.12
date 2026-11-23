@@ -150,6 +150,8 @@ bool loadWorldMetadata(const std::string& worldDir, WorldMetadata& outMeta) {
 	outMeta.health = std::max(0, std::min(20, root.get("health", 20).asInt()));
 	outMeta.hunger = std::max(0, std::min(20, root.get("hunger", 20).asInt()));
 	outMeta.saturation = std::max(0.0f, std::min(20.0f, root.get("saturation", 5.0f).asFloat()));
+	outMeta.playerLevel = std::max(0, root.get("PlayerLevel", 0).asInt());
+	outMeta.playerLevelProgress = std::max(0.0f, std::min(1.0f, root.get("PlayerLevelProgress", 0.0f).asFloat()));
 	outMeta.selectedHotbarSlot = std::max(0, std::min(8, root.get("selectedHotbarSlot", 0).asInt()));
 	outMeta.worldTime = std::max<int64_t>(0, root.get("worldTime", 1000).asInt64());
 	const Json::Value& bedSpawn = root["bedSpawn"];
@@ -250,6 +252,8 @@ bool saveWorldMetadata(const std::string& worldDir, const WorldMetadata& meta) {
 	root["health"] = meta.health;
 	root["hunger"] = meta.hunger;
 	root["saturation"] = meta.saturation;
+	root["PlayerLevel"] = meta.playerLevel;
+	root["PlayerLevelProgress"] = meta.playerLevelProgress;
 	root["selectedHotbarSlot"] = meta.selectedHotbarSlot;
 	root["worldTime"] = static_cast<Json::Int64>(meta.worldTime);
 
@@ -364,6 +368,9 @@ void applyMetadataToContext(const WorldMetadata& meta, GuiContext& ctx) {
 	ctx.activeWorldSeed = meta.seed;
 	ctx.isCreative = meta.isCreative;
 	ctx.health = (meta.health > 0) ? meta.health : 20;
+	ctx.xpLevel = meta.playerLevel;
+	ctx.xpProgress = meta.playerLevelProgress;
+	ctx.xpTotal = 0;
 	ctx.hurtFlashTimer = 0.0f;
 	ctx.sleepCompleteRequested = false;
 	ctx.statusBannerText.clear();
@@ -406,6 +413,8 @@ void captureMetadataFromContext(const GuiContext& ctx, WorldMetadata& outMeta) {
 	outMeta.health = ctx.localPlayer ? ctx.localPlayer->getHealth() : ctx.health;
 	outMeta.hunger = ctx.localPlayer ? (int)ctx.localPlayer->getAttribute(Player::HUNGER).getCurrentValue() : 20;
 	outMeta.saturation = ctx.localPlayer ? ctx.localPlayer->getAttribute(Player::SATURATION).getCurrentValue() : FoodConstants::START_SATURATION;
+	outMeta.playerLevel = ctx.localPlayer ? ctx.localPlayer->getPlayerLevel() : ctx.xpLevel;
+	outMeta.playerLevelProgress = ctx.localPlayer ? ctx.localPlayer->getLevelProgress() : ctx.xpProgress;
 	outMeta.selectedHotbarSlot = ctx.selectedHotbarSlot;
 	outMeta.worldTime = ctx.worldTime;
 	outMeta.hasBedSpawn = ctx.hasBedSpawn;
