@@ -83,6 +83,15 @@ struct GuiContext {
 	float hurtFlashTimer = 0.0f;
 	bool respawnRequested = false;
 	bool sleepCompleteRequested = false;
+	bool isSleeping = false;
+	bool sleepEnterRequested = false;
+	float sleepCamX = 0.0f;
+	float sleepCamY = 0.0f;
+	float sleepCamZ = 0.0f;
+	float sleepCamYaw = 0.0f;
+	int sleepStandX = 0;
+	int sleepStandY = 0;
+	int sleepStandZ = 0;
 	std::vector<ItemInstance> pendingWorldDrops;
 
 	int64_t worldTime = 1000;

@@ -2257,6 +2257,18 @@ bool openInteractiveBlockScreen(BlockSource& region, const BlockPos& pos, BlockI
 
 		int64_t dayTime = guiCtx.worldTime % 24000;
 		if (dayTime >= 12541 && dayTime < 23458) {
+			static const float BED_OFFS_X[4] = { 0.5f, 0.1f, 0.5f, 0.9f };
+			static const float BED_OFFS_Z[4] = { 0.9f, 0.5f, 0.1f, 0.5f };
+			FullBlock headFb = region.getBlockAndData(headPos);
+			int headDir = Block::mBed->getBlockState(BlockState::Direction).get<int>(headFb.data) & 3;
+			guiCtx.sleepEnterRequested = true;
+			guiCtx.sleepCamX = static_cast<float>(headPos.x) + BED_OFFS_X[headDir];
+			guiCtx.sleepCamY = static_cast<float>(headPos.y) + 0.9375f + 0.12f;
+			guiCtx.sleepCamZ = static_cast<float>(headPos.z) + BED_OFFS_Z[headDir];
+			guiCtx.sleepCamYaw = static_cast<float>(headDir * 90) - 90.0f;
+			guiCtx.sleepStandX = standPos.x;
+			guiCtx.sleepStandY = standPos.y;
+			guiCtx.sleepStandZ = standPos.z;
 			guiCtx.setScreen(new InBedScreen());
 		} else {
 			guiCtx.statusBannerText = "You can only sleep at night";
@@ -4780,6 +4792,23 @@ void renderThreadStuff()
 		                    (gGuiContext.currentScreen && gGuiContext.currentScreen->renderGameBehind())) &&
 		                   commandContext.level != nullptr && commandContext.dim != nullptr;
 
+		if (gGuiContext.sleepEnterRequested) {
+			gGuiContext.sleepEnterRequested = false;
+			gGuiContext.isSleeping = true;
+			c.setPositionAndLook(gGuiContext.sleepCamX,
+			                     gGuiContext.sleepCamY - c.mHeightOffset,
+			                     gGuiContext.sleepCamZ,
+			                     gGuiContext.sleepCamYaw,
+			                     0.0);
+		}
+		if (gGuiContext.isSleeping && (!gGuiContext.currentScreen || gGuiContext.sleepCompleteRequested)) {
+			gGuiContext.isSleeping = false;
+			c.setPositionAndLook(static_cast<float>(gGuiContext.sleepStandX) + 0.5f,
+			                     static_cast<float>(gGuiContext.sleepStandY) + 0.1f,
+			                     static_cast<float>(gGuiContext.sleepStandZ) + 0.5f,
+			                     c.yaw,
+			                     0.0);
+		}
 		if (gGuiContext.sleepCompleteRequested && commandContext.level) {
 			gGuiContext.sleepCompleteRequested = false;
 			int64_t nextDay = (gGuiContext.worldTime / 24000) + 1;
