@@ -39,6 +39,19 @@ enum SoundId {
     SND_ORB,
     SND_LEVELUP,
     SND_FIZZ,
+    SND_STEP_GRASS,
+    SND_STEP_STONE,
+    SND_STEP_WOOD,
+    SND_STEP_SAND,
+    SND_STEP_GRAVEL,
+    SND_STEP_CLOTH,
+    SND_DIG_GRASS,
+    SND_DIG_STONE,
+    SND_DIG_WOOD,
+    SND_DIG_SAND,
+    SND_DIG_GRAVEL,
+    SND_DIG_CLOTH,
+    SND_DIG_GLASS,
     SND_COUNT
 };
 
@@ -115,6 +128,19 @@ inline void generateSounds(State& s) {
     loadFsbOrFallback(s.buffers[SND_DOOR], "assets/sounds/random/door_open.fsb", PCM_door_open);
     loadFsbOrFallback(s.buffers[SND_ORB], "assets/sounds/random/orb.fsb", PCM_pop);
     loadFsbOrFallback(s.buffers[SND_FIZZ], "assets/sounds/fire/ignite.fsb", PCM_ignite);
+    loadFsbOrFallback(s.buffers[SND_STEP_GRASS], "assets/sounds/step/grass1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_STEP_STONE], "assets/sounds/step/stone1.fsb", PCM_stone1);
+    loadFsbOrFallback(s.buffers[SND_STEP_WOOD], "assets/sounds/step/wood1.fsb", PCM_wood1);
+    loadFsbOrFallback(s.buffers[SND_STEP_SAND], "assets/sounds/step/sand1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_STEP_GRAVEL], "assets/sounds/step/gravel1.fsb", PCM_stone1);
+    loadFsbOrFallback(s.buffers[SND_STEP_CLOTH], "assets/sounds/step/cloth1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_DIG_GRASS], "assets/sounds/dig/grass1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_DIG_STONE], "assets/sounds/dig/stone1.fsb", PCM_stone1);
+    loadFsbOrFallback(s.buffers[SND_DIG_WOOD], "assets/sounds/dig/wood1.fsb", PCM_wood1);
+    loadFsbOrFallback(s.buffers[SND_DIG_SAND], "assets/sounds/dig/sand1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_DIG_GRAVEL], "assets/sounds/dig/gravel1.fsb", PCM_stone1);
+    loadFsbOrFallback(s.buffers[SND_DIG_CLOTH], "assets/sounds/dig/cloth1.fsb", PCM_grass1);
+    loadFsbOrFallback(s.buffers[SND_DIG_GLASS], "assets/sounds/random/glass1.fsb", PCM_stone1);
 
     // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
     {

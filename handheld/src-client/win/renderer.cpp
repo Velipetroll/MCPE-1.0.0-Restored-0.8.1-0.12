@@ -1616,7 +1616,18 @@ void Camera::move(const Vec3& posIn) {
 			mNextStepSound = static_cast<int>(mCurrWalkDist) + 1;
 			const Block* stepBlk = Block::mBlocks[v90];
 			if (stepBlk && !stepBlk->getMaterial().isLiquid()) {
-				SoundEngine::play(SoundEngine::SND_STEP, 0.25f, 1.0f);
+				SoundEngine::SoundId stepSnd = SoundEngine::SND_STEP_STONE;
+				const Material& mat = stepBlk->getMaterial();
+				if (mat.isType(MaterialType::Dirt) || mat.isType(MaterialType::Leaves) || mat.isType(MaterialType::Plant) || mat.isType(MaterialType::TopSnow) || mat.isType(MaterialType::Snow)) {
+					stepSnd = SoundEngine::SND_STEP_GRASS;
+				} else if (mat.isType(MaterialType::Wood) || mat.isType(MaterialType::Cake)) {
+					stepSnd = SoundEngine::SND_STEP_WOOD;
+				} else if (mat.isType(MaterialType::Sand)) {
+					stepSnd = (stepBlk == Block::mGravel) ? SoundEngine::SND_STEP_GRAVEL : SoundEngine::SND_STEP_SAND;
+				} else if (mat.isType(MaterialType::Cloth) || mat.isType(MaterialType::Sponge) || mat.isType(MaterialType::Bed)) {
+					stepSnd = SoundEngine::SND_STEP_CLOTH;
+				}
+				SoundEngine::play(stepSnd, 0.25f, 1.0f);
 			}
 		}
 	}
@@ -5273,7 +5284,20 @@ void renderThreadStuff()
 
 					int blockTintCol = (block == Block::mGrass) ? 0xFFFFFF : block->getColor(region, hitPos, fb.data);
 					if (region.removeBlock(hitPos)) {
-						SoundEngine::play(SoundEngine::SND_DIG, 0.85f, 0.9f + (std::rand() % 20) * 0.01f);
+						SoundEngine::SoundId digSnd = SoundEngine::SND_DIG_STONE;
+						const Material& mat = block->getMaterial();
+						if (mat.isType(MaterialType::Dirt) || mat.isType(MaterialType::Leaves) || mat.isType(MaterialType::Plant) || mat.isType(MaterialType::TopSnow) || mat.isType(MaterialType::Snow)) {
+							digSnd = SoundEngine::SND_DIG_GRASS;
+						} else if (mat.isType(MaterialType::Wood) || mat.isType(MaterialType::Cake)) {
+							digSnd = SoundEngine::SND_DIG_WOOD;
+						} else if (mat.isType(MaterialType::Sand)) {
+							digSnd = (block == Block::mGravel) ? SoundEngine::SND_DIG_GRAVEL : SoundEngine::SND_DIG_SAND;
+						} else if (mat.isType(MaterialType::Cloth) || mat.isType(MaterialType::Sponge) || mat.isType(MaterialType::Bed)) {
+							digSnd = SoundEngine::SND_DIG_CLOTH;
+						} else if (mat.isType(MaterialType::Glass) || mat.isType(MaterialType::Ice)) {
+							digSnd = SoundEngine::SND_DIG_GLASS;
+						}
+						SoundEngine::play(digSnd, 0.85f, 0.9f + (std::rand() % 20) * 0.01f);
 						float pr = ((blockTintCol >> 16) & 0xFF) / 255.0f;
 						float pg = ((blockTintCol >> 8) & 0xFF) / 255.0f;
 						float pb = (blockTintCol & 0xFF) / 255.0f;
