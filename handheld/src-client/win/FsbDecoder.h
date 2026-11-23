@@ -31,7 +31,7 @@ inline bool decodeFadpcmFile(const std::string& path, std::vector<int16_t>& outP
 
     uint64_t meta = *reinterpret_cast<const uint64_t*>(data.data() + headerSize);
     static const int kFreqs[16] = {
-        4000, 8000, 11000, 11025, 16000, 22050, 24000, 32000,
+        44100, 8000, 11000, 11025, 16000, 22050, 24000, 32000,
         44100, 48000, 44100, 44100, 44100, 44100, 44100, 44100
     };
     int freqIdx = static_cast<int>((meta >> 1) & 0xF);
