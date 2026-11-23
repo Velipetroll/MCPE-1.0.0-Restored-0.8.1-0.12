@@ -79,10 +79,15 @@ inline float randf() {
     return (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX)) * 2.0f - 1.0f;
 }
 
-inline void loadFsb(ALuint buf, const char* fsbPath) {
+inline void loadFsb(ALuint buf, const char* relPath) {
     std::vector<int16_t> pcm;
     int sr = 22050, ch = 1;
-    if (FsbDecoder::decodeFadpcmFile(fsbPath, pcm, sr, ch)) {
+    std::string p1 = std::string("sounds/") + relPath;
+    std::string p2 = std::string("assets/sounds/") + relPath;
+    std::string p3 = std::string("../assets/sounds/") + relPath;
+    if (FsbDecoder::decodeFadpcmFile(p1, pcm, sr, ch) ||
+        FsbDecoder::decodeFadpcmFile(p2, pcm, sr, ch) ||
+        FsbDecoder::decodeFadpcmFile(p3, pcm, sr, ch)) {
         ALenum fmt = (ch > 1) ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16;
         alBufferData(buf, fmt, pcm.data(), static_cast<ALsizei>(pcm.size() * sizeof(int16_t)), sr);
     }
@@ -91,30 +96,30 @@ inline void loadFsb(ALuint buf, const char* fsbPath) {
 inline void generateSounds(State& s) {
     const int SR = 22050;
 
-    loadFsb(s.buffers[SND_CLICK], "assets/sounds/random/click.fsb");
-    loadFsb(s.buffers[SND_STEP], "assets/sounds/step/grass1.fsb");
-    loadFsb(s.buffers[SND_DIG], "assets/sounds/step/stone1.fsb");
-    loadFsb(s.buffers[SND_PLACE], "assets/sounds/step/wood1.fsb");
-    loadFsb(s.buffers[SND_HURT], "assets/sounds/damage/hit1.fsb");
-    loadFsb(s.buffers[SND_EXPLODE], "assets/sounds/random/explode1.fsb");
-    loadFsb(s.buffers[SND_BOW], "assets/sounds/random/bow.fsb");
-    loadFsb(s.buffers[SND_EAT], "assets/sounds/random/eat1.fsb");
-    loadFsb(s.buffers[SND_DOOR], "assets/sounds/random/door_open.fsb");
-    loadFsb(s.buffers[SND_ORB], "assets/sounds/random/orb.fsb");
-    loadFsb(s.buffers[SND_FIZZ], "assets/sounds/fire/ignite.fsb");
-    loadFsb(s.buffers[SND_STEP_GRASS], "assets/sounds/step/grass1.fsb");
-    loadFsb(s.buffers[SND_STEP_STONE], "assets/sounds/step/stone1.fsb");
-    loadFsb(s.buffers[SND_STEP_WOOD], "assets/sounds/step/wood1.fsb");
-    loadFsb(s.buffers[SND_STEP_SAND], "assets/sounds/step/sand1.fsb");
-    loadFsb(s.buffers[SND_STEP_GRAVEL], "assets/sounds/step/gravel1.fsb");
-    loadFsb(s.buffers[SND_STEP_CLOTH], "assets/sounds/step/cloth1.fsb");
-    loadFsb(s.buffers[SND_DIG_GRASS], "assets/sounds/dig/grass1.fsb");
-    loadFsb(s.buffers[SND_DIG_STONE], "assets/sounds/dig/stone1.fsb");
-    loadFsb(s.buffers[SND_DIG_WOOD], "assets/sounds/dig/wood1.fsb");
-    loadFsb(s.buffers[SND_DIG_SAND], "assets/sounds/dig/sand1.fsb");
-    loadFsb(s.buffers[SND_DIG_GRAVEL], "assets/sounds/dig/gravel1.fsb");
-    loadFsb(s.buffers[SND_DIG_CLOTH], "assets/sounds/dig/cloth1.fsb");
-    loadFsb(s.buffers[SND_DIG_GLASS], "assets/sounds/random/glass1.fsb");
+    loadFsb(s.buffers[SND_CLICK], "random/click.fsb");
+    loadFsb(s.buffers[SND_STEP], "step/grass1.fsb");
+    loadFsb(s.buffers[SND_DIG], "step/stone1.fsb");
+    loadFsb(s.buffers[SND_PLACE], "step/wood1.fsb");
+    loadFsb(s.buffers[SND_HURT], "damage/hit1.fsb");
+    loadFsb(s.buffers[SND_EXPLODE], "random/explode1.fsb");
+    loadFsb(s.buffers[SND_BOW], "random/bow.fsb");
+    loadFsb(s.buffers[SND_EAT], "random/eat1.fsb");
+    loadFsb(s.buffers[SND_DOOR], "random/door_open.fsb");
+    loadFsb(s.buffers[SND_ORB], "random/orb.fsb");
+    loadFsb(s.buffers[SND_FIZZ], "fire/ignite.fsb");
+    loadFsb(s.buffers[SND_STEP_GRASS], "step/grass1.fsb");
+    loadFsb(s.buffers[SND_STEP_STONE], "step/stone1.fsb");
+    loadFsb(s.buffers[SND_STEP_WOOD], "step/wood1.fsb");
+    loadFsb(s.buffers[SND_STEP_SAND], "step/sand1.fsb");
+    loadFsb(s.buffers[SND_STEP_GRAVEL], "step/gravel1.fsb");
+    loadFsb(s.buffers[SND_STEP_CLOTH], "step/cloth1.fsb");
+    loadFsb(s.buffers[SND_DIG_GRASS], "dig/grass1.fsb");
+    loadFsb(s.buffers[SND_DIG_STONE], "dig/stone1.fsb");
+    loadFsb(s.buffers[SND_DIG_WOOD], "dig/wood1.fsb");
+    loadFsb(s.buffers[SND_DIG_SAND], "dig/sand1.fsb");
+    loadFsb(s.buffers[SND_DIG_GRAVEL], "dig/gravel1.fsb");
+    loadFsb(s.buffers[SND_DIG_CLOTH], "dig/cloth1.fsb");
+    loadFsb(s.buffers[SND_DIG_GLASS], "random/glass1.fsb");
 
     // 11. SND_LEVELUP: ascending 4-note levelup chime (~480ms)
     {
