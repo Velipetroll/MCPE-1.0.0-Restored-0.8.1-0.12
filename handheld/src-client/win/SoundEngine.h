@@ -33,10 +33,14 @@ struct State {
     ALCdevice* device = nullptr;
     ALCcontext* context = nullptr;
     ALuint buffers[SND_COUNT] = {};
-    static constexpr int MAX_SOURCES = 16;
+    static constexpr int MAX_SOURCES = 32;
     ALuint sources[MAX_SOURCES] = {};
     int nextSource = 0;
     float masterVolume = 1.0f;
+    float listenerX = 0.0f;
+    float listenerY = 0.0f;
+    float listenerZ = 0.0f;
+    float listenerYaw = 0.0f;
     bool initialized = false;
 };
 
@@ -247,6 +251,9 @@ inline void init() {
     alcMakeContextCurrent(s.context);
     alGenBuffers(SND_COUNT, s.buffers);
     alGenSources(State::MAX_SOURCES, s.sources);
+    alListener3f(AL_POSITION, 0.0f, 0.0f, 0.0f);
+    float orient[] = { 0.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f };
+    alListenerfv(AL_ORIENTATION, orient);
     generateSounds(s);
     s.initialized = true;
 }
@@ -271,14 +278,81 @@ inline void setMasterVolume(float vol) {
     s.masterVolume = vol;
 }
 
+inline void setListener(float x, float y, float z, float yawDeg) {
+    State& s = getState();
+    s.listenerX = x;
+    s.listenerY = y;
+    s.listenerZ = z;
+    s.listenerYaw = yawDeg;
+    if (!s.initialized) return;
+    alListener3f(AL_POSITION, x, y, z);
+    float r = yawDeg * (3.14159265f / 180.0f);
+    float orient[] = { -std::sin(r), 0.0f, std::cos(r), 0.0f, 1.0f, 0.0f };
+    alListenerfv(AL_ORIENTATION, orient);
+}
+
+inline float getVolumeMult(float x, float y, float z, float maxDist = 16.0f) {
+    const State& s = getState();
+    float dx = x - s.listenerX;
+    float dy = y - s.listenerY;
+    float dz = z - s.listenerZ;
+    float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+    float mult = 1.1f - (dist / maxDist);
+    if (mult > 1.0f) return 1.0f;
+    if (mult <= 0.0f) return 0.0f;
+    return mult;
+}
+
+inline ALuint acquireSource(State& s) {
+    ALuint chosen = 0;
+    for (int i = 0; i < State::MAX_SOURCES; ++i) {
+        ALint state = AL_INITIAL;
+        alGetSourcei(s.sources[i], AL_SOURCE_STATE, &state);
+        if (state != AL_PLAYING) {
+            alSourcei(s.sources[i], AL_BUFFER, 0);
+            if (!chosen) {
+                chosen = s.sources[i];
+            }
+        }
+    }
+    if (chosen) return chosen;
+    ALuint src = s.sources[s.nextSource];
+    s.nextSource = (s.nextSource + 1) % State::MAX_SOURCES;
+    alSourceStop(src);
+    alSourcei(src, AL_BUFFER, 0);
+    return src;
+}
+
 inline void play(SoundId id, float volume = 1.0f, float pitch = 1.0f) {
     State& s = getState();
     if (!s.initialized || id < 0 || id >= SND_COUNT) return;
     float gain = volume * s.masterVolume;
     if (gain <= 0.001f) return;
-    ALuint src = s.sources[s.nextSource];
-    s.nextSource = (s.nextSource + 1) % State::MAX_SOURCES;
-    alSourceStop(src);
+    if (gain > 1.0f) gain = 1.0f;
+    if (pitch < 0.5f) pitch = 0.5f;
+    if (pitch > 2.0f) pitch = 2.0f;
+    ALuint src = acquireSource(s);
+    alSourcei(src, AL_SOURCE_RELATIVE, AL_TRUE);
+    alSource3f(src, AL_POSITION, 0.0f, 0.0f, 0.0f);
+    alSourcef(src, AL_ROLLOFF_FACTOR, 0.0f);
+    alSourcei(src, AL_BUFFER, static_cast<ALint>(s.buffers[id]));
+    alSourcef(src, AL_GAIN, gain);
+    alSourcef(src, AL_PITCH, pitch);
+    alSourcePlay(src);
+}
+
+inline void playAt(SoundId id, float x, float y, float z, float volume = 1.0f, float pitch = 1.0f) {
+    State& s = getState();
+    if (!s.initialized || id < 0 || id >= SND_COUNT) return;
+    float gain = volume * s.masterVolume * getVolumeMult(x, y, z);
+    if (gain <= 0.001f) return;
+    if (gain > 1.0f) gain = 1.0f;
+    if (pitch < 0.5f) pitch = 0.5f;
+    if (pitch > 2.0f) pitch = 2.0f;
+    ALuint src = acquireSource(s);
+    alSourcei(src, AL_SOURCE_RELATIVE, AL_FALSE);
+    alSource3f(src, AL_POSITION, x, y, z);
+    alSourcef(src, AL_ROLLOFF_FACTOR, 0.0f);
     alSourcei(src, AL_BUFFER, static_cast<ALint>(s.buffers[id]));
     alSourcef(src, AL_GAIN, gain);
     alSourcef(src, AL_PITCH, pitch);
@@ -289,7 +363,9 @@ inline void play(SoundId id, float volume = 1.0f, float pitch = 1.0f) {
 inline void init() {}
 inline void shutdown() {}
 inline void setMasterVolume(float) {}
+inline void setListener(float, float, float, float) {}
 inline void play(SoundId, float = 1.0f, float = 1.0f) {}
+inline void playAt(SoundId, float, float, float, float = 1.0f, float = 1.0f) {}
 #endif
 
 } // namespace SoundEngine

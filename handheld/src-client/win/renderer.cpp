@@ -6374,6 +6374,7 @@ void renderThreadStuff()
 				bool allowPickup = (gGuiContext.state == GameState::InGame && !gGuiContext.currentScreen);
 				updateWorldItemEntities(worldItems, worldItemTickAccum, deltaTime, c.getRegion(), c.mBB, gGuiContext, allowPickup);
 				SoundEngine::setMasterVolume(gGuiOptions.soundVolume);
+				SoundEngine::setListener(c.mPos.x, c.mPos.y, c.mPos.z, static_cast<float>(c.yaw));
 				ParticleSystem::tick(clampedDt, &c.getRegion());
 
 				// Wire 1:1 0.8.1 world callbacks (popResource, FallingBlock, NetherReactor, FireSmoke, BlockSourceListener)
@@ -6793,7 +6794,7 @@ void renderThreadStuff()
 					damagePlayer,
 					[&](const Vec3& expPos, float radius) {
 						static Random expRng;
-						SoundEngine::play(SoundEngine::SND_EXPLODE, 1.0f);
+						SoundEngine::playAt(SoundEngine::SND_EXPLODE, expPos.x, expPos.y, expPos.z, 1.0f);
 						ParticleSystem::spawnExplosion(expPos.x, expPos.y, expPos.z, radius, &c.getRegion());
 						BlockSource& reg = c.getRegion();
 						int r = static_cast<int>(std::ceil(radius));
@@ -6937,7 +6938,7 @@ void renderThreadStuff()
 						t.fuse -= clampedDt;
 						if (t.fuse <= 0.0f) {
 							static Random tntRng;
-							SoundEngine::play(SoundEngine::SND_EXPLODE, 1.0f);
+							SoundEngine::playAt(SoundEngine::SND_EXPLODE, t.x, t.y + 0.5f, t.z, 1.0f);
 							ParticleSystem::spawnExplosion(t.x, t.y + 0.5f, t.z, 3.8f, &reg);
 							int cx = Math::floor(t.x), cy = Math::floor(t.y + 0.5f), cz = Math::floor(t.z);
 							float radius = 3.8f;
