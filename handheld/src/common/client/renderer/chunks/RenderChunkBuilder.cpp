@@ -57,7 +57,6 @@ void RenderChunkBuilder::trim() {
 	if (ownedTessellator) {
 		ownedTessellator->trim();
 	}
-	std::vector<std::array<uint32_t, 4>>().swap(mGreedyCellBuffer);
 }
 
 void RenderChunkBuilder::_checkAllDark(BlockSource& region, const BlockPos& p) {
@@ -104,7 +103,8 @@ bool RenderChunkBuilder::_seesSkyDirectly(RenderChunk& rc, BlockSource& region) 
 	for (int lx = 0; lx < RENDERCHUNK_SIDE; ++lx) {
 		for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
 			int y = static_cast<int>(lc->getHeightmap(ChunkBlockPos(lx, 0, lz)));
-			while (y > 0 && Block::mTranslucency[lc->getBlock(ChunkBlockPos(lx, y, lz))] > 0) {
+			if (y < min.y) continue;
+			while (y >= min.y && Block::mTranslucency[lc->getBlock(ChunkBlockPos(lx, y, lz))] > 0) {
 				--y;
 			}
 			if (y >= min.y && y <= max.y) {
@@ -126,24 +126,49 @@ namespace {
 		bool useAO[256]{};
 		bool isHalfSlab[256]{};
 		bool isTranslucent[256]{};
+		uint16_t aoBlockFlags[256]{};
+		uint8_t lightEmission[256]{};
+		float flatShadeLut[2][256][6]{};
+		float aoLut[2][256][6][5]{};
 	};
 
 	const GreedyBlockTable& getGreedyBlockTable() {
 		static std::once_flag sTableOnce;
 		static GreedyBlockTable sTbl;
 		std::call_once(sTableOnce, []() {
+			static const float kFaceShadeNormal[6] = { 0.5f, 1.0f, 0.8f, 0.8f, 0.6f, 0.6f };
+			static const float kFaceShadeUpsideDown[6] = { 0.95f, 0.7f, 0.8f, 0.8f, 0.6f, 0.6f };
+			static const float kEmissiveFaceShade[6] = { 0.875f, 1.0f, 0.95f, 0.95f, 0.9f, 0.9f };
 			AABB dummyShape;
-			for (int bid = 1; bid < 256; ++bid) {
+			for (int bid = 0; bid < 256; ++bid) {
 				const Block* blk = Block::mBlocks[bid];
 				const BlockGraphics* bg = BlockGraphics::mBlocks[bid];
-				if (!blk || !bg) continue;
+				const bool leaf = blk ? blk->hasProperty(BlockProperty::Leaf) : false;
+				sTbl.lightEmission[bid] = Block::mLightEmission[bid];
+				sTbl.aoBlockFlags[bid] =
+					(Block::mSolid[bid] ? 0x100u : 0u) |
+					((Block::mSolid[bid] || leaf) ? 0x200u : 0u) |
+					(Block::mTranslucency[bid] > 0.5f ? 0x400u : 0u);
+
+				if (bid == 0 || !blk || !bg) {
+					for (int ud = 0; ud < 2; ++ud) {
+						const float* faceShades = ud ? kFaceShadeUpsideDown : kFaceShadeNormal;
+						for (int face = 0; face < 6; ++face) {
+							const float fShade = faceShades[face];
+							sTbl.flatShadeLut[ud][bid][face] = fShade;
+							for (int occ = 0; occ < 5; ++occ) {
+								sTbl.aoLut[ud][bid][face][occ] = fShade * (1.0f - 0.2f * static_cast<float>(occ));
+							}
+						}
+					}
+					continue;
+				}
 				const BlockShape shape = bg->getBlockShape();
 				const BlockRenderLayer rl = blk->getRenderLayer();
 				const bool cubeShape = (shape == BlockShape::BLOCK || shape == BlockShape::TREE);
 				const AABB& sh = blk->getVisualShape(0, dummyShape, false);
 				const bool fullAABB = (sh.min.x <= 0.001f && sh.min.y <= 0.001f && sh.min.z <= 0.001f &&
 				                       sh.max.x >= 0.999f && sh.max.y >= 0.999f && sh.max.z >= 0.999f);
-				const bool leaf = blk->hasProperty(BlockProperty::Leaf);
 				sTbl.isLeaf[bid] = leaf;
 				sTbl.isGlassOrIce[bid] = (Block::mGlass && bid == Block::mGlass->mID) || (Block::mIce && bid == Block::mIce->mID);
 				sTbl.isEmissive[bid] = (Block::mLightEmission[bid] > 0);
@@ -151,6 +176,21 @@ namespace {
 				sTbl.isHalfSlab[bid] = blk->hasProperty(BlockProperty::HalfSlab);
 				sTbl.isTranslucent[bid] = (blk->getMaterial().getTranslucency() != 0.0f);
 				sTbl.isFullAndOpaqueStatic[bid] = cubeShape && (rl == BlockRenderLayer::RENDERLAYER_OPAQUE || rl == BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE);
+
+				const float gamma = blk->getBrightnessGamma();
+				const bool emissive = sTbl.isEmissive[bid];
+				for (int ud = 0; ud < 2; ++ud) {
+					const float* faceShades = ud ? kFaceShadeUpsideDown : kFaceShadeNormal;
+					for (int face = 0; face < 6; ++face) {
+						const float shFace = emissive ? kEmissiveFaceShade[face] : faceShades[face];
+						sTbl.flatShadeLut[ud][bid][face] = (gamma == 1.0f || face == Facing::UP) ? shFace : std::pow(shFace, gamma);
+						const float fShade = faceShades[face];
+						for (int occ = 0; occ < 5; ++occ) {
+							const float baseAo = fShade * (1.0f - 0.2f * static_cast<float>(occ));
+							sTbl.aoLut[ud][bid][face][occ] = (gamma == 1.0f) ? baseAo : std::pow(baseAo, gamma);
+						}
+					}
+				}
 
 				if (Block::mSolid[bid] && blk->isSolidBlockingBlock() &&
 				    Block::mLightBlock[bid] >= Brightness::MAX &&
@@ -179,36 +219,43 @@ namespace {
 		return tbl.isFullAndOpaqueStatic[id];
 	}
 
-	inline bool isDeepLeafOccluder(BlockSource& region, const BlockPos& p, bool transparentLeaves, const GreedyBlockTable& tbl) {
-		if (!transparentLeaves) return true;
-		if (!isFullAndOpaqueAt(region.getBlockID(p.below()), true, tbl)) return false;
-		if (!isFullAndOpaqueAt(region.getBlockID(p.north()), true, tbl)) return false;
-		if (!isFullAndOpaqueAt(region.getBlockID(p.south()), true, tbl)) return false;
-		if (!isFullAndOpaqueAt(region.getBlockID(p.west()), true, tbl)) return false;
-		if (!isFullAndOpaqueAt(region.getBlockID(p.east()), true, tbl)) return false;
-		const BlockID upId = region.getBlockID(p.above());
-		if (upId == BlockID::AIR) return false;
-		if (Block::mTranslucency[upId] > 0.f) {
-			const Block* upBlk = Block::mBlocks[upId];
-			if (!upBlk || !upBlk->hasProperty(BlockProperty::Leaf | BlockProperty::TopSnow)) {
+	inline bool isLeafTransparentNeighbor(BlockID nid, const GreedyBlockTable& tbl) {
+		return !tbl.isLeaf[nid] && Block::mTranslucency[nid] > 0.f;
+	}
+
+	inline bool isDeepLeafFromNeighbors(BlockID nDown, BlockID nUp, BlockID nNorth, BlockID nSouth, BlockID nWest, BlockID nEast, const GreedyBlockTable& tbl) {
+		if (isLeafTransparentNeighbor(nDown, tbl) ||
+		    isLeafTransparentNeighbor(nNorth, tbl) ||
+		    isLeafTransparentNeighbor(nSouth, tbl) ||
+		    isLeafTransparentNeighbor(nWest, tbl) ||
+		    isLeafTransparentNeighbor(nEast, tbl)) {
+			return false;
+		}
+		if (Block::mTranslucency[nUp] > 0.f) {
+			const Block* upBlk = Block::mBlocks[nUp];
+			if (!upBlk || !upBlk->hasProperty(BlockProperty::TopSnow | BlockProperty::Leaf)) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	inline BlockRenderLayer getEffectiveRenderLayer(const Block& block, BlockSource& region, const BlockPos& p, DataID data, bool transparentLeaves) {
-		BlockRenderLayer renderLayer = block.getRenderLayer(region, p);
-		if (block.hasProperty(BlockProperty::Leaf)) {
-			const bool isSeasonsTinted = (renderLayer == BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE || renderLayer == BlockRenderLayer::RENDERLAYER_SEASONS_OPTIONAL_ALPHATEST);
-			const int leafType = Block::mLeaves->getBlockState(BlockState::MappedType).get<int>(data);
-			if (leafType == enum_cast(OldLeafBlock::LeafType::Jungle)) {
-				renderLayer = transparentLeaves && isSeasonsTinted ? BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE : BlockRenderLayer::RENDERLAYER_OPAQUE;
-			} else if (LeafBlock::isDeepLeafBlock(region, p)) {
-				renderLayer = transparentLeaves && isSeasonsTinted ? BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE : BlockRenderLayer::RENDERLAYER_OPAQUE;
+	inline bool isDeepLeafOccluderFromNeighbors(BlockID nDown, BlockID nUp, BlockID nNorth, BlockID nSouth, BlockID nWest, BlockID nEast, const GreedyBlockTable& tbl) {
+		if (!isFullAndOpaqueAt(nDown, true, tbl) ||
+		    !isFullAndOpaqueAt(nNorth, true, tbl) ||
+		    !isFullAndOpaqueAt(nSouth, true, tbl) ||
+		    !isFullAndOpaqueAt(nWest, true, tbl) ||
+		    !isFullAndOpaqueAt(nEast, true, tbl)) {
+			return false;
+		}
+		if (nUp == BlockID::AIR) return false;
+		if (Block::mTranslucency[nUp] > 0.f) {
+			const Block* upBlk = Block::mBlocks[nUp];
+			if (!upBlk || !upBlk->hasProperty(BlockProperty::Leaf | BlockProperty::TopSnow)) {
+				return false;
 			}
 		}
-		return renderLayer;
+		return true;
 	}
 
 	inline DataID normalizeBlockDataForLod(BlockID id, DataID data, uint8_t lodLevel) {
@@ -282,12 +329,21 @@ namespace {
 		return 1.0f - h / static_cast<float>(count);
 	}
 
-	inline bool isFlatStillWater(BlockSource& region, const BlockPos& wp, BlockID id, DataID data, const GreedyBlockTable& tbl, bool transparentLeaves) {
+	inline bool isWaterOccluded(BlockID nid, bool transparentLeaves, const GreedyBlockTable& tbl) {
+		return nid == 8 || nid == 9 || nid == 79 || isFullAndOpaqueAt(nid, transparentLeaves, tbl);
+	}
+
+	inline bool isFlatStillWater(BlockSource& region, const BlockPos& wp, BlockID id, DataID data,
+	                             BlockID nUp, BlockID nNorth, BlockID nSouth, BlockID nWest, BlockID nEast,
+	                             const GreedyBlockTable& tbl, bool transparentLeaves) {
 		if ((id != 8 && id != 9) || (data & 7) != 0) {
 			return false;
 		}
-		const FullBlock up = region.getBlockAndData(wp.above());
-		if (up.id == 8 || up.id == 9 || up.id == 79 || isFullAndOpaqueAt(up.id, transparentLeaves, tbl)) {
+		if (isWaterOccluded(nUp, transparentLeaves, tbl) ||
+		    !isWaterOccluded(nNorth, transparentLeaves, tbl) ||
+		    !isWaterOccluded(nSouth, transparentLeaves, tbl) ||
+		    !isWaterOccluded(nWest, transparentLeaves, tbl) ||
+		    !isWaterOccluded(nEast, transparentLeaves, tbl)) {
 			return false;
 		}
 		const Material& waterMat = Material::getMaterial(MaterialType::Water);
@@ -302,14 +358,6 @@ namespace {
 		}
 		if (LiquidBlock::getSlopeAngle(region, wp, waterMat) > -999.0) {
 			return false;
-		}
-		// Keep water blocks with visible side faces (e.g. next to glass) on tessellateLiquidInWorld
-		static const int kSideOff[4][2] = { {0, -1}, {0, 1}, {-1, 0}, {1, 0} };
-		for (int s = 0; s < 4; ++s) {
-			const BlockID nid = region.getBlockID(BlockPos(wp.x + kSideOff[s][0], wp.y, wp.z + kSideOff[s][1]));
-			if (nid != 8 && nid != 9 && nid != 79 && !isFullAndOpaqueAt(nid, transparentLeaves, tbl)) {
-				return false;
-			}
 		}
 		return true;
 	}
@@ -326,67 +374,45 @@ namespace {
 		return (k == 0) ? 0.0f : ((static_cast<float>(k) - 0.25f) / 65535.0f);
 	}
 
-	struct GreedyCell {
-		bool valid = false;
-		BlockID id = BlockID::AIR;
-		uint8_t rot = 0;
-		bool isIsotropic = false;
-		bool tintOnlyTop = false;
-		bool isWater = false;
-		bool isEmissive = false;
-		bool enableAO = false;
-		bool isFlat = false;
-		bool canMergeU = false;
-		bool canMergeV = false;
-		// Stored in canonical (u,v) corner order: 0=C00(0,0), 1=C10(1,0), 2=C11(1,1), 3=C01(0,1)
-		uint8_t blkL4[4] = { 0, 0, 0, 0 };
-		uint8_t skyL4[4] = { 60, 60, 60, 60 };
-		TextureUVCoordinateSet tex;
-		uint32_t c[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
-	};
+	using GreedyCell = RenderChunkBuilder::GreedyCell;
 
-	inline bool greedySameBase(const GreedyCell& a, const GreedyCell& b, uint8_t /*lodLevel*/) {
-		if (!a.valid || !b.valid) return false;
-		if (a.id != b.id) return false;
-		if (a.rot != b.rot || a.isIsotropic != b.isIsotropic ||
-		    a.isEmissive != b.isEmissive || a.enableAO != b.enableAO) return false;
-		if (a.tex._u0 != b.tex._u0 || a.tex._v0 != b.tex._v0 ||
-		    a.tex._u1 != b.tex._u1 || a.tex._v1 != b.tex._v1) {
-			return false;
-		}
-		return true;
+	inline uint16_t packLight4(uint8_t blkL4, uint8_t skyL4) {
+		return static_cast<uint16_t>((blkL4 & 63u) | ((skyL4 & 63u) << 8));
 	}
 
-	inline bool greedyCanMergeFlat(const GreedyCell& a, const GreedyCell& b, uint8_t lodLevel) {
-		return greedySameBase(a, b, lodLevel) && b.isFlat &&
-		       a.c[0] == b.c[0] && a.blkL4[0] == b.blkL4[0] && a.skyL4[0] == b.skyL4[0];
+	inline bool greedySameBase(const GreedyCell& a, const GreedyCell& b) {
+		return a.baseKey == b.baseKey &&
+		       a.u0 == b.u0 && a.v0 == b.v0 &&
+		       a.u1 == b.u1 && a.v1 == b.v1;
 	}
 
-	inline bool greedyCanMergeU(const GreedyCell& a, const GreedyCell& b, uint8_t lodLevel) {
-		return greedySameBase(a, b, lodLevel) && b.canMergeU &&
+	inline bool greedyCanMergeFlat(const GreedyCell& a, const GreedyCell& b) {
+		return (b.mergeFlags & 1u) != 0 && greedySameBase(a, b) &&
+		       a.c[0] == b.c[0] && a.l4[0] == b.l4[0];
+	}
+
+	inline bool greedyCanMergeU(const GreedyCell& a, const GreedyCell& b) {
+		return (b.mergeFlags & 2u) != 0 && greedySameBase(a, b) &&
 		       a.c[0] == b.c[0] && a.c[3] == b.c[3] &&
-		       a.blkL4[0] == b.blkL4[0] && a.blkL4[3] == b.blkL4[3] &&
-		       a.skyL4[0] == b.skyL4[0] && a.skyL4[3] == b.skyL4[3];
+		       a.l4[0] == b.l4[0] && a.l4[3] == b.l4[3];
 	}
 
-	inline bool greedyCanMergeV(const GreedyCell& a, const GreedyCell& b, uint8_t lodLevel) {
-		return greedySameBase(a, b, lodLevel) && b.canMergeV &&
+	inline bool greedyCanMergeV(const GreedyCell& a, const GreedyCell& b) {
+		return (b.mergeFlags & 4u) != 0 && greedySameBase(a, b) &&
 		       a.c[0] == b.c[0] && a.c[1] == b.c[1] &&
-		       a.blkL4[0] == b.blkL4[0] && a.blkL4[1] == b.blkL4[1] &&
-		       a.skyL4[0] == b.skyL4[0] && a.skyL4[1] == b.skyL4[1];
+		       a.l4[0] == b.l4[0] && a.l4[1] == b.l4[1];
 	}
 
 	inline void emitGreedyQuad(Tessellator& t, int face,
 	                           float aX, float aY, float aZ,
 	                           float bX, float bY, float bZ,
-	                           const GreedyCell& cell, bool merged, uint8_t cpuRot = 0,
-	                           bool useCellBuffer = false, uint16_t cellU1 = 0, uint16_t cellV1 = 0) {
+	                           const GreedyCell& cell, bool merged, uint8_t cpuRot = 0) {
 		t.quadFacing(static_cast<FacingID>(face));
 
-		const float u0 = cell.tex._u0;
-		const float v0 = cell.tex._v0;
-		const float u1 = merged ? cell.tex._u0 : cell.tex._u1;
-		const float v1 = merged ? cell.tex._v0 : cell.tex._v1;
+		const float u0 = cell.u0;
+		const float v0 = cell.v0;
+		const float u1 = merged ? cell.u0 : cell.u1;
+		const float v1 = merged ? cell.v0 : cell.v1;
 
 		// Corner UVs for 1x1 unmerged quad (v0..v3 order per face), rotated by cpuRot (0..3)
 		float cu[4], cv[4];
@@ -433,24 +459,21 @@ namespace {
 			{ 2, 3, 0, 1 }, // WEST
 			{ 1, 0, 3, 2 }  // EAST
 		};
+		const uint32_t rot = (cell.baseKey >> 8) & 3u;
+		const uint32_t isoBit = (cell.baseKey & (1u << 10)) ? 4u : 0u;
 		auto emitVert = [&](int vi, float vx, float vy, float vz) {
 			const int ci = kVertToCorner[face][vi];
-			uint16_t u1 = 0;
-			uint16_t v1 = 0;
+			const uint32_t blkL4 = static_cast<uint32_t>(cell.l4[ci] & 63u);
+			const uint32_t skyL4 = static_cast<uint32_t>((cell.l4[ci] >> 8) & 63u);
+			uint16_t eu1, ev1;
 			if (!merged) {
-				u1 = static_cast<uint16_t>((static_cast<uint32_t>(cell.blkL4[ci] & 63u) << 10));
-				v1 = static_cast<uint16_t>((static_cast<uint32_t>(cell.skyL4[ci] & 63u) << 10));
-			} else if (!useCellBuffer) {
-				u1 = static_cast<uint16_t>(((static_cast<uint32_t>(cell.blkL4[ci]) & 63u) << 10) |
-				                           static_cast<uint32_t>(1 + face));
-				v1 = static_cast<uint16_t>(((static_cast<uint32_t>(cell.skyL4[ci]) & 63u) << 10) |
-				                           (cell.isIsotropic ? 4u : 0u) |
-				                           static_cast<uint32_t>(cell.rot & 3u));
+				eu1 = static_cast<uint16_t>(blkL4 << 10);
+				ev1 = static_cast<uint16_t>(skyL4 << 10);
 			} else {
-				u1 = cellU1;
-				v1 = cellV1;
+				eu1 = static_cast<uint16_t>((blkL4 << 10) | static_cast<uint32_t>(1 + face));
+				ev1 = static_cast<uint16_t>((skyL4 << 10) | isoBit | rot);
 			}
-			t.tex1(exactUint16ToNorm(u1), exactUint16ToNorm(v1));
+			t.tex1(exactUint16ToNorm(eu1), exactUint16ToNorm(ev1));
 			t.colorABGR(static_cast<int>(cell.c[ci]));
 			t.vertexUV(vx, vy, vz, cu[vi], cv[vi]);
 		};
@@ -502,10 +525,8 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 	mHasAnyGreedy = false;
 	mNeedsBlockTessCache = false;
 	mLightAoBuilt = false;
-	if (greedyMeshing) {
-		mGreedyVoxelLayer.fill(0);
-		std::memset(mGreedyActivePlanes, 0, sizeof(mGreedyActivePlanes));
-	}
+	mMinGreedyY = 16;
+	mMaxGreedyY = -1;
 
 	BlockPos min = rc.getPosition();
 	LevelChunk* lc = region.getChunk(min);
@@ -517,18 +538,24 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 	const LevelChunk::SubChunk* sc = (subY < subs.size()) ? subs[subY].get() : nullptr;
 	if (!sc || !sc->hasBlocks()) {
 		if (!skyLit) {
-			if (subY >= subs.size() || !Util::isAllZero(subs[subY]->mSkyLight.span())) {
+			if (subY >= subs.size() || !sc || !Util::isAllZero(sc->mSkyLight.span())) {
 				skyLit = true;
 			}
 		}
 		if (allDark) {
-			if (subY >= subs.size()) {
+			if (subY >= subs.size() || !sc) {
 				allDark = lc->getRawBrightness(ChunkBlockPos(0, min.y, 0), Brightness::MIN) <= 2;
 			} else if (!Util::isAllZero(sc->mSkyLight.span()) || !Util::isAllZero(sc->mBlockLight.span())) {
 				allDark = false;
 			}
 		}
 		return true;
+	}
+
+	if (greedyMeshing) {
+		mGreedyVoxelLayer.fill(0);
+		std::memset(mGreedyActivePlanes, 0, sizeof(mGreedyActivePlanes));
+		std::memset(mGreedyActiveRows, 0, sizeof(mGreedyActiveRows));
 	}
 
 	const LevelChunk::SubChunk* scAbove = (subY + 1 < subs.size()) ? subs[subY + 1].get() : nullptr;
@@ -545,33 +572,133 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 	const LevelChunk::SubChunk* scSouth = getNeighborSubChunk(0, 1);
 	const bool checkTopRow = (min.y + RENDERCHUNK_SIDE) < region.getMaxHeight();
 
+	// Evaluate skyLit and allDark once per subchunk using spans instead of 4096 nibble lookups inside the loop
+	if (!skyLit && !Util::isAllZero(sc->mSkyLight.span())) {
+		skyLit = true;
+	}
+	if (allDark && (!Util::isAllZero(sc->mSkyLight.span()) || !Util::isAllZero(sc->mBlockLight.span()))) {
+		const NibblePair* skyPtr = sc->mSkyLight.data();
+		const NibblePair* blkPtr = sc->mBlockLight.data();
+		for (size_t i = 0; i < DataLayer<CUBIC_CHUNK_VOLUME>::BYTES; ++i) {
+			if ((skyPtr[i].first + blkPtr[i].first) > 2 || (skyPtr[i].second + blkPtr[i].second) > 2) {
+				allDark = false;
+				break;
+			}
+		}
+	}
+	if (checkTopRow && (!skyLit || allDark)) {
+		if (scAbove) {
+			if (!skyLit && !Util::isAllZero(scAbove->mSkyLight.span())) {
+				const NibblePair* topSkyPtr = scAbove->mSkyLight.data();
+				for (int lx = 0; lx < RENDERCHUNK_SIDE && !skyLit; ++lx) {
+					for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
+						if (topSkyPtr[static_cast<size_t>((lz << 3) | (lx << 7))].first > 0) {
+							skyLit = true;
+							break;
+						}
+					}
+				}
+			}
+			if (allDark && (!Util::isAllZero(scAbove->mSkyLight.span()) || !Util::isAllZero(scAbove->mBlockLight.span()))) {
+				const NibblePair* topSkyPtr = scAbove->mSkyLight.data();
+				const NibblePair* topBlkPtr = scAbove->mBlockLight.data();
+				for (int lx = 0; lx < RENDERCHUNK_SIDE && allDark; ++lx) {
+					for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
+						const size_t topPairIdx = static_cast<size_t>((lz << 3) | (lx << 7));
+						if ((topSkyPtr[topPairIdx].first + topBlkPtr[topPairIdx].first) > 2) {
+							allDark = false;
+							break;
+						}
+					}
+				}
+			}
+		} else {
+			const LightLayer& skyLayer = region.getDimension().getSkyLightLayer();
+			for (int lx = 0; lx < RENDERCHUNK_SIDE && (!skyLit || allDark); ++lx) {
+				for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
+					const uint8_t topSky = static_cast<uint8_t>(lc->getBrightness(skyLayer, ChunkBlockPos(lx, min.y + RENDERCHUNK_SIDE, lz)));
+					if (topSky > 0) skyLit = true;
+					if (allDark && topSky > 2) allDark = false;
+					if (skyLit && !allDark) break;
+				}
+			}
+		}
+	}
+
 	const GreedyBlockTable& tbl = getGreedyBlockTable();
+	uint8_t colSnowfall[16 * 16]{}; // 0=unset, 1=false, 2=true
+
+	auto getBlockIdLocal = [&](int lx, int ly, int lz) -> BlockID {
+		const bool inX = (lx >= 0 && lx < 16);
+		const bool inY = (ly >= 0 && ly < 16);
+		const bool inZ = (lz >= 0 && lz < 16);
+		if (inX & inY & inZ) {
+			return sc->mBlocks[static_cast<size_t>(ly | (lz << 4) | (lx << 8))];
+		}
+		if (inX & inZ) {
+			if (ly == -1) return scBelow ? scBelow->mBlocks[static_cast<size_t>(15 | (lz << 4) | (lx << 8))] : BlockID::AIR;
+			if (ly == 16) return scAbove ? scAbove->mBlocks[static_cast<size_t>(0 | (lz << 4) | (lx << 8))] : BlockID::AIR;
+		}
+		if (inX & inY) {
+			if (lz == -1) return scNorth ? scNorth->mBlocks[static_cast<size_t>(ly | (15 << 4) | (lx << 8))] : BlockID::AIR;
+			if (lz == 16) return scSouth ? scSouth->mBlocks[static_cast<size_t>(ly | (0 << 4) | (lx << 8))] : BlockID::AIR;
+		}
+		if (inY & inZ) {
+			if (lx == -1) return scWest ? scWest->mBlocks[static_cast<size_t>(ly | (lz << 4) | (15 << 8))] : BlockID::AIR;
+			if (lx == 16) return scEast ? scEast->mBlocks[static_cast<size_t>(ly | (lz << 4) | (0 << 8))] : BlockID::AIR;
+		}
+		return region.getBlockID(BlockPos(min.x + lx, min.y + ly, min.z + lz));
+	};
+
+	auto getDataLocal = [&](int lx, int ly, int lz) -> DataID {
+		const bool inX = (lx >= 0 && lx < 16);
+		const bool inY = (ly >= 0 && ly < 16);
+		const bool inZ = (lz >= 0 && lz < 16);
+		if (inX & inY & inZ) {
+			return sc->mData.get(static_cast<size_t>(ly | (lz << 4) | (lx << 8)));
+		}
+		if (inX & inZ) {
+			if (ly == -1) return scBelow ? scBelow->mData.get(static_cast<size_t>(15 | (lz << 4) | (lx << 8))) : 0;
+			if (ly == 16) return scAbove ? scAbove->mData.get(static_cast<size_t>(0 | (lz << 4) | (lx << 8))) : 0;
+		}
+		if (inX & inY) {
+			if (lz == -1) return scNorth ? scNorth->mData.get(static_cast<size_t>(ly | (15 << 4) | (lx << 8))) : 0;
+			if (lz == 16) return scSouth ? scSouth->mData.get(static_cast<size_t>(ly | (0 << 4) | (lx << 8))) : 0;
+		}
+		if (inY & inZ) {
+			if (lx == -1) return scWest ? scWest->mData.get(static_cast<size_t>(ly | (lz << 4) | (15 << 8))) : 0;
+			if (lx == 16) return scEast ? scEast->mData.get(static_cast<size_t>(ly | (lz << 4) | (0 << 8))) : 0;
+		}
+		return region.getData(BlockPos(min.x + lx, min.y + ly, min.z + lz));
+	};
+
+	auto isDeepLeafOccluderLocal = [&](int lx, int ly, int lz) -> bool {
+		if (!transparentLeaves) return true;
+		return isDeepLeafOccluderFromNeighbors(
+			getBlockIdLocal(lx, ly - 1, lz),
+			getBlockIdLocal(lx, ly + 1, lz),
+			getBlockIdLocal(lx, ly, lz - 1),
+			getBlockIdLocal(lx, ly, lz + 1),
+			getBlockIdLocal(lx - 1, ly, lz),
+			getBlockIdLocal(lx + 1, ly, lz),
+			tbl);
+	};
 
 	for (int lx = 0; lx < RENDERCHUNK_SIDE; ++lx) {
 		const int wx = min.x + lx;
 		for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
 			const int wz = min.z + lz;
-
-			if (checkTopRow && (!skyLit || allDark)) {
-				const size_t topIdx = static_cast<size_t>(0 | (lz << 4) | (lx << 8));
-				const uint8_t topSky = scAbove ? scAbove->mSkyLight.get(topIdx) : static_cast<uint8_t>(lc->getBrightness(region.getDimension().getSkyLightLayer(), ChunkBlockPos(lx, min.y + RENDERCHUNK_SIDE, lz)));
-				if (topSky > 0) skyLit = true;
-				if (allDark && (topSky + (scAbove ? scAbove->mBlockLight.get(topIdx) : 0)) > 2) {
-					allDark = false;
-				}
+			const size_t colBase = static_cast<size_t>((lz << 4) | (lx << 8));
+			uint64_t col0, col1;
+			std::memcpy(&col0, &sc->mBlocks[colBase], 8);
+			std::memcpy(&col1, &sc->mBlocks[colBase + 8], 8);
+			if ((col0 | col1) == 0) {
+				continue;
 			}
 
 			for (int ly = 0; ly < RENDERCHUNK_SIDE; ++ly) {
-				const size_t sbIdx = static_cast<size_t>(ly | (lz << 4) | (lx << 8));
+				const size_t sbIdx = colBase | static_cast<size_t>(ly);
 				const BlockID id = sc->mBlocks[sbIdx];
-
-				if (!skyLit || allDark) {
-					const uint8_t s = sc->mSkyLight.get(sbIdx);
-					if (s > 0) skyLit = true;
-					if (allDark && (s + sc->mBlockLight.get(sbIdx)) > 2) {
-						allDark = false;
-					}
-				}
 
 				if (id == BlockID::AIR) {
 					continue;
@@ -605,14 +732,19 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 					const int rlIdx = static_cast<int>(rl);
 					mGreedyVoxelLayer[sbIdx] = static_cast<uint8_t>(rlIdx + 1);
 					mGreedyVoxelFaceMask[sbIdx] = faceMask;
-					if (faceMask & (1u << Facing::DOWN))  mGreedyActivePlanes[rlIdx][Facing::DOWN]  |= static_cast<uint16_t>(1u << ly);
-					if (faceMask & (1u << Facing::UP))    mGreedyActivePlanes[rlIdx][Facing::UP]    |= static_cast<uint16_t>(1u << ly);
-					if (faceMask & (1u << Facing::NORTH)) mGreedyActivePlanes[rlIdx][Facing::NORTH] |= static_cast<uint16_t>(1u << lz);
-					if (faceMask & (1u << Facing::SOUTH)) mGreedyActivePlanes[rlIdx][Facing::SOUTH] |= static_cast<uint16_t>(1u << lz);
-					if (faceMask & (1u << Facing::WEST))  mGreedyActivePlanes[rlIdx][Facing::WEST]  |= static_cast<uint16_t>(1u << lx);
-					if (faceMask & (1u << Facing::EAST))  mGreedyActivePlanes[rlIdx][Facing::EAST]  |= static_cast<uint16_t>(1u << lx);
+					const uint16_t bitY = static_cast<uint16_t>(1u << ly);
+					const uint16_t bitZ = static_cast<uint16_t>(1u << lz);
+					const uint16_t bitX = static_cast<uint16_t>(1u << lx);
+					if (faceMask & (1u << Facing::DOWN))  { mGreedyActivePlanes[rlIdx][Facing::DOWN]  |= bitY; mGreedyActiveRows[rlIdx][Facing::DOWN][ly]  |= bitZ; }
+					if (faceMask & (1u << Facing::UP))    { mGreedyActivePlanes[rlIdx][Facing::UP]    |= bitY; mGreedyActiveRows[rlIdx][Facing::UP][ly]    |= bitZ; }
+					if (faceMask & (1u << Facing::NORTH)) { mGreedyActivePlanes[rlIdx][Facing::NORTH] |= bitZ; mGreedyActiveRows[rlIdx][Facing::NORTH][lz] |= bitY; }
+					if (faceMask & (1u << Facing::SOUTH)) { mGreedyActivePlanes[rlIdx][Facing::SOUTH] |= bitZ; mGreedyActiveRows[rlIdx][Facing::SOUTH][lz] |= bitY; }
+					if (faceMask & (1u << Facing::WEST))  { mGreedyActivePlanes[rlIdx][Facing::WEST]  |= bitX; mGreedyActiveRows[rlIdx][Facing::WEST][lx]  |= bitY; }
+					if (faceMask & (1u << Facing::EAST))  { mGreedyActivePlanes[rlIdx][Facing::EAST]  |= bitX; mGreedyActiveRows[rlIdx][Facing::EAST][lx]  |= bitY; }
 					mHasGreedyLayer[rlIdx] = true;
 					mHasAnyGreedy = true;
+					if (ly < mMinGreedyY) mMinGreedyY = ly;
+					if (ly > mMaxGreedyY) mMaxGreedyY = ly;
 				};
 
 				// Fast-cull completely buried full-opaque cubes (interior + subchunk borders)
@@ -636,23 +768,20 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 					}
 				}
 
-				// Water: fast-cull completely occluded water, and send flat still water at ALL LODs to greedy
+				// Water: fast-cull completely occluded water, and send flat still water to greedy
 				if (id == 8 || id == 9) {
 					BlockID nDown, nUp, nNorth, nSouth, nWest, nEast;
 					fetchNeighbors(nDown, nUp, nNorth, nSouth, nWest, nEast);
-					auto isWaterOccludedBy = [&](BlockID nid) -> bool {
-						return nid == 8 || nid == 9 || nid == 79 || isFullAndOpaqueAt(nid, transparentLeaves, tbl);
-					};
-					if (isWaterOccludedBy(nDown) && isWaterOccludedBy(nUp) &&
-					    isWaterOccludedBy(nNorth) && isWaterOccludedBy(nSouth) &&
-					    isWaterOccludedBy(nWest) && isWaterOccludedBy(nEast)) {
+					if (isWaterOccluded(nDown, transparentLeaves, tbl) && isWaterOccluded(nUp, transparentLeaves, tbl) &&
+					    isWaterOccluded(nNorth, transparentLeaves, tbl) && isWaterOccluded(nSouth, transparentLeaves, tbl) &&
+					    isWaterOccluded(nWest, transparentLeaves, tbl) && isWaterOccluded(nEast, transparentLeaves, tbl)) {
 						continue;
 					}
 					const BlockPos wp(wx, min.y + ly, wz);
-					if (greedyMeshing && isFlatStillWater(region, wp, id, sc->mData.get(sbIdx), tbl, transparentLeaves)) {
+					if (greedyMeshing && isFlatStillWater(region, wp, id, sc->mData.get(sbIdx), nUp, nNorth, nSouth, nWest, nEast, tbl, transparentLeaves)) {
 						uint8_t faceMask = 0;
-						if (!isWaterOccludedBy(nDown)) faceMask |= (1u << Facing::DOWN);
-						if (!isWaterOccludedBy(nUp))   faceMask |= (1u << Facing::UP);
+						if (!isWaterOccluded(nDown, transparentLeaves, tbl)) faceMask |= (1u << Facing::DOWN);
+						if (!isWaterOccluded(nUp, transparentLeaves, tbl))   faceMask |= (1u << Facing::UP);
 						if (faceMask != 0) {
 							recordGreedyVoxel(BlockRenderLayer::RENDERLAYER_WATER, faceMask);
 							if (VE) VE->setBlock(wp, Block::mBlocks[id]);
@@ -687,8 +816,23 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 					VE->setBlock(p, &block);
 				}
 
-				const DataID cellData = sc->mData.get(sbIdx);
-				const BlockRenderLayer renderLayer = getEffectiveRenderLayer(block, region, p, cellData, transparentLeaves);
+				auto computeLeafRenderLayer = [&](BlockID nDown, BlockID nUp, BlockID nNorth, BlockID nSouth, BlockID nWest, BlockID nEast) -> BlockRenderLayer {
+					const int colIdx = lz * 16 + lx;
+					if (colSnowfall[colIdx] == 0) {
+						colSnowfall[colIdx] = lc->getBiome(ChunkBlockPos(lx, 0, lz)).canHaveSnowfall() ? 2 : 1;
+					}
+					const bool isSeasonsTinted = transparentLeaves && (colSnowfall[colIdx] == 2);
+					const DataID cellData = sc->mData.get(sbIdx);
+					const int leafType = Block::mLeaves->getBlockState(BlockState::MappedType).get<int>(cellData);
+					if (leafType == enum_cast(OldLeafBlock::LeafType::Jungle) ||
+					    isDeepLeafFromNeighbors(nDown, nUp, nNorth, nSouth, nWest, nEast, tbl)) {
+						return isSeasonsTinted ? BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE : BlockRenderLayer::RENDERLAYER_OPAQUE;
+					}
+					if (isSeasonsTinted) {
+						return BlockRenderLayer::RENDERLAYER_SEASONS_OPTIONAL_ALPHATEST;
+					}
+					return transparentLeaves ? BlockRenderLayer::RENDERLAYER_OPTIONAL_ALPHATEST : BlockRenderLayer::RENDERLAYER_OPAQUE;
+				};
 
 				// Fast-cull completely occluded glass/ice/fast-leaves, and route all other full-cube blocks to greedy
 				if (greedyMeshing && tbl.canGreedyCube[id]) {
@@ -715,12 +859,12 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 							static const int kNx[6] = { 0, 0, 0, 0, -1, 1 };
 							static const int kNy[6] = { -1, 1, 0, 0, 0, 0 };
 							static const int kNz[6] = { 0, 0, -1, 1, 0, 0 };
-							const bool thisOpaque = isDeepLeafOccluder(region, p, transparentLeaves, tbl);
+							const bool thisOpaque = isDeepLeafOccluderFromNeighbors(nDown, nUp, nNorth, nSouth, nWest, nEast, tbl);
 							for (int f = 0; f < 6; ++f) {
 								const BlockID nid = nArr[f];
 								if (thisOpaque) {
 									if (!isFullAndOpaqueAt(nid, transparentLeaves, tbl) &&
-									    !isDeepLeafOccluder(region, BlockPos(p.x + kNx[f], p.y + kNy[f], p.z + kNz[f]), transparentLeaves, tbl)) {
+									    !isDeepLeafOccluderLocal(lx + kNx[f], ly + kNy[f], lz + kNz[f])) {
 										faceMask |= static_cast<uint8_t>(1u << f);
 									}
 								} else if (nid == BlockID::AIR) {
@@ -729,11 +873,11 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 									if (Block::mInvisibleBedrock && nid == Block::mInvisibleBedrock->mID) continue;
 									if (tbl.isLeaf[nid]) {
 										if (f == Facing::WEST || f == Facing::NORTH || f == Facing::UP) continue;
-										if (isDeepLeafOccluder(region, BlockPos(p.x + kNx[f], p.y + kNy[f], p.z + kNz[f]), transparentLeaves, tbl)) continue;
+										if (isDeepLeafOccluderLocal(lx + kNx[f], ly + kNy[f], lz + kNz[f])) continue;
 										faceMask |= static_cast<uint8_t>(1u << f);
 									} else if ((Block::mStoneSlab && nid == Block::mStoneSlab->mID) ||
 									           (Block::mWoodenSlab && nid == Block::mWoodenSlab->mID)) {
-										const DataID ndata = region.getData(BlockPos(p.x + kNx[f], p.y + kNy[f], p.z + kNz[f]));
+										const DataID ndata = getDataLocal(lx + kNx[f], ly + kNy[f], lz + kNz[f]);
 										const bool isBottom = SlabBlock::isBottomSlab(ndata);
 										if (!((f == Facing::UP && isBottom) || (f == Facing::DOWN && !isBottom))) {
 											faceMask |= static_cast<uint8_t>(1u << f);
@@ -752,10 +896,23 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 						}
 					}
 
-					if (faceMask != 0) {
-						recordGreedyVoxel(renderLayer, faceMask);
+					if (faceMask == 0) {
+						continue;
 					}
+					const BlockRenderLayer renderLayer = tbl.isLeaf[id]
+						? computeLeafRenderLayer(nDown, nUp, nNorth, nSouth, nWest, nEast)
+						: block.getRenderLayer(region, p);
+					recordGreedyVoxel(renderLayer, faceMask);
 					continue;
+				}
+
+				BlockRenderLayer renderLayer;
+				if (tbl.isLeaf[id]) {
+					BlockID nDown, nUp, nNorth, nSouth, nWest, nEast;
+					fetchNeighbors(nDown, nUp, nNorth, nSouth, nWest, nEast);
+					renderLayer = computeLeafRenderLayer(nDown, nUp, nNorth, nSouth, nWest, nEast);
+				} else {
+					renderLayer = block.getRenderLayer(region, p);
 				}
 
 				if (block.canHaveExtraData()) {
@@ -814,18 +971,15 @@ void RenderChunkBuilder::_buildLightAoCache(const BlockPos& rcPos, BlockSource& 
 	const LevelChunk::SubChunk* scSouth = getNeighborSub(0, 1);
 
 	auto packCell = [&](BlockID bid, uint8_t sky, uint8_t rawBlk, int wx, int wy, int wz) -> uint16_t {
-		uint8_t blk = std::max<uint8_t>(rawBlk, Block::mLightEmission[bid]);
+		uint8_t blk = std::max<uint8_t>(rawBlk, tbl.lightEmission[bid]);
 		if (sky == 0 && blk == 0 && tbl.isHalfSlab[bid] && wy > 0) {
 			const BlockPos belowPos(wx, wy - 1, wz);
 			const BlockID bBid = region.getBlockID(belowPos);
-			const BrightnessPair bBp = region.getLightColor(belowPos, Block::getLightEmission(bBid));
+			const BrightnessPair bBp = region.getLightColor(belowPos, Brightness(tbl.lightEmission[bBid]));
 			sky = bBp.sky;
 			blk = bBp.block;
 		}
-		const uint16_t flags = (Block::mSolid[bid] ? 0x100u : 0u) |
-		                       ((Block::mSolid[bid] || tbl.isLeaf[bid]) ? 0x200u : 0u) |
-		                       (Block::mTranslucency[bid] > 0.5f ? 0x400u : 0u);
-		return static_cast<uint16_t>(((sky & 15) << 4) | (blk & 15) | flags);
+		return static_cast<uint16_t>(((sky & 15) << 4) | (blk & 15) | tbl.aoBlockFlags[bid]);
 	};
 
 	auto packSub = [&](const LevelChunk::SubChunk* s, int sx, int sy, int sz, int wx, int wy, int wz) -> uint16_t {
@@ -834,52 +988,65 @@ void RenderChunkBuilder::_buildLightAoCache(const BlockPos& rcPos, BlockSource& 
 		return packCell(s->mBlocks[idx], s->mSkyLight.get(idx), s->mBlockLight.get(idx), wx, wy, wz);
 	};
 
-	for (int z = 0; z < 18; ++z) {
-		const int lz = z - 1;
-		const int wz = rcPos.z + lz;
-		for (int y = 0; y < 18; ++y) {
-			const int ly = y - 1;
-			const int wy = rcPos.y + ly;
-			const size_t rowBase = static_cast<size_t>((z * 18 + y) * 18);
-			const bool inY = (ly >= 0 && ly < 16);
+	const int yStart = (mMinGreedyY <= mMaxGreedyY) ? std::max(0, mMinGreedyY) : 0;
+	const int yEnd = (mMinGreedyY <= mMaxGreedyY) ? std::min(17, mMaxGreedyY + 2) : 17;
+	const int lyBegin = std::max(0, yStart - 1);
+	const int lyEnd = std::min(15, yEnd - 1);
+	const int maxHeight = region.getMaxHeight();
+	const uint16_t belowWorldVal = tbl.aoBlockFlags[0];
+	const uint16_t aboveWorldVal = static_cast<uint16_t>(((region.getDimension().getSkyLight() & 15) << 4) | tbl.aoBlockFlags[0]);
+
+	for (int x = 0; x < 18; ++x) {
+		const int lx = x - 1;
+		const int wx = rcPos.x + lx;
+		const bool inX = (lx >= 0 && lx < 16);
+		for (int z = 0; z < 18; ++z) {
+			const int lz = z - 1;
+			const int wz = rcPos.z + lz;
 			const bool inZ = (lz >= 0 && lz < 16);
-			if (sc && inY && inZ) {
-				// Fast branchless interior loop for x = 1..16 (lx = 0..15)
-				mLightAoCache[rowBase] = scWest
-					? packSub(scWest, 15, ly, lz, rcPos.x - 1, wy, wz)
-					: [&]() {
-						const BlockPos wp(rcPos.x - 1, wy, wz);
-						const BlockID bid = region.getBlockID(wp);
-						const BrightnessPair bp = region.getLightColor(wp, Block::getLightEmission(bid));
-						return packCell(bid, bp.sky, bp.block, rcPos.x - 1, wy, wz);
-					}();
-				if (!skyLit && ((mLightAoCache[rowBase] >> 4) & 15u) > 0) skyLit = true;
-				for (int lx = 0; lx < 16; ++lx) {
-					const size_t idx = static_cast<size_t>(ly | (lz << 4) | (lx << 8));
-					const uint16_t val = packCell(sc->mBlocks[idx], sc->mSkyLight.get(idx), sc->mBlockLight.get(idx), rcPos.x + lx, wy, wz);
-					mLightAoCache[rowBase + static_cast<size_t>(lx + 1)] = val;
+			uint16_t* colOut = &mLightAoCache[static_cast<size_t>((x * 18 + z) * 18)];
+
+			if (sc && inX && inZ) {
+				if (yStart == 0) {
+					const int wy0 = rcPos.y - 1;
+					colOut[0] = (wy0 < 0) ? belowWorldVal : packSub(scBelow, lx, 15, lz, wx, wy0, wz);
 				}
-				mLightAoCache[rowBase + 17] = scEast
-					? packSub(scEast, 0, ly, lz, rcPos.x + 16, wy, wz)
-					: [&]() {
-						const BlockPos wp(rcPos.x + 16, wy, wz);
-						const BlockID bid = region.getBlockID(wp);
-						const BrightnessPair bp = region.getLightColor(wp, Block::getLightEmission(bid));
-						return packCell(bid, bp.sky, bp.block, rcPos.x + 16, wy, wz);
-					}();
-				if (!skyLit && ((mLightAoCache[rowBase + 17] >> 4) & 15u) > 0) skyLit = true;
+				const size_t colBase = static_cast<size_t>((lz << 4) | (lx << 8));
+				const BlockID* blkCol = &sc->mBlocks[colBase];
+				const NibblePair* skyCol = &sc->mSkyLight.data()[colBase >> 1];
+				const NibblePair* blkLightCol = &sc->mBlockLight.data()[colBase >> 1];
+				for (int ly = lyBegin; ly <= lyEnd; ++ly) {
+					const NibblePair sp = skyCol[ly >> 1];
+					const NibblePair bp = blkLightCol[ly >> 1];
+					const uint8_t sky = (ly & 1) ? sp.second : sp.first;
+					const uint8_t rawBlk = (ly & 1) ? bp.second : bp.first;
+					colOut[ly + 1] = packCell(blkCol[ly], sky, rawBlk, wx, rcPos.y + ly, wz);
+				}
+				if (yEnd == 17) {
+					const int wy16 = rcPos.y + 16;
+					colOut[17] = (wy16 >= maxHeight) ? aboveWorldVal : packSub(scAbove, lx, 0, lz, wx, wy16, wz);
+				}
 				continue;
 			}
-			for (int x = 0; x < 18; ++x) {
-				const int lx = x - 1;
-				const int wx = rcPos.x + lx;
-				const int inX = (lx >= 0 && lx < 16) ? 1 : 0;
+
+			for (int y = yStart; y <= yEnd; ++y) {
+				const int ly = y - 1;
+				const int wy = rcPos.y + ly;
+				if (wy < 0) {
+					colOut[y] = belowWorldVal;
+					continue;
+				}
+				if (wy >= maxHeight) {
+					colOut[y] = aboveWorldVal;
+					continue;
+				}
+				const bool inY = (ly >= 0 && ly < 16);
 				uint16_t val;
-				if (inX & (inY ? 1 : 0) & (inZ ? 1 : 0)) {
+				if (inX && inY && inZ) {
 					val = packSub(sc, lx, ly, lz, wx, wy, wz);
-				} else if (inX && inZ && ly == -1 && wy >= 0) {
+				} else if (inX && inZ && ly == -1) {
 					val = packSub(scBelow, lx, 15, lz, wx, wy, wz);
-				} else if (inX && inZ && ly == 16 && wy < region.getMaxHeight()) {
+				} else if (inX && inZ && ly == 16) {
 					val = packSub(scAbove, lx, 0, lz, wx, wy, wz);
 				} else if (inX && inY && lz == -1) {
 					val = packSub(scNorth, lx, ly, 15, wx, wy, wz);
@@ -892,11 +1059,10 @@ void RenderChunkBuilder::_buildLightAoCache(const BlockPos& rcPos, BlockSource& 
 				} else {
 					const BlockPos wp(wx, wy, wz);
 					const BlockID bid = region.getBlockID(wp);
-					const BrightnessPair bp = region.getLightColor(wp, Block::getLightEmission(bid));
+					const BrightnessPair bp = region.getLightColor(wp, Brightness(tbl.lightEmission[bid]));
 					val = packCell(bid, bp.sky, bp.block, wx, wy, wz);
 				}
-				if (!skyLit && ((val >> 4) & 15u) > 0) skyLit = true;
-				mLightAoCache[rowBase + static_cast<size_t>(x)] = val;
+				colOut[y] = val;
 			}
 		}
 	}
@@ -923,12 +1089,12 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 	static const bool sLogStats = (std::getenv("MCPE_GREEDY_STATS") != nullptr);
 
 	const bool upsideDownLight = region.getDimensionConst().hasUpsideDownLight();
+	const int udIdx = upsideDownLight ? 1 : 0;
 	const float kFaceShade[6] = {
 		upsideDownLight ? 0.95f : 0.5f,
 		upsideDownLight ? 0.7f : 1.0f,
 		0.8f, 0.8f, 0.6f, 0.6f
 	};
-	static const float kEmissiveFaceShade[6] = { 0.875f, 1.0f, 0.95f, 0.95f, 0.9f, 0.9f };
 	static const int kNx[6] = { 0, 0, 0, 0, -1, 1 };
 	static const int kNy[6] = { -1, 1, 0, 0, 0, 0 };
 	static const int kNz[6] = { 0, 0, -1, 1, 0, 0 };
@@ -939,16 +1105,28 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 	const size_t subY = static_cast<size_t>(rcPos.y >> 4);
 	const auto subs = lc ? lc->getSubChunks() : buffer_span<std::unique_ptr<LevelChunk::SubChunk>>{};
 	const LevelChunk::SubChunk* sc = (subY < subs.size()) ? subs[subY].get() : nullptr;
+	const LevelChunk::SubChunk* scAbove = (subY + 1 < subs.size()) ? subs[subY + 1].get() : nullptr;
 
 	auto getCache = [&](int tx, int ty, int tz) -> uint16_t {
-		return mLightAoCache[static_cast<size_t>((tz * 18 + ty) * 18 + tx)];
+		return mLightAoCache[static_cast<size_t>((tx * 18 + tz) * 18 + ty)];
 	};
 
-	uint32_t grassColCache[16 * 16]{};
-	bool grassColValid[16 * 16]{};
+	uint32_t grassColCache[16 * 16];
+	bool grassColValid[16 * 16];
+	if (targetLayer == BlockRenderLayer::RENDERLAYER_OPAQUE) {
+		std::memset(grassColValid, 0, sizeof(grassColValid));
+	}
+	uint32_t leafColCache[16 * 16 * 4];
+	uint8_t leafColValid[16 * 16];
+	if (!isWaterPass && !isSeasonsLayer) {
+		std::memset(leafColValid, 0, sizeof(leafColValid));
+	}
+	const Color* waterBiomeCache[18 * 18];
+	if (isWaterPass) {
+		std::memset(waterBiomeCache, 0, sizeof(waterBiomeCache));
+	}
 
-	std::array<GreedyCell, 16 * 16> grid;
-	std::array<uint8_t, 16 * 16> used;
+	auto& grid = mGreedyGrid;
 
 	uint64_t chunkInFaces = 0;
 	uint64_t chunkOutQuads = 0;
@@ -960,6 +1138,7 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 	uint64_t cOtherIn = 0, cOtherOut = 0;
 
 	const float topYOffset = isWaterPass ? (8.0f / 9.0f - 0.001f) : 1.0f;
+	const bool smoothLightHereBase = smoothLighting && (lodLevel < 3);
 
 	for (int face = Facing::DOWN; face <= Facing::EAST; ++face) {
 		uint16_t planeMask = mGreedyActivePlanes[rlIdx][face];
@@ -975,12 +1154,15 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 			const int plane = __builtin_ctz(planeMask);
 			planeMask &= static_cast<uint16_t>(planeMask - 1);
 
-			for (int v = 0; v < RENDERCHUNK_SIDE; ++v) {
-				for (int u = 0; u < RENDERCHUNK_SIDE; ++u) {
-					const int gIdx = v * RENDERCHUNK_SIDE + u;
-					grid[gIdx].valid = false;
-					used[gIdx] = 0;
+			uint16_t validRowMask[16]{};
+			uint16_t usedMask[16]{};
+			uint16_t activeRows = mGreedyActiveRows[rlIdx][face][plane];
 
+			while (activeRows) {
+				const int v = __builtin_ctz(activeRows);
+				activeRows &= static_cast<uint16_t>(activeRows - 1);
+				uint16_t rowValid = 0;
+				for (int u = 0; u < RENDERCHUNK_SIDE; ++u) {
 					int lx, ly, lz;
 					if (face < 2) {
 						lx = u; ly = plane; lz = v;
@@ -1001,6 +1183,8 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 						: region.getBlockAndData(BlockPos(rcPos.x + lx, rcPos.y + ly, rcPos.z + lz));
 					if (fb.id == BlockID::AIR) continue;
 
+					rowValid |= static_cast<uint16_t>(1u << u);
+					const int gIdx = v * RENDERCHUNK_SIDE + u;
 					const BlockPos wp(rcPos.x + lx, rcPos.y + ly, rcPos.z + lz);
 					const int ntx = lx + 1 + nxOff;
 					const int nty = ly + 1 + nyOff;
@@ -1008,10 +1192,8 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 					const uint16_t nRaw = getCache(ntx, nty, ntz);
 					const uint8_t nBlk = static_cast<uint8_t>(nRaw & 15u);
 					const uint8_t nSky = static_cast<uint8_t>((nRaw >> 4) & 15u);
-					if (nSky > 0) skyLit = true;
 
 					GreedyCell& cell = grid[gIdx];
-					cell.valid = true;
 					++chunkInFaces;
 					if (isWaterPass) ++cWaterIn;
 					else if (fb.id == 2) ++cGrassIn;
@@ -1021,29 +1203,31 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 					else ++cOtherIn;
 
 					float tintR = 1.0f, tintG = 1.0f, tintB = 1.0f, baseAlpha = 1.0f;
-					bool enableAO = false;
-					bool smoothLightHere = smoothLighting && (lodLevel < 3);
-					const float shade = (isWaterPass ? kFaceShade[face] : (tbl.isEmissive[fb.id] ? kEmissiveFaceShade[face] : kFaceShade[face]));
+					bool smoothLightHere = smoothLightHereBase;
 
 					if (isWaterPass) {
-						cell.id = BlockID(9);
-						cell.rot = 0;
-						cell.isIsotropic = false;
-						cell.tintOnlyTop = false;
-						cell.isWater = true;
-						cell.isEmissive = false;
+						cell.baseKey = 9u; // id=9, rot=0, iso=0, emissive=0, enableAO=0
 						const BlockGraphics* bg = BlockGraphics::mBlocks[9];
-						cell.tex = bg ? bg->getTexture(face == Facing::DOWN ? Facing::DOWN : Facing::UP, 0) : TextureUVCoordinateSet();
-						enableAO = false;
-						cell.enableAO = false;
+						if (bg) {
+							const TextureUVCoordinateSet& tex = bg->getTexture(face == Facing::DOWN ? Facing::DOWN : Facing::UP, 0);
+							cell.u0 = tex._u0; cell.v0 = tex._v0; cell.u1 = tex._u1; cell.v1 = tex._v1;
+						} else {
+							cell.u0 = cell.v0 = cell.u1 = cell.v1 = 0.0f;
+						}
 						smoothLightHere = smoothLightHere && (face == Facing::UP);
+						const float shade = kFaceShade[face];
 
 						const Color* biomeCols[9];
 						const Color* firstCol = nullptr;
 						bool useSimpleDepthBlend = true;
 						for (int bx = -1; bx <= 1; ++bx) {
 							for (int bz = -1; bz <= 1; ++bz) {
-								const Color* bc = &region.getBiome(BlockPos(wp.x + bx, wp.y, wp.z + bz)).mWaterColor;
+								const int wIdx = (lx + bx + 1) * 18 + (lz + bz + 1);
+								const Color* bc = waterBiomeCache[wIdx];
+								if (!bc) {
+									bc = &region.getBiome(BlockPos(wp.x + bx, wp.y, wp.z + bz)).mWaterColor;
+									waterBiomeCache[wIdx] = bc;
+								}
 								if (firstCol && bc != firstCol) useSimpleDepthBlend = false;
 								firstCol = bc;
 								biomeCols[(bx + 1) * 3 + (bz + 1)] = bc;
@@ -1089,16 +1273,12 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 
 						if (face == Facing::DOWN) {
 							const uint32_t pk = packABGR(cR[0] * shade, cG[0] * shade, cB[0] * shade, cA[0] * shade);
-							const uint8_t b4 = static_cast<uint8_t>(nBlk << 2);
-							const uint8_t s4 = static_cast<uint8_t>(nSky << 2);
+							const uint16_t lpk = packLight4(static_cast<uint8_t>(nBlk << 2), static_cast<uint8_t>(nSky << 2));
 							for (int ci = 0; ci < 4; ++ci) {
 								cell.c[ci] = pk;
-								cell.blkL4[ci] = b4;
-								cell.skyL4[ci] = s4;
+								cell.l4[ci] = lpk;
 							}
-							cell.isFlat = true;
-							cell.canMergeU = true;
-							cell.canMergeV = true;
+							cell.mergeFlags = 7u; // isFlat | canMergeU | canMergeV
 						} else {
 							const uint16_t selfRaw = getCache(lx + 1, ly + 1, lz + 1);
 							const uint8_t thisBlk = (selfRaw & 0x400u) ? static_cast<uint8_t>(selfRaw & 15u) : 11u;
@@ -1112,12 +1292,10 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 							const uint8_t l0b = unpackWaterBlk(nRaw);
 							const uint8_t l0s = unpackWaterSky(nRaw);
 							if (!smoothLightHere) {
-								const uint8_t b4 = static_cast<uint8_t>(l0b << 2);
-								const uint8_t s4 = static_cast<uint8_t>(l0s << 2);
+								const uint16_t lpk = packLight4(static_cast<uint8_t>(l0b << 2), static_cast<uint8_t>(l0s << 2));
 								for (int ci = 0; ci < 4; ++ci) {
 									cell.c[ci] = packABGR(cR[ci] * shade, cG[ci] * shade, cB[ci] * shade, cA[ci]);
-									cell.blkL4[ci] = b4;
-									cell.skyL4[ci] = s4;
+									cell.l4[ci] = lpk;
 								}
 							} else {
 								for (int ci = 0; ci < 4; ++ci) {
@@ -1129,97 +1307,136 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 									const uint16_t d2 = getCache(ntx, nty + d2y, ntz + d2z);
 									const uint16_t dc = getCache(ntx + d1x, nty + d2y, ntz + d1z + d2z);
 									cell.c[ci] = packABGR(cR[ci] * shade, cG[ci] * shade, cB[ci] * shade, cA[ci]);
-									cell.blkL4[ci] = static_cast<uint8_t>(l0b + unpackWaterBlk(d1) + unpackWaterBlk(d2) + unpackWaterBlk(dc));
-									cell.skyL4[ci] = static_cast<uint8_t>(l0s + unpackWaterSky(d1) + unpackWaterSky(d2) + unpackWaterSky(dc));
+									const uint8_t b4 = static_cast<uint8_t>(l0b + unpackWaterBlk(d1) + unpackWaterBlk(d2) + unpackWaterBlk(dc));
+									const uint8_t s4 = static_cast<uint8_t>(l0s + unpackWaterSky(d1) + unpackWaterSky(d2) + unpackWaterSky(dc));
+									cell.l4[ci] = packLight4(b4, s4);
 								}
 							}
-							cell.canMergeU = (cell.c[0] == cell.c[1] && cell.c[3] == cell.c[2] &&
-							                  cell.blkL4[0] == cell.blkL4[1] && cell.blkL4[3] == cell.blkL4[2] &&
-							                  cell.skyL4[0] == cell.skyL4[1] && cell.skyL4[3] == cell.skyL4[2]);
-							cell.canMergeV = (cell.c[0] == cell.c[3] && cell.c[1] == cell.c[2] &&
-							                  cell.blkL4[0] == cell.blkL4[3] && cell.blkL4[1] == cell.blkL4[2] &&
-							                  cell.skyL4[0] == cell.skyL4[3] && cell.skyL4[1] == cell.skyL4[2]);
-							cell.isFlat = cell.canMergeU && cell.canMergeV &&
-							              (cell.c[0] == cell.c[3] && cell.blkL4[0] == cell.blkL4[3] && cell.skyL4[0] == cell.skyL4[3]);
+							const bool canU = (cell.c[0] == cell.c[1] && cell.c[3] == cell.c[2] &&
+							                   cell.l4[0] == cell.l4[1] && cell.l4[3] == cell.l4[2]);
+							const bool canV = (cell.c[0] == cell.c[3] && cell.c[1] == cell.c[2] &&
+							                   cell.l4[0] == cell.l4[3] && cell.l4[1] == cell.l4[2]);
+							const bool flat = canU && canV && (cell.c[0] == cell.c[3] && cell.l4[0] == cell.l4[3]);
+							cell.mergeFlags = static_cast<uint8_t>((flat ? 1u : 0u) | (canU ? 2u : 0u) | (canV ? 4u : 0u));
 						}
 					} else {
 						const Block& block = *Block::mBlocks[fb.id];
 						const BlockGraphics& bg = *BlockGraphics::mBlocks[fb.id];
-						const DataID calcData = block.calcVariant(region, wp, fb.data);
-						const FacingID mappedFace = block.getMappedFace(static_cast<FacingID>(face), calcData);
-
-						cell.id = fb.id;
-						cell.tex = bg.getTexture(mappedFace, block.getVariant(calcData));
-						cell.rot = 0;
-						if (bg.getBlockShape() == BlockShape::TREE) {
-							const int facing = Block::mQuartzBlock->getBlockState(BlockState::Direction).get<int>(calcData);
-							if (facing == RotatedPillarBlock::FACING_X) {
-								if (face == Facing::NORTH || face == Facing::SOUTH || face == Facing::UP || face == Facing::DOWN) {
-									cell.rot = 1;
-								}
-							} else if (facing == RotatedPillarBlock::FACING_Z) {
-								if (face == Facing::EAST || face == Facing::WEST) {
-									cell.rot = 1;
+						const int colIdx = lz * 16 + lx;
+						BlockID topId = BlockID::AIR;
+						bool topIdLoaded = false;
+						auto getTopId = [&]() -> BlockID {
+							if (!topIdLoaded) {
+								topIdLoaded = true;
+								if (ly < 15 && sc) {
+									topId = sc->mBlocks[sbIdx + 1];
+								} else if (ly == 15 && scAbove) {
+									topId = scAbove->mBlocks[static_cast<size_t>(0 | (lz << 4) | (lx << 8))];
+								} else {
+									topId = region.getBlockID(wp.above());
 								}
 							}
-						}
-						cell.isIsotropic = (cell.rot == 0) && bg.isTextureIsotropic(static_cast<FacingID>(face));
-						cell.isEmissive = tbl.isEmissive[fb.id];
-						cell.tintOnlyTop = (fb.id == 2);
-						cell.isWater = false;
-						enableAO = smoothLightHere && tbl.useAO[fb.id];
-						cell.enableAO = enableAO;
+							return topId;
+						};
 
-						if (!cell.tintOnlyTop || face == Facing::UP) {
-							if (fb.id == 2) {
-								const int colIdx = lz * 16 + lx;
+						DataID calcData = fb.data;
+						if (fb.id == 2 && face >= Facing::NORTH) {
+							const BlockID aboveBid = getTopId();
+							const Block* aboveBlk = Block::mBlocks[aboveBid];
+							if (aboveBid != 0 && aboveBlk &&
+							    (aboveBlk->getMaterial().isType(MaterialType::TopSnow) ||
+							     aboveBlk->getMaterial().isType(MaterialType::Snow))) {
+								calcData = block.calcVariant(region, wp, fb.data);
+							} else {
 								if (!grassColValid[colIdx]) {
 									grassColCache[colIdx] = lc
 										? static_cast<uint32_t>(lc->getGrassColor(ChunkBlockPos(lx, 0, lz)))
 										: static_cast<uint32_t>(region.getGrassColor(wp));
 									grassColValid[colIdx] = true;
 								}
-								const uint32_t gcol = grassColCache[colIdx];
-								tintR = static_cast<float>((gcol >> 16) & 0xFF) / 255.0f;
-								tintG = static_cast<float>((gcol >> 8) & 0xFF) / 255.0f;
-								tintB = static_cast<float>(gcol & 0xFF) / 255.0f;
-							} else {
-								const int argb = block.getColor(region, wp, calcData);
-								if (argb != -1 && argb != 0xFFFFFF) {
-									tintR = static_cast<float>((argb >> 16) & 0xFF) / 255.0f;
-									tintG = static_cast<float>((argb >> 8) & 0xFF) / 255.0f;
-									tintB = static_cast<float>(argb & 0xFF) / 255.0f;
+								calcData = static_cast<DataID>(static_cast<const GrassBlock&>(block).getSideVariantFromGrassColor(static_cast<int>(grassColCache[colIdx])));
+							}
+						}
+
+						const FacingID mappedFace = block.getMappedFace(static_cast<FacingID>(face), calcData);
+						const TextureUVCoordinateSet& tex = bg.getTexture(mappedFace, block.getVariant(calcData));
+						cell.u0 = tex._u0; cell.v0 = tex._v0; cell.u1 = tex._u1; cell.v1 = tex._v1;
+
+						uint8_t rot = 0;
+						if (bg.getBlockShape() == BlockShape::TREE) {
+							const int facing = Block::mQuartzBlock->getBlockState(BlockState::Direction).get<int>(calcData);
+							if (facing == RotatedPillarBlock::FACING_X) {
+								if (face == Facing::NORTH || face == Facing::SOUTH || face == Facing::UP || face == Facing::DOWN) {
+									rot = 1;
 								}
+							} else if (facing == RotatedPillarBlock::FACING_Z) {
+								if (face == Facing::EAST || face == Facing::WEST) {
+									rot = 1;
+								}
+							}
+						}
+						const bool isIsotropic = (rot == 0) && bg.isTextureIsotropic(static_cast<FacingID>(face));
+						const bool isEmissive = tbl.isEmissive[fb.id];
+						const bool enableAO = smoothLightHere && tbl.useAO[fb.id];
+						cell.baseKey = static_cast<uint32_t>(fb.id) |
+						               (static_cast<uint32_t>(rot) << 8) |
+						               (isIsotropic ? (1u << 10) : 0u) |
+						               (isEmissive ? (1u << 11) : 0u) |
+						               (enableAO ? (1u << 12) : 0u);
+
+						if (fb.id == 2 && face == Facing::UP) {
+							if (!grassColValid[colIdx]) {
+								grassColCache[colIdx] = lc
+									? static_cast<uint32_t>(lc->getGrassColor(ChunkBlockPos(lx, 0, lz)))
+									: static_cast<uint32_t>(region.getGrassColor(wp));
+								grassColValid[colIdx] = true;
+							}
+							const uint32_t gcol = grassColCache[colIdx];
+							tintR = static_cast<float>((gcol >> 16) & 0xFF) / 255.0f;
+							tintG = static_cast<float>((gcol >> 8) & 0xFF) / 255.0f;
+							tintB = static_cast<float>(gcol & 0xFF) / 255.0f;
+						} else if (tbl.isLeaf[fb.id]) {
+							int argb;
+							if (!isSeasonsLayer) {
+								const int leafSlot = (fb.id == 18) ? (calcData & 3) : 0;
+								const uint8_t bit = static_cast<uint8_t>(1u << leafSlot);
+								if ((leafColValid[colIdx] & bit) == 0) {
+									leafColCache[colIdx * 4 + leafSlot] = static_cast<uint32_t>(block.getColor(region, wp, calcData));
+									leafColValid[colIdx] |= bit;
+								}
+								argb = static_cast<int>(leafColCache[colIdx * 4 + leafSlot]);
+							} else {
+								argb = block.getColor(region, wp, calcData);
+							}
+							if (argb != -1 && argb != 0xFFFFFF) {
+								tintR = static_cast<float>((argb >> 16) & 0xFF) / 255.0f;
+								tintG = static_cast<float>((argb >> 8) & 0xFF) / 255.0f;
+								tintB = static_cast<float>(argb & 0xFF) / 255.0f;
 							}
 						}
 						if (isSeasonsLayer) {
 							tintB = 1.0f;
 						}
 
-						const float gamma = block.getBrightnessGamma();
 						if (!enableAO) {
-							const float flatShade = (gamma == 1.0f || face == Facing::UP) ? shade : std::pow(shade, gamma);
+							const float flatShade = tbl.flatShadeLut[udIdx][fb.id][face];
 							const uint32_t pk = isSeasonsLayer
 								? packABGR(tintR, tintG, tintB, flatShade)
 								: packABGR(tintR * flatShade, tintG * flatShade, tintB * flatShade, baseAlpha);
-							const uint8_t b4 = static_cast<uint8_t>(nBlk << 2);
-							const uint8_t s4 = static_cast<uint8_t>(nSky << 2);
+							const uint16_t lpk = packLight4(static_cast<uint8_t>(nBlk << 2), static_cast<uint8_t>(nSky << 2));
 							for (int ci = 0; ci < 4; ++ci) {
 								cell.c[ci] = pk;
-								cell.blkL4[ci] = b4;
-								cell.skyL4[ci] = s4;
+								cell.l4[ci] = lpk;
 							}
-							cell.isFlat = true;
-							cell.canMergeU = true;
-							cell.canMergeV = true;
+							cell.mergeFlags = 7u;
 						} else {
-							float topGamma = gamma;
+							uint8_t topGammaBid = fb.id;
 							if (face >= Facing::NORTH) {
-								const BlockID topId = (ly < 15 && sc) ? sc->mBlocks[sbIdx + 1] : region.getBlockID(wp.above());
-								const Block* topBlk = Block::mBlocks[topId];
-								const BlockGraphics* topBg = BlockGraphics::mBlocks[topId];
+								const BlockID tId = getTopId();
+								const Block* topBlk = Block::mBlocks[tId];
+								const BlockGraphics* topBg = BlockGraphics::mBlocks[tId];
 								if (topBlk && topBg && topBg->getBlockShape() != BlockShape::INVISIBLE) {
-									topGamma = topBlk->getBrightnessGamma();
+									topGammaBid = tId;
 								}
 							}
 							const bool isTranslucent = tbl.isTranslucent[fb.id];
@@ -1243,10 +1460,9 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 								const int b1 = (d1 & 0x100u) ? 1 : 0;
 								const int b2 = (d2 & 0x100u) ? 1 : 0;
 								const int scBit = (b1 && b2) ? 1 : ((dc & 0x200u) ? 1 : 0);
-								const float ll = 1.0f - 0.2f * static_cast<float>(fShade + s1 + s2 + scBit);
-								const float baseAo = shade * ll;
-								const float useGamma = (face >= Facing::NORTH && (ci == 2 || ci == 3)) ? topGamma : gamma;
-								const float ao = (useGamma == 1.0f) ? baseAo : std::pow(baseAo, useGamma);
+								const int occ = fShade + s1 + s2 + scBit;
+								const uint8_t useGammaBid = (face >= Facing::NORTH && (ci == 2 || ci == 3)) ? topGammaBid : fb.id;
+								const float ao = tbl.aoLut[udIdx][useGammaBid][face][occ];
 
 								cell.c[ci] = isSeasonsLayer
 									? packABGR(tintR, tintG, tintB, ao)
@@ -1263,45 +1479,51 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 								auto unpackSky = [&](uint16_t d) -> uint8_t {
 									return ((d & 0xFFu) == 0u) ? defSky : static_cast<uint8_t>((d >> 4) & 15u);
 								};
-								cell.blkL4[ci] = static_cast<uint8_t>((defBlk + unpackBlk(d1) + unpackBlk(d2) + unpackBlk(occDc)) & ~3u);
-								cell.skyL4[ci] = static_cast<uint8_t>((defSky + unpackSky(d1) + unpackSky(d2) + unpackSky(occDc)) & ~3u);
+								const uint8_t b4 = static_cast<uint8_t>((defBlk + unpackBlk(d1) + unpackBlk(d2) + unpackBlk(occDc)) & ~3u);
+								const uint8_t s4 = static_cast<uint8_t>((defSky + unpackSky(d1) + unpackSky(d2) + unpackSky(occDc)) & ~3u);
+								cell.l4[ci] = packLight4(b4, s4);
 							}
 
-							cell.canMergeU = (cell.c[0] == cell.c[1] && cell.c[3] == cell.c[2] &&
-							                  cell.blkL4[0] == cell.blkL4[1] && cell.blkL4[3] == cell.blkL4[2] &&
-							                  cell.skyL4[0] == cell.skyL4[1] && cell.skyL4[3] == cell.skyL4[2]);
-							cell.canMergeV = (cell.c[0] == cell.c[3] && cell.c[1] == cell.c[2] &&
-							                  cell.blkL4[0] == cell.blkL4[3] && cell.blkL4[1] == cell.blkL4[2] &&
-							                  cell.skyL4[0] == cell.skyL4[3] && cell.skyL4[1] == cell.skyL4[2]);
-							cell.isFlat = cell.canMergeU && cell.canMergeV &&
-							              (cell.c[0] == cell.c[3] && cell.blkL4[0] == cell.blkL4[3] && cell.skyL4[0] == cell.skyL4[3]);
+							const bool canU = (cell.c[0] == cell.c[1] && cell.c[3] == cell.c[2] &&
+							                   cell.l4[0] == cell.l4[1] && cell.l4[3] == cell.l4[2]);
+							const bool canV = (cell.c[0] == cell.c[3] && cell.c[1] == cell.c[2] &&
+							                   cell.l4[0] == cell.l4[3] && cell.l4[1] == cell.l4[2]);
+							const bool flat = canU && canV && (cell.c[0] == cell.c[3] && cell.l4[0] == cell.l4[3]);
+							cell.mergeFlags = static_cast<uint8_t>((flat ? 1u : 0u) | (canU ? 2u : 0u) | (canV ? 4u : 0u));
 						}
 					}
 				}
+				validRowMask[v] = rowValid;
 			}
 
-			for (int v = 0; v < RENDERCHUNK_SIDE; ++v) {
-				for (int u = 0; u < RENDERCHUNK_SIDE; ++u) {
-					const int gIdx = v * RENDERCHUNK_SIDE + u;
-					if (used[gIdx] || !grid[gIdx].valid) continue;
+			uint16_t activeRows2 = mGreedyActiveRows[rlIdx][face][plane];
+			while (activeRows2) {
+				const int v = __builtin_ctz(activeRows2);
+				activeRows2 &= static_cast<uint16_t>(activeRows2 - 1);
+				while (true) {
+					const uint16_t rowAvail = static_cast<uint16_t>(validRowMask[v] & ~usedMask[v]);
+					if (!rowAvail) break;
+					const int u = __builtin_ctz(rowAvail);
 
+					const int gIdx = v * RENDERCHUNK_SIDE + u;
 					const GreedyCell& seed = grid[gIdx];
 					int w = 1;
 					int h = 1;
 
-					if (!isWaterPass && mGreedyCellBuffer.size() < 4095) {
-						while (u + w < RENDERCHUNK_SIDE &&
-						       mGreedyCellBuffer.size() + static_cast<size_t>(w + 1) <= 4095) {
-							const int qIdx = v * RENDERCHUNK_SIDE + (u + w);
-							if (used[qIdx] || !greedySameBase(seed, grid[qIdx], lodLevel)) break;
+					if (seed.mergeFlags & 1u) { // isFlat
+						while (u + w < RENDERCHUNK_SIDE) {
+							if ((rowAvail & (1u << (u + w))) == 0) break;
+							if (!greedyCanMergeFlat(seed, grid[v * RENDERCHUNK_SIDE + (u + w)])) break;
 							++w;
 						}
-						while (v + h < RENDERCHUNK_SIDE &&
-						       mGreedyCellBuffer.size() + static_cast<size_t>(w * (h + 1)) <= 4095) {
+						const uint16_t spanMask = static_cast<uint16_t>(((1u << w) - 1u) << u);
+						while (v + h < RENDERCHUNK_SIDE) {
+							const uint16_t nextAvail = static_cast<uint16_t>(validRowMask[v + h] & ~usedMask[v + h]);
+							if ((nextAvail & spanMask) != spanMask) break;
 							bool rowOk = true;
+							const int rowOffset = (v + h) * RENDERCHUNK_SIDE + u;
 							for (int du = 0; du < w; ++du) {
-								const int qIdx = (v + h) * RENDERCHUNK_SIDE + (u + du);
-								if (used[qIdx] || !greedySameBase(seed, grid[qIdx], lodLevel)) {
+								if (!greedyCanMergeFlat(seed, grid[rowOffset + du])) {
 									rowOk = false;
 									break;
 								}
@@ -1309,42 +1531,24 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 							if (!rowOk) break;
 							++h;
 						}
-					} else if (seed.isFlat) {
+					} else if (seed.mergeFlags & 2u) { // canMergeU
 						while (u + w < RENDERCHUNK_SIDE) {
-							const int qIdx = v * RENDERCHUNK_SIDE + (u + w);
-							if (used[qIdx] || !greedyCanMergeFlat(seed, grid[qIdx], lodLevel)) break;
+							if ((rowAvail & (1u << (u + w))) == 0) break;
+							if (!greedyCanMergeU(seed, grid[v * RENDERCHUNK_SIDE + (u + w)])) break;
 							++w;
 						}
+					} else if (seed.mergeFlags & 4u) { // canMergeV
+						const uint16_t colBit = static_cast<uint16_t>(1u << u);
 						while (v + h < RENDERCHUNK_SIDE) {
-							bool rowOk = true;
-							for (int du = 0; du < w; ++du) {
-								const int qIdx = (v + h) * RENDERCHUNK_SIDE + (u + du);
-								if (used[qIdx] || !greedyCanMergeFlat(seed, grid[qIdx], lodLevel)) {
-									rowOk = false;
-									break;
-								}
-							}
-							if (!rowOk) break;
-							++h;
-						}
-					} else if (seed.canMergeU) {
-						while (u + w < RENDERCHUNK_SIDE) {
-							const int qIdx = v * RENDERCHUNK_SIDE + (u + w);
-							if (used[qIdx] || !greedyCanMergeU(seed, grid[qIdx], lodLevel)) break;
-							++w;
-						}
-					} else if (seed.canMergeV) {
-						while (v + h < RENDERCHUNK_SIDE) {
-							const int qIdx = (v + h) * RENDERCHUNK_SIDE + u;
-							if (used[qIdx] || !greedyCanMergeV(seed, grid[qIdx], lodLevel)) break;
+							if (((validRowMask[v + h] & ~usedMask[v + h]) & colBit) == 0) break;
+							if (!greedyCanMergeV(seed, grid[(v + h) * RENDERCHUNK_SIDE + u])) break;
 							++h;
 						}
 					}
 
+					const uint16_t spanMask = static_cast<uint16_t>(((1u << w) - 1u) << u);
 					for (int dv = 0; dv < h; ++dv) {
-						for (int du = 0; du < w; ++du) {
-							used[(v + dv) * RENDERCHUNK_SIDE + (u + du)] = 1;
-						}
+						usedMask[v + dv] |= spanMask;
 					}
 
 					float aX, aY, aZ, bX, bY, bZ;
@@ -1373,8 +1577,8 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 
 					const bool isMulti = (w > 1 || h > 1);
 					if (!isMulti) {
-						uint8_t cpuRot = seed.rot;
-						if (seed.isIsotropic) {
+						uint8_t cpuRot = static_cast<uint8_t>((seed.baseKey >> 8) & 3u);
+						if (seed.baseKey & (1u << 10)) {
 							int lx = 0, ly = 0, lz = 0;
 							if (face < 2) { lx = u; ly = plane; lz = v; }
 							else if (face < 4) { lx = u; ly = v; lz = plane; }
@@ -1386,68 +1590,16 @@ void RenderChunkBuilder::_greedyMeshPass(RenderChunk& rc, BlockSource& region, u
 						}
 						emitGreedyQuad(t, face, aX, aY, aZ, bX, bY, bZ, seed, false, cpuRot);
 					} else {
-						bool isVertexExact = false;
-						if ((h == 1 && seed.canMergeU) || (w == 1 && seed.canMergeV) || seed.isFlat) {
-							isVertexExact = true;
-							for (int dv = 0; dv < h && isVertexExact; ++dv) {
-								for (int du = 0; du < w; ++du) {
-									const GreedyCell& cell = grid[(v + dv) * RENDERCHUNK_SIDE + (u + du)];
-									for (int ci = 0; ci < 4; ++ci) {
-										if (cell.c[ci] != seed.c[ci] ||
-										    cell.blkL4[ci] != seed.blkL4[ci] ||
-										    cell.skyL4[ci] != seed.skyL4[ci]) {
-											isVertexExact = false;
-											break;
-										}
-									}
-									if (!isVertexExact) break;
-								}
-							}
-						}
-
-						if (isVertexExact) {
-							emitGreedyQuad(t, face, aX, aY, aZ, bX, bY, bZ, seed, true, 0, false, 0, 0);
-						} else {
-							mTboRenderLayerMask |= (1u << rlIdx);
-							const uint16_t baseOffset = static_cast<uint16_t>(mGreedyCellBuffer.size());
-							for (int dv = 0; dv < h; ++dv) {
-								for (int du = 0; du < w; ++du) {
-									const GreedyCell& cell = grid[(v + dv) * RENDERCHUNK_SIDE + (u + du)];
-									auto packCorner = [&](int idx) -> uint32_t {
-										const uint32_t blkL = static_cast<uint32_t>((cell.blkL4[idx] >> 2) & 15u);
-										const uint32_t skyL = static_cast<uint32_t>((cell.skyL4[idx] >> 2) & 15u);
-										if (isSeasonsLayer) {
-											return (cell.c[idx] & 0x0000FFFFu) |
-											       ((cell.c[idx] >> 8) & 0x00FF0000u) |
-											       (blkL << 24) |
-											       (skyL << 28);
-										}
-										return (cell.c[idx] & 0x00FFFFFFu) |
-										       (blkL << 24) |
-										       (skyL << 28);
-									};
-									mGreedyCellBuffer.push_back({
-										packCorner(0),
-										packCorner(1),
-										packCorner(3),
-										packCorner(2)
-									});
-								}
-							}
-							const uint16_t cellU1 = static_cast<uint16_t>(
-								((w - 1) << 12) | (v << 8) | (u << 4) | (1 + face));
-							const uint16_t cellV1 = static_cast<uint16_t>(
-								(baseOffset << 4) | 8u | (seed.isIsotropic ? 4u : 0u) | (seed.rot & 3u));
-							emitGreedyQuad(t, face, aX, aY, aZ, bX, bY, bZ, seed, true, 0, true, cellU1, cellV1);
-						}
+						emitGreedyQuad(t, face, aX, aY, aZ, bX, bY, bZ, seed, true, 0);
 					}
 
 					++chunkOutQuads;
+					const uint8_t seedId = static_cast<uint8_t>(seed.baseKey & 0xFFu);
 					if (isWaterPass) ++cWaterOut;
-					else if (seed.id == 2) ++cGrassOut;
-					else if (seed.id == 3) ++cDirtOut;
-					else if (seed.id == 1) ++cStoneOut;
-					else if (tbl.isLeaf[seed.id]) ++cLeavesOut;
+					else if (seedId == 2) ++cGrassOut;
+					else if (seedId == 3) ++cDirtOut;
+					else if (seedId == 1) ++cStoneOut;
+					else if (tbl.isLeaf[seedId]) ++cLeavesOut;
 					else ++cOtherOut;
 				}
 			}
@@ -1578,60 +1730,83 @@ void RenderChunkBuilder::_buildRanges() {
 		? sizeof(uint16_t)
 		: sizeof(uint32_t);
 
-	if (mSortedIndexSize == sizeof(uint16_t)) {
-		mSortedIndices16.reserve(static_cast<size_t>(mSortedNumFaces) * 6);
-	} else {
-		mSortedIndices32.reserve(static_cast<size_t>(mSortedNumFaces) * 6);
-	}
-
 	static const int kFaceOrder[7] = {
 		Facing::EAST, Facing::WEST, Facing::UP, Facing::DOWN,
 		Facing::SOUTH, Facing::NORTH, Facing::NOT_DEFINED
 	};
+
+	uint32_t totalSortedFaces = 0;
+	for (int rangeIdx = 0; rangeIdx < BlockRenderLayer::_RENDERLAYER_COUNT; ++rangeIdx) {
+		const uint32_t startFace = static_cast<uint32_t>(mRenderLayerRange[rangeIdx].mStart) / 6;
+		const uint32_t faceCount = static_cast<uint32_t>(mRenderLayerRange[rangeIdx].mCount) / 6;
+		const uint32_t endFace = std::min(startFace + faceCount, mSortedNumFaces);
+		if (endFace > startFace) {
+			totalSortedFaces += (endFace - startFace);
+		}
+	}
+
+	if (mSortedIndexSize == sizeof(uint16_t)) {
+		mSortedIndices16.resize(static_cast<size_t>(totalSortedFaces) * 6);
+	} else {
+		mSortedIndices32.resize(static_cast<size_t>(totalSortedFaces) * 6);
+	}
+
 	int outIdx = 0;
+	uint16_t* dst16 = mSortedIndices16.data();
+	uint32_t* dst32 = mSortedIndices32.data();
 
 	for (int rangeIdx = 0; rangeIdx < BlockRenderLayer::_RENDERLAYER_COUNT; ++rangeIdx) {
 		const uint32_t startFace = static_cast<uint32_t>(mRenderLayerRange[rangeIdx].mStart) / 6;
 		const uint32_t faceCount = static_cast<uint32_t>(mRenderLayerRange[rangeIdx].mCount) / 6;
+		const uint32_t endFace = std::min(startFace + faceCount, mSortedNumFaces);
 		mSortedRenderLayerRange[rangeIdx].mStart = outIdx;
-		if (faceCount == 0) {
+		if (endFace <= startFace) {
 			mSortedRenderLayerRange[rangeIdx].mCount = 0;
 			continue;
 		}
-		for (int b = 0; b < Facing::NUM_CULLING_IDS; ++b) {
-			mSortBuckets[b].clear();
-		}
-		const uint32_t endFace = std::min(startFace + faceCount, mSortedNumFaces);
+
+		uint32_t counts[Facing::NUM_CULLING_IDS]{};
 		for (uint32_t f = startFace; f < endFace; ++f) {
-			mSortBuckets[faces[f]].push_back(f);
+			++counts[faces[f]];
 		}
+
+		uint32_t writePos[Facing::NUM_CULLING_IDS]{};
+		uint32_t cursor = static_cast<uint32_t>(outIdx);
 		for (int k = 0; k < 7; ++k) {
-			const auto& bucket = mSortBuckets[kFaceOrder[k]];
-			if (mSortedIndexSize == sizeof(uint16_t)) {
-				for (uint32_t f : bucket) {
-					const uint16_t baseidx = static_cast<uint16_t>(f * INDICES_PER_FACE);
-					mSortedIndices16.push_back(baseidx + 1);
-					mSortedIndices16.push_back(baseidx + 2);
-					mSortedIndices16.push_back(baseidx + 0);
-					mSortedIndices16.push_back(baseidx + 0);
-					mSortedIndices16.push_back(baseidx + 2);
-					mSortedIndices16.push_back(baseidx + 3);
-					outIdx += 6;
-				}
-			} else {
-				for (uint32_t f : bucket) {
-					const uint32_t baseidx = f * INDICES_PER_FACE;
-					mSortedIndices32.push_back(baseidx + 1);
-					mSortedIndices32.push_back(baseidx + 2);
-					mSortedIndices32.push_back(baseidx + 0);
-					mSortedIndices32.push_back(baseidx + 0);
-					mSortedIndices32.push_back(baseidx + 2);
-					mSortedIndices32.push_back(baseidx + 3);
-					outIdx += 6;
-				}
+			const int bucketId = kFaceOrder[k];
+			writePos[bucketId] = cursor;
+			cursor += counts[bucketId] * 6;
+		}
+
+		if (mSortedIndexSize == sizeof(uint16_t)) {
+			for (uint32_t f = startFace; f < endFace; ++f) {
+				const uint32_t p = writePos[faces[f]];
+				writePos[faces[f]] = p + 6;
+				const uint16_t baseidx = static_cast<uint16_t>(f * INDICES_PER_FACE);
+				dst16[p + 0] = baseidx + 1;
+				dst16[p + 1] = baseidx + 2;
+				dst16[p + 2] = baseidx + 0;
+				dst16[p + 3] = baseidx + 0;
+				dst16[p + 4] = baseidx + 2;
+				dst16[p + 5] = baseidx + 3;
+			}
+		} else {
+			for (uint32_t f = startFace; f < endFace; ++f) {
+				const uint32_t p = writePos[faces[f]];
+				writePos[faces[f]] = p + 6;
+				const uint32_t baseidx = f * INDICES_PER_FACE;
+				dst32[p + 0] = baseidx + 1;
+				dst32[p + 1] = baseidx + 2;
+				dst32[p + 2] = baseidx + 0;
+				dst32[p + 3] = baseidx + 0;
+				dst32[p + 4] = baseidx + 2;
+				dst32[p + 5] = baseidx + 3;
 			}
 		}
-		mSortedRenderLayerRange[rangeIdx].mCount = outIdx - mSortedRenderLayerRange[rangeIdx].mStart;
+
+		const int writtenCount = static_cast<int>(cursor) - outIdx;
+		mSortedRenderLayerRange[rangeIdx].mCount = writtenCount;
+		outIdx = static_cast<int>(cursor);
 	}
 
 	mRenderChunkSorter.setupIndexRanges(mSortedTerrainLayerRange, mSortedRenderLayerRange);
@@ -1652,8 +1827,6 @@ void RenderChunkBuilder::build(RenderChunk& rc, bool transparentLeaves, bool smo
 
 	rc.setGreedyClusterOwner(false);
 	rc.setBuiltWithCluster(false);
-	mGreedyCellBuffer.clear();
-	mTboRenderLayerMask = 0;
 
 	if (auto lc = region.getChunk(rc.getCenter())) {
 		lc->updateCachedData(region);

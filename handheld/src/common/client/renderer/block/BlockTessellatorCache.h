@@ -33,7 +33,11 @@ private:
 
 	BlockPos pos = BlockPos::ZERO;
 	BlockSource* mRegion = nullptr;
+	uint16_t mEpoch = 0;
 	std::array<BrightnessPair, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mLightColors;
 	std::array<const Block*, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mBlocks;
 	std::array<DataID, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mData;
+	std::array<uint16_t, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mLightEpoch{};
+	std::array<uint16_t, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mBlockEpoch{};
+	std::array<uint16_t, CACHE_SIDE_X * CACHE_SIDE_Y * CACHE_SIDE_Z> mDataEpoch{};
 };

@@ -22,8 +22,6 @@
 		varying vec3 vWorldBlockPos;
 		flat out int vGreedyFace;
 		flat out int vGreedyFlags;
-		flat out int vGreedyCellInfoU;
-		flat out int vGreedyCellInfoV;
 	#endif
 #else
 	#ifndef BYPASS_PIXEL_SHADER
@@ -112,22 +110,12 @@ void main()
         else if (face == 3) worldBlockPos.z -= 0.5;
         else if (face == 4) worldBlockPos.x += 0.5;
         else                worldBlockPos.x -= 0.5;
-        if ((rawV1 & 8) != 0) {
-            vGreedyCellInfoU = rawU1 >> 4;
-            vGreedyCellInfoV = rawV1 >> 4;
-            uv1 = vec2(0.5 / 16.0);
-        } else {
-            vGreedyCellInfoU = 0;
-            vGreedyCellInfoV = 0;
-            float blkL4 = float((rawU1 >> 10) & 63);
-            float skyL4 = float((rawV1 >> 10) & 63);
-            uv1 = min((vec2(blkL4, skyL4) * 0.25 + 0.5) / 16.0, vec2(15.5 / 16.0));
-        }
+        float blkL4 = float((rawU1 >> 10) & 63);
+        float skyL4 = float((rawV1 >> 10) & 63);
+        uv1 = min((vec2(blkL4, skyL4) * 0.25 + 0.5) / 16.0, vec2(15.5 / 16.0));
     } else {
         vGreedyFace = 0;
         vGreedyFlags = 0;
-        vGreedyCellInfoU = 0;
-        vGreedyCellInfoV = 0;
         uv1 = min(TEXCOORD_1 + 0.5 / 16.0, vec2(15.5 / 16.0));
     }
 #else

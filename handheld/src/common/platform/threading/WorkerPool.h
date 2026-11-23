@@ -4,6 +4,8 @@
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -117,22 +119,43 @@ public:
 		return !_callbackQueue().empty();
 	}
 
-	static void pumpMainThreadCallbacks()
+	static void pumpMainThreadCallbacks(size_t maxCallbacks = SIZE_MAX)
 	{
-		for (;;) {
-			std::vector<std::function<void()>> batch;
+		if (maxCallbacks == SIZE_MAX) {
+			for (;;) {
+				std::deque<std::function<void()>> batch;
+				{
+					std::lock_guard<std::mutex> lock(_callbackMutex());
+					if (_callbackQueue().empty()) {
+						break;
+					}
+					batch.swap(_callbackQueue());
+				}
+				for (auto& cb : batch) {
+					if (cb) {
+						cb();
+					}
+				}
+			}
+			return;
+		}
+
+		size_t ran = 0;
+		while (ran < maxCallbacks) {
+			std::function<void()> cb;
 			{
 				std::lock_guard<std::mutex> lock(_callbackMutex());
-				if (_callbackQueue().empty()) {
+				auto& q = _callbackQueue();
+				if (q.empty()) {
 					break;
 				}
-				batch.swap(_callbackQueue());
+				cb = std::move(q.front());
+				q.pop_front();
 			}
-			for (auto& cb : batch) {
-				if (cb) {
-					cb();
-				}
+			if (cb) {
+				cb();
 			}
+			++ran;
 		}
 	}
 
@@ -153,9 +176,9 @@ private:
 		return m;
 	}
 
-	static std::vector<std::function<void()>>& _callbackQueue()
+	static std::deque<std::function<void()>>& _callbackQueue()
 	{
-		static std::vector<std::function<void()>> q;
+		static std::deque<std::function<void()>> q;
 		return q;
 	}
 };

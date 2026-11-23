@@ -39,8 +39,6 @@ namespace {
 	const mce::Texture* sLastTerrainTex0 = nullptr;
 	const mce::Texture* sLastTerrainTex1 = nullptr;
 	const mce::Texture* sLastTerrainTex2 = nullptr;
-	GLuint sLastTerrainTex3 = 0;
-	GLenum sLastActiveTexUnit = 0;
 }
 
 void RenderChunk::setChunkOrigin(float x, float y, float z, float scale) {
@@ -62,8 +60,6 @@ void RenderChunk::beginTerrainPass() {
 	sLastTerrainTex0 = nullptr;
 	sLastTerrainTex1 = nullptr;
 	sLastTerrainTex2 = nullptr;
-	sLastTerrainTex3 = 0;
-	sLastActiveTexUnit = 0;
 	mce::Mesh::sLastTerrainVAO = 0;
 }
 
@@ -73,8 +69,6 @@ void RenderChunk::endTerrainPass() {
 	sLastTerrainTex0 = nullptr;
 	sLastTerrainTex1 = nullptr;
 	sLastTerrainTex2 = nullptr;
-	sLastTerrainTex3 = 0;
-	sLastActiveTexUnit = 0;
 	mce::Mesh::sLastTerrainVAO = 0;
 	glBindVertexArray(0);
 	glActiveTexture(GL_TEXTURE0);
@@ -379,56 +373,9 @@ Unique<RenderChunkBuilder>&& RenderChunk::endRebuild(const Vec3& viewPos) {
 			}
 		}
 
-		mTboLayerMask = 0;
-		if (builder.mTboRenderLayerMask != 0) {
-			auto mapRl = [&](BlockRenderLayer rl, TerrainLayer tl) {
-				if (builder.mTboRenderLayerMask & (1u << static_cast<int>(rl))) {
-					mTboLayerMask |= (1u << static_cast<int>(tl));
-				}
-			};
-			mapRl(BlockRenderLayer::RENDERLAYER_OPAQUE, TerrainLayer::Opaque);
-			mapRl(BlockRenderLayer::RENDERLAYER_LAVA, TerrainLayer::Opaque);
-			mapRl(BlockRenderLayer::RENDERLAYER_SEASONS_OPAQUE, TerrainLayer::OpaqueSeasons);
-			mapRl(BlockRenderLayer::RENDERLAYER_BLEND, TerrainLayer::Blend);
-			mapRl(BlockRenderLayer::RENDERLAYER_WATER, TerrainLayer::Water);
-			mapRl(BlockRenderLayer::RENDERLAYER_OPTIONAL_ALPHATEST, TerrainLayer::Alpha);
-			mapRl(BlockRenderLayer::RENDERLAYER_ALPHATEST, TerrainLayer::Alpha);
-			mapRl(BlockRenderLayer::RENDERLAYER_ALPHATEST_SINGLE_SIDE, TerrainLayer::AlphaSingleSide);
-			mapRl(BlockRenderLayer::RENDERLAYER_SEASONS_OPTIONAL_ALPHATEST, TerrainLayer::AlphaSeasons);
-			mapRl(BlockRenderLayer::RENDERLAYER_DOUBLE_SIDED, TerrainLayer::DoubleSide);
-		}
-
 		if (preSortedReady) {
 			memcpy(mSortedIndexRange, builder.mSortedTerrainLayerRange, sizeof(mSortedIndexRange));
 			memcpy(mSortedRenderLayerIndexRange, builder.mSortedRenderLayerRange, sizeof(mSortedRenderLayerIndexRange));
-		}
-
-		if (!builder.mGreedyCellBuffer.empty()) {
-			if (mGreedyTboBuffer == 0) {
-				glGenBuffers(1, &mGreedyTboBuffer);
-			}
-			if (mGreedyTboTex == 0) {
-				glGenTextures(1, &mGreedyTboTex);
-			}
-			glBindBuffer(GL_TEXTURE_BUFFER, mGreedyTboBuffer);
-			glBufferData(GL_TEXTURE_BUFFER,
-			             static_cast<GLsizeiptr>(builder.mGreedyCellBuffer.size() * sizeof(std::array<uint32_t, 4>)),
-			             builder.mGreedyCellBuffer.data(),
-			             GL_STATIC_DRAW);
-			glBindBuffer(GL_TEXTURE_BUFFER, 0);
-			glBindTexture(GL_TEXTURE_BUFFER, mGreedyTboTex);
-			glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, mGreedyTboBuffer);
-			glBindTexture(GL_TEXTURE_BUFFER, 0);
-		} else if (mGreedyTboTex != 0 || mGreedyTboBuffer != 0) {
-			if (mGreedyTboTex != 0) {
-				if (sLastTerrainTex3 == mGreedyTboTex) sLastTerrainTex3 = 0;
-				glDeleteTextures(1, &mGreedyTboTex);
-				mGreedyTboTex = 0;
-			}
-			if (mGreedyTboBuffer != 0) {
-				glDeleteBuffers(1, &mGreedyTboBuffer);
-				mGreedyTboBuffer = 0;
-			}
 		}
 
 		if (mLastChangeTick < Tick::MAX) {
@@ -476,7 +423,6 @@ void RenderChunk::makeReadyAsEmpty(bool hasNoSkyLight) {
 	memset(mRenderLayerIndexRange, 0, sizeof(mRenderLayerIndexRange));
 	memset(mSortedRenderLayerIndexRange, 0, sizeof(mSortedRenderLayerIndexRange));
 	mLayerMask = 0;
-	mTboLayerMask = 0;
 	mData.clear();
 	mData32bit.clear();
 	for (int i = 0; i < Facing::NUM_CULLING_IDS; ++i) {
@@ -684,39 +630,34 @@ void RenderChunk::render(const RenderChunkRenderParameters& renderChunkRenderPar
 		if (t3 != nullptr && t3 != sLastTerrainTex2) {
 			t3->bindTexture(mce::RenderContextImmediate::get(), 2, 0);
 			sLastTerrainTex2 = t3;
-			sLastActiveTexUnit = 0;
 		}
 		if (t2 != nullptr && t2 != sLastTerrainTex1) {
 			t2->bindTexture(mce::RenderContextImmediate::get(), 1, 0);
 			sLastTerrainTex1 = t2;
-			sLastActiveTexUnit = 0;
 		}
 		if (t1 != nullptr && t1 != sLastTerrainTex0) {
 			t1->bindTexture(mce::RenderContextImmediate::get(), 0, 0);
 			sLastTerrainTex0 = t1;
-			sLastActiveTexUnit = 0;
-		}
-		if (mGreedyTboTex != 0 &&
-		    (mTboLayerMask & (1u << static_cast<int>(geometryLayer))) != 0 &&
-		    mGreedyTboTex != sLastTerrainTex3) {
-			if (sLastActiveTexUnit != GL_TEXTURE3) {
-				glActiveTexture(GL_TEXTURE3);
-				sLastActiveTexUnit = GL_TEXTURE3;
-			}
-			glBindTexture(GL_TEXTURE_BUFFER, mGreedyTboTex);
-			sLastTerrainTex3 = mGreedyTboTex;
 		}
 
 		if ((mSortState == SortState::Ready && !renderChunkRenderParameters.forceUnsorted) || mNumFaces > 0) {
 			auto& ri = mSortedIndexRange[(int)geometryLayer];
 			if (ri.mCount > 0) {
+				++ChunkPerfMetrics::instance.drawCalls;
+				ChunkPerfMetrics::instance.drawnVertices += static_cast<uint64_t>((ri.mCount / 6) * 4);
+				ChunkPerfMetrics::instance.drawnTriangles += static_cast<uint64_t>(ri.mCount / 3);
 				mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::Normal);
 				mMesh.renderRangeNoUnbind(ri.mStart, ri.mCount);
 			}
 		} else {
 			auto& ri = mIndexRange[(int)geometryLayer];
-			mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::ForceUseUnsorted);
-			mMesh.renderRangeNoUnbind(ri.mStart, ri.mCount);
+			if (ri.mCount > 0) {
+				++ChunkPerfMetrics::instance.drawCalls;
+				ChunkPerfMetrics::instance.drawnVertices += static_cast<uint64_t>((ri.mCount / 6) * 4);
+				ChunkPerfMetrics::instance.drawnTriangles += static_cast<uint64_t>(ri.mCount / 3);
+				mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::ForceUseUnsorted);
+				mMesh.renderRangeNoUnbind(ri.mStart, ri.mCount);
+			}
 		}
 		return;
 	}
@@ -742,18 +683,14 @@ void RenderChunk::render(const RenderChunkRenderParameters& renderChunkRenderPar
 			shader->mChunkOriginSerial = sChunkOriginSerial;
 		}
 	}
- 
-	if (mGreedyTboTex != 0 && mGreedyTboTex != sLastTerrainTex3) {
-		glActiveTexture(GL_TEXTURE3);
-		glBindTexture(GL_TEXTURE_BUFFER, mGreedyTboTex);
-		glActiveTexture(GL_TEXTURE0);
-		sLastTerrainTex3 = mGreedyTboTex;
-	}
 
  	if ((mSortState == SortState::Ready && !renderChunkRenderParameters.forceUnsorted) || mNumFaces > 0) {
  		// The sorted index buffer is ready, so use it
  		auto& ri = mSortedIndexRange[(int)geometryLayer];
  		if (ri.mCount > 0) {
+			++ChunkPerfMetrics::instance.drawCalls;
+			ChunkPerfMetrics::instance.drawnVertices += static_cast<uint64_t>((ri.mCount / 6) * 4);
+			ChunkPerfMetrics::instance.drawnTriangles += static_cast<uint64_t>(ri.mCount / 3);
  			mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::Normal);
  			mMesh.render(material, tex1, tex2, foliageTexture, ri.mStart, ri.mCount);
  		}
@@ -761,8 +698,13 @@ void RenderChunk::render(const RenderChunkRenderParameters& renderChunkRenderPar
  	else {
  		// Render the mesh with the default (non-sorted) index buffer
  		auto& ri = mIndexRange[(int)geometryLayer];
- 		mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::ForceUseUnsorted);
- 		mMesh.render(material, tex1, tex2, foliageTexture, ri.mStart, ri.mCount);
+		if (ri.mCount > 0) {
+			++ChunkPerfMetrics::instance.drawCalls;
+			ChunkPerfMetrics::instance.drawnVertices += static_cast<uint64_t>((ri.mCount / 6) * 4);
+			ChunkPerfMetrics::instance.drawnTriangles += static_cast<uint64_t>(ri.mCount / 3);
+	 		mMesh.setIndexBufferUsageMode(mce::IndexBufferUsageMode::ForceUseUnsorted);
+	 		mMesh.render(material, tex1, tex2, foliageTexture, ri.mStart, ri.mCount);
+		}
  	}
 }
 
@@ -801,7 +743,6 @@ void RenderChunk::reset() {
 	mSkyLit = false;
 	mAllDark = false;
 	mLayerMask = 0;
-	mTboLayerMask = 0;
 	mLodLevel = 0;
 	mAverageSkyLight = 0.0f;
 	mReadyTime = 0;
@@ -821,7 +762,6 @@ void RenderChunk::reset() {
 	memset(mRenderLayerIndexRange, 0, sizeof(mRenderLayerIndexRange));
 	memset(mSortedRenderLayerIndexRange, 0, sizeof(mSortedRenderLayerIndexRange));
 	mLayerMask = 0;
-	mTboLayerMask = 0;
 
 	mData.clear();
 	mData32bit.clear();
@@ -834,16 +774,6 @@ void RenderChunk::reset() {
 
 	mBuildState = BuildState::Dirty;
 	mSortState = SortState::SortDirty;
-
-	if (mGreedyTboTex != 0) {
-		if (sLastTerrainTex3 == mGreedyTboTex) sLastTerrainTex3 = 0;
-		glDeleteTextures(1, &mGreedyTboTex);
-		mGreedyTboTex = 0;
-	}
-	if (mGreedyTboBuffer != 0) {
-		glDeleteBuffers(1, &mGreedyTboBuffer);
-		mGreedyTboBuffer = 0;
-	}
 
  	mMesh.reset();
 }

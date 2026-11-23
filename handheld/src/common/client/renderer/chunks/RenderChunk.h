@@ -179,10 +179,7 @@ private:
 	AABB mBoundingBox;
 
  	mce::Mesh mMesh;
-	unsigned int mGreedyTboBuffer = 0;
-	unsigned int mGreedyTboTex = 0;
 	uint32_t mLayerMask = 0;
-	uint32_t mTboLayerMask = 0;
 
 	Unique<RenderChunkBuilder> mCurrentBuilder;
 	Unique<RenderChunkSorter> mCurrentSorter;

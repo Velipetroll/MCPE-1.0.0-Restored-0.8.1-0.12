@@ -36,10 +36,16 @@ struct ChunkPerfMetrics {
     std::atomic<uint64_t> frameUs{0};
     std::atomic<uint64_t> meshBuildUs{0};   // RenderChunk::rebuild (block sorting + tessellation)
     std::atomic<uint64_t> meshUploadUs{0};  // RenderChunk::endRebuild (face lists + GL upload)
+    alignas(64) uint64_t drawCalls = 0;
+    uint64_t drawnVertices = 0;
+    uint64_t drawnTriangles = 0;
 
     void reset() {
         meshBuildUs.store(0, std::memory_order_relaxed);
         meshUploadUs.store(0, std::memory_order_relaxed);
+        drawCalls = 0;
+        drawnVertices = 0;
+        drawnTriangles = 0;
         dbHasKeyCalls.store(0, std::memory_order_relaxed);
         dbReadCalls.store(0, std::memory_order_relaxed);
         dbChunkReadHits.store(0, std::memory_order_relaxed);

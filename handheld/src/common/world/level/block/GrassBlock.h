@@ -28,6 +28,7 @@ public:
 	virtual Color getMapColor(BlockSource& region, const BlockPos& pos) const override;
 
 	void initSideColorsFromAtlas(const TextureAtlas& atlas, const TextureAtlasItem& atlasItem);
+	int getSideVariantFromGrassColor(int color) const { return _getGrassSide(color); }
 
 private:
 	bool _randomWalk(BlockSource& region, BlockPos& pos, int j) const;

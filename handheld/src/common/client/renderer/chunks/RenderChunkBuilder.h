@@ -58,15 +58,20 @@ public:
 	// immediately without waiting for a separate faceSort() pass.
 	std::vector<uint16_t> mSortedIndices16;
 	std::vector<uint32_t> mSortedIndices32;
-	uint32_t mTboRenderLayerMask = 0;
-	std::array<std::vector<uint32_t>, 7> mSortBuckets;
 	uint32_t mSortedIndexSize = 0;
 	uint32_t mSortedNumFaces = 0;
 	RangeIndices mSortedRenderLayerRange[enum_cast(BlockRenderLayer::_RENDERLAYER_COUNT)];
 	RangeIndices mSortedTerrainLayerRange[enum_cast(TerrainLayer::Count)];
-	std::vector<std::array<uint32_t, 4>> mGreedyCellBuffer;
 
 	void trim();
+
+	struct GreedyCell {
+		uint32_t baseKey = 0; // id | (rot << 8) | (isIsotropic << 10) | (isEmissive << 11) | (enableAO << 12)
+		uint8_t mergeFlags = 0; // bit0=isFlat, bit1=canMergeU, bit2=canMergeV
+		float u0 = 0.0f, v0 = 0.0f, u1 = 0.0f, v1 = 0.0f;
+		uint16_t l4[4] = { 0, 0, 0, 0 }; // (blkL4 & 63) | ((skyL4 & 63) << 8)
+		uint32_t c[4] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
+	};
 
 protected:
 
@@ -91,8 +96,12 @@ protected:
 	bool mHasAnyGreedy = false;
 	bool mNeedsBlockTessCache = false;
 	bool mLightAoBuilt = false;
+	int mMinGreedyY = 16;
+	int mMaxGreedyY = -1;
+	std::array<GreedyCell, 16 * 16> mGreedyGrid;
 	std::array<uint8_t, 16 * 16 * 16> mGreedyVoxelLayer{};
 	std::array<uint8_t, 16 * 16 * 16> mGreedyVoxelFaceMask{};
 	uint16_t mGreedyActivePlanes[enum_cast(BlockRenderLayer::_RENDERLAYER_COUNT)][6]{};
+	uint16_t mGreedyActiveRows[enum_cast(BlockRenderLayer::_RENDERLAYER_COUNT)][6][16]{};
 	std::array<uint16_t, 18 * 18 * 18> mLightAoCache{};
 };

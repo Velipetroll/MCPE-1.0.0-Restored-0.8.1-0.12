@@ -9,11 +9,13 @@ void BlockTessellatorCache::reset(BlockSource& region, const BlockPos& startPost
 	// we can always read one outside the chunk on each side
 	pos = startPostion.west(2).north(2).below(2);
 
-	// memset all three cache arrays directly (~88 KB total):
-	// BrightnessPair{INVALID,INVALID} == 0xFFFF, DataID unset == 255, nullptr == unset Block*.
-	memset(mLightColors.data(), 0xFF, sizeof(mLightColors));
-	memset(mBlocks.data(), 0, sizeof(mBlocks));
-	memset(mData.data(), 255, sizeof(mData));
+	// O(1) generation invalidation avoids memset of ~88 KB per subchunk.
+	if (++mEpoch == 0) {
+		mLightEpoch.fill(0);
+		mBlockEpoch.fill(0);
+		mDataEpoch.fill(0);
+		mEpoch = 1;
+	}
 }
 
 BrightnessPair BlockTessellatorCache::getLightColor(const BlockPos& p) {
@@ -24,9 +26,8 @@ BrightnessPair BlockTessellatorCache::getLightColor(const BlockPos& p) {
 	DEBUG_ASSERT(p.x - pos.x < CACHE_SIDE_X && p.y - pos.y < CACHE_SIDE_Y && p.z - pos.z < CACHE_SIDE_Z, "Point is outside cache, should be possible.");
 	int index = _getIndexFromPositionInArray(p);
 
-	auto cachedLightColor = mLightColors[index];
-	if(cachedLightColor.block != Brightness::INVALID && cachedLightColor.sky != Brightness::INVALID) {
-		return cachedLightColor;
+	if (mLightEpoch[index] == mEpoch) {
+		return mLightColors[index];
 	}
 
 	const Block& block = getBlock(p);
@@ -42,6 +43,7 @@ BrightnessPair BlockTessellatorCache::getLightColor(const BlockPos& p) {
 	}
 
 	mLightColors[index] = light;
+	mLightEpoch[index] = mEpoch;
 	return light;
 }
 
@@ -57,35 +59,36 @@ const Block& BlockTessellatorCache::getBlock(const BlockPos& p) {
 	DEBUG_ASSERT(p.x >= pos.x && p.y >= pos.y && p.z >= pos.z, "Point is outside cache, should be possible.");
 	DEBUG_ASSERT(p.x - pos.x < CACHE_SIDE_X && p.y - pos.y < CACHE_SIDE_Y && p.z - pos.z < CACHE_SIDE_Z, "Point is outside cache, should be possible.");
 	int index = _getIndexFromPositionInArray(p);
-	const Block* cachedBlock = mBlocks[index];
-	if(cachedBlock != nullptr) {
-		return *cachedBlock;
+	if (mBlockEpoch[index] == mEpoch) {
+		return *mBlocks[index];
 	}
 
 	auto& checkedBlock = mRegion->getBlock(p);
 	mBlocks[index] = &checkedBlock;
+	mBlockEpoch[index] = mEpoch;
 	return checkedBlock;
 }
 
 void BlockTessellatorCache::setBlockAtPosition(const Block& block, BlockPos& p) {
 	int index = _getIndexFromPositionInArray(p);
 	mBlocks[index] = &block;
+	mBlockEpoch[index] = mEpoch;
 }
 
 DataID BlockTessellatorCache::getData(const BlockPos& _pos) {
-	if(_pos.y >= mRegion->getMaxHeight() && _pos.y < 0) {
+	if(_pos.y >= mRegion->getMaxHeight() || _pos.y < 0) {
 		return 0;
 	}
 
 	DEBUG_ASSERT(_pos.x >= pos.x && _pos.y >= pos.y && _pos.z >= pos.z, "Point is outside cache, should be possible.");
 	DEBUG_ASSERT(_pos.x - pos.x < CACHE_SIDE_X && _pos.y - pos.y < CACHE_SIDE_Y && _pos.z - pos.z < CACHE_SIDE_Z, "Point is outside cache, should be possible.");
 	int index = _getIndexFromPositionInArray(_pos);
-	DataID cachedData = mData[index];
-	if(cachedData != 255) {
-		return cachedData;
+	if (mDataEpoch[index] == mEpoch) {
+		return mData[index];
 	}
 
 	DataID checkedData = mRegion->getData(_pos);
 	mData[index] = checkedData;
+	mDataEpoch[index] = mEpoch;
 	return checkedData;
 }

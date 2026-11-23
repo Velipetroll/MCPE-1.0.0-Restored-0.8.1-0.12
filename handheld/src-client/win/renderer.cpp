@@ -4529,7 +4529,6 @@ void renderThreadStuff()
 		sh->setInt("TEXTURE_0", 0);
 		sh->setInt("TEXTURE_1", 1);
 		sh->setInt("TEXTURE_2", 2);
-		sh->setInt("TEXTURE_3", 3);
 		sh->setFloat("FAR_CHUNKS_DISTANCE", 48.0f);
 		sh->setFloat("RENDER_DISTANCE", 48.0f);
 		sh->setVector2("TILE_TEXEL_STEP", tileStepU, tileStepV);
@@ -4645,6 +4644,7 @@ void renderThreadStuff()
 	}
 
 	auto saveActiveWorld = [&]() {
+		if (gBenchChunksMode) return;
 		if (!gGuiContext.hasWorldLoaded) return;
 		if (hasInitialSpawn) {
 			gGuiContext.hasPlayerTransform = true;
@@ -4839,14 +4839,16 @@ void renderThreadStuff()
 
 	// Benchmark state (--bench-chunks)
 	bool benchStarted = false;
-	int benchPhase = 0; // 0 = waiting init load, 1 = streaming walk + thrash + block edit, 2 = done
+	int benchPhase = 0; // 0 = waiting init load, 1..6 = 6 scenarios, 7 = done
+	bool benchScenarioSettled = false;
+	int benchPrevCamChunkX = INT_MAX;
 	int benchInitFrames = 0;
 	int benchWalkStep = 0;
 	double benchInitWallMs = 0.0;
 	std::chrono::high_resolution_clock::time_point benchInitStart{};
 	double benchWalkWallMs = 0.0;
 	std::chrono::high_resolution_clock::time_point benchWalkStart{};
-	float benchStartX = 0.0f, benchStartY = 85.0f, benchStartZ = 0.0f;
+	float benchStartX = 0.5f, benchStartY = 90.0f, benchStartZ = 0.5f;
 	std::vector<double> benchCpuFrameMs;
 	std::vector<double> benchWallFrameMs;
 	std::vector<double> benchEditFrameMs;
@@ -4854,24 +4856,37 @@ void renderThreadStuff()
 		auto& m = ChunkPerfMetrics::instance;
 		double avgCpu = cpuMs.empty() ? 0.0 : std::accumulate(cpuMs.begin(), cpuMs.end(), 0.0) / cpuMs.size();
 		double avgWall = wallMs.empty() ? 0.0 : std::accumulate(wallMs.begin(), wallMs.end(), 0.0) / wallMs.size();
-		double maxCpu = 0.0, p95Cpu = 0.0;
+		double maxCpu = 0.0, p95Cpu = 0.0, p99Cpu = 0.0;
 		if (!cpuMs.empty()) {
 			std::vector<double> sorted = cpuMs;
 			std::sort(sorted.begin(), sorted.end());
 			maxCpu = sorted.back();
 			p95Cpu = sorted[std::min(sorted.size() - 1, (sorted.size() * 95) / 100)];
+			p99Cpu = sorted[std::min(sorted.size() - 1, (sorted.size() * 99) / 100)];
 		}
-		double maxWall = 0.0, p95Wall = 0.0;
+		double maxWall = 0.0, p95Wall = 0.0, p99Wall = 0.0, worst1PctWall = 0.0;
 		if (!wallMs.empty()) {
 			std::vector<double> sorted = wallMs;
 			std::sort(sorted.begin(), sorted.end());
 			maxWall = sorted.back();
 			p95Wall = sorted[std::min(sorted.size() - 1, (sorted.size() * 95) / 100)];
+			p99Wall = sorted[std::min(sorted.size() - 1, (sorted.size() * 99) / 100)];
+			size_t nWorst = std::max<size_t>(1, (sorted.size() + 99) / 100);
+			double sumWorst = 0.0;
+			for (size_t i = sorted.size() - nWorst; i < sorted.size(); ++i) {
+				sumWorst += sorted[i];
+			}
+			worst1PctWall = sumWorst / static_cast<double>(nWorst);
 		}
 		double avgFpsCpu = (avgCpu > 0.0001) ? (1000.0 / avgCpu) : 0.0;
 		double avgFpsWall = (avgWall > 0.0001) ? (1000.0 / avgWall) : 0.0;
-		printf("[BENCH_%s] frames=%d wallTotalMs=%.2f cpuAvgMs=%.2f cpuP95Ms=%.2f cpuMaxMs=%.2f cpuFps=%.1f wallAvgMs=%.2f wallP95Ms=%.2f wallMaxMs=%.2f wallFps=%.1f\n",
-		       tag, frames, wallTotalMs, avgCpu, p95Cpu, maxCpu, avgFpsCpu, avgWall, p95Wall, maxWall, avgFpsWall);
+		double low1PctFpsP99 = (p99Wall > 0.0001) ? (1000.0 / p99Wall) : 0.0;
+		double low1PctFpsAvg = (worst1PctWall > 0.0001) ? (1000.0 / worst1PctWall) : 0.0;
+		double avgDrawCalls = (frames > 0) ? (static_cast<double>(m.drawCalls) / frames) : 0.0;
+		double avgVerts = (frames > 0) ? (static_cast<double>(m.drawnVertices) / frames) : 0.0;
+		double avgTris = (frames > 0) ? (static_cast<double>(m.drawnTriangles) / frames) : 0.0;
+		printf("[BENCH_%s] frames=%d wallTotalMs=%.2f cpuAvgMs=%.2f cpuP95Ms=%.2f cpuP99Ms=%.2f cpuMaxMs=%.2f cpuFps=%.1f wallAvgMs=%.2f wallP95Ms=%.2f wallP99Ms=%.2f wallMaxMs=%.2f wallFps=%.1f low1PctFps=%.1f (p99Fps=%.1f) drawCalls=%.1f verts=%.0f tris=%.0f\n",
+		       tag, frames, wallTotalMs, avgCpu, p95Cpu, p99Cpu, maxCpu, avgFpsCpu, avgWall, p95Wall, p99Wall, maxWall, avgFpsWall, low1PctFpsAvg, low1PctFpsP99, avgDrawCalls, avgVerts, avgTris);
 		printf("[BENCH_%s_PHASES] unloadMs=%.2f loadPhaseMs=%.2f dbIoMs=%.2f lightMs=%.2f meshMs=%.2f (buildMs=%.2f uploadMs=%.2f) faceSortMs=%.2f renderMs=%.2f\n",
 		       tag,
 		       m.unloadUs.load() / 1000.0,
@@ -4906,6 +4921,17 @@ void renderThreadStuff()
 
 	if (gBenchChunksMode && !benchStarted) {
 		benchStarted = true;
+		gGuiOptions.fpsLimit = 5; // Unlimited FPS (VSync OFF)
+		gGuiOptions.renderDistance = 3; // Far (8 chunks radius)
+		gGuiOptions.fancyGraphics = true;
+		gGuiOptions.fancySkies = true;
+		gGuiOptions.viewBobbing = false;
+		if (const char* fgEnv = std::getenv("MCPE_FORCE_GREEDY")) {
+			gGuiOptions.greedyMeshing = (std::atoi(fgEnv) != 0);
+		}
+		lastFancyGraphics = gGuiOptions.fancyGraphics;
+		lastGreedyMeshing = gGuiOptions.greedyMeshing;
+		applyFancyGraphicsMode(gGuiOptions.fancyGraphics);
 		gGuiContext.activeWorldDir = gBenchWorldDir;
 		gGuiContext.activeWorldName = "BenchWorld";
 		gGuiContext.activeWorldSeed = gBenchWorldSeed;
@@ -4927,7 +4953,7 @@ void renderThreadStuff()
 			glfwSetWindowShouldClose(window, GLFW_TRUE);
 		}
 		auto frameStartTP = std::chrono::high_resolution_clock::now();
-		WorkerPool::pumpMainThreadCallbacks();
+		WorkerPool::pumpMainThreadCallbacks(gGuiContext.loadingChunks ? SIZE_MAX : 4);
 		SoundEngine::setMasterVolume(gGuiOptions.soundVolume);
 		lastFrame = currentFrame;
 		currentFrame = glfwGetTime();
@@ -7275,7 +7301,7 @@ void renderThreadStuff()
 					sh->setFloat("RENDER_DISTANCE", fogDistBlocks);
 				}
 			}
-			int lightDistance = activeRenderDist + 1;
+			int lightDistance = activeRenderDist + (gBenchChunksMode ? 3 : 1);
 			int loadDistance = lightDistance + 2;           // +2 beyond lightDistance ensures lightDistance's 3x3 neighbors finish postProcess (Loaded)
 			int renderUnloadDist = activeRenderDist + 2;    // +2 hysteresis buffer prevents RenderChunk/VBO thrashing on chunk borders
 			int chunkUnloadDist = loadDistance + 2;         // +2 hysteresis buffer prevents LevelChunk unload/reload thrashing on borders
@@ -7283,19 +7309,6 @@ void renderThreadStuff()
 			maxRenderPoolCache = maxRenderPool;
 			ChunkSource& chunkSrc = commandContext.dim->getChunkSource();
 			const auto& renderOffsets = getCachedSpiralOffsets(activeRenderDist);
-
-			auto computeSubChunkLod = [&](const BlockPos& center) -> uint8_t {
-				if (gGuiContext.loadingChunks) {
-					return 0;
-				}
-				const float dx = static_cast<float>(center.x) - renderCamPos.x;
-				const float dz = static_cast<float>(center.z) - renderCamPos.z;
-				const float distSq = dx * dx + dz * dz;
-				if (distSq >= 176.0f * 176.0f) return 3;
-				if (distSq >= 128.0f * 128.0f) return 2;
-				if (distSq >= 64.0f * 64.0f) return 1;
-				return 0;
-			};
 
 			static bool allLoadOffsetsSettled = false;
 			static bool allLightOffsetsSettled = false;
@@ -7380,7 +7393,7 @@ void renderThreadStuff()
 						++it;
 					}
 				}
-				// Ensure any chunk newly inside activeRenderDist or needing an LOD upgrade/downgrade is inspected by Phase 3
+				// Ensure any chunk newly inside activeRenderDist or with dirty subchunks is inspected by Phase 3
 				for (const auto& off : renderOffsets) {
 					ChunkPos rcp(camChunkPos.x + off.dx, camChunkPos.z + off.dz);
 					auto rcIt = rc.find(rcp);
@@ -7392,14 +7405,6 @@ void renderThreadStuff()
 							if (!part || part->isBuildState(RenderChunk::BuildState::Dirty)) {
 								needsReRendering2.insert(rcp);
 								break;
-							}
-							if (part->isBuildState(RenderChunk::BuildState::Ready) && !part->isEmpty()) {
-								const uint8_t neededLod = computeSubChunkLod(part->getCenter());
-								const uint8_t builtLod = part->getLodLevel();
-								if (neededLod < builtLod || neededLod > static_cast<uint8_t>(builtLod + 1)) {
-									part->setDirty(Tick(0), false);
-									needsReRendering2.insert(rcp);
-								}
 							}
 						}
 					}
@@ -7482,7 +7487,7 @@ void renderThreadStuff()
 				}
 			}
 
-			WorkerPool::pumpMainThreadCallbacks();
+			WorkerPool::pumpMainThreadCallbacks(gGuiContext.loadingChunks ? SIZE_MAX : 2);
 			for (auto it = needsReRendering.begin(); it != needsReRendering.end(); ) {
 				ChunkPos pos = *it;
 				auto* lc = chunkSrc.getExistingChunk(pos);
@@ -7654,7 +7659,7 @@ void renderThreadStuff()
 				if (!chunkPart->isBuildState(RenderChunk::BuildState::Dirty)) continue;
 
 				if (cand.immediate && rebuiltSync < maxSyncImmediatePerFrame && chunkBuilder) {
-					const uint8_t targetLod = greedyMeshing ? computeSubChunkLod(chunkPart->getCenter()) : 0;
+					const uint8_t targetLod = 0;
 					chunkPart->startRebuild(std::move(chunkBuilder), false);
 					auto tBuild0 = std::chrono::high_resolution_clock::now();
 					chunkPart->rebuild(fancyGraphics, true, targetLod, greedyMeshing, false);
@@ -7680,7 +7685,7 @@ void renderThreadStuff()
 				asyncBuilderPool.pop_back();
 				inFlightRenderChunks.insert(chunkPart);
 				chunkPart->startRebuild(std::move(workerBuilder), false);
-				const uint8_t targetLod = computeSubChunkLod(chunkPart->getCenter());
+				const uint8_t targetLod = 0;
 				const uint64_t taskEpoch = worldEpoch;
 				const int priority = (cand.inFrustum ? 0 : 10000) + std::min(9000, static_cast<int>(cand.distSq));
 
@@ -8226,59 +8231,218 @@ void renderThreadStuff()
 		double frameWallMs = std::chrono::duration<double, std::milli>(frameWallEndTP - frameStartTP).count();
 
 		if (gBenchChunksMode) {
+			gGuiContext.worldTime = 6000;
+			if (commandContext.level) commandContext.level->setTime(6000);
+
+			auto dirtyNeighborhoodForBench = [&](int radius) {
+				ChunkPos camCp(Math::floor(c.mPos.x / 16.0f), Math::floor(c.mPos.z / 16.0f));
+				for (int dx = -radius; dx <= radius; ++dx) {
+					for (int dz = -radius; dz <= radius; ++dz) {
+						ChunkPos cp(camCp.x + dx, camCp.z + dz);
+						auto rcIt = rc.find(cp);
+						if (rcIt != rc.end()) {
+							for (int sy = 0; sy < 8; ++sy) {
+								if (rcIt->second[sy] && !rcIt->second[sy]->isEmpty()) {
+									rcIt->second[sy]->setDirty(Tick(0), false);
+								}
+							}
+							needsReRendering2.insert(cp);
+						}
+					}
+				}
+			};
+
+			auto setupBenchScenario = [&](int nextPhase) {
+				benchPhase = nextPhase;
+				benchWalkStep = 0;
+				benchCpuFrameMs.clear();
+				benchWallFrameMs.clear();
+				ChunkPerfMetrics::instance.reset();
+				mce::Mesh::resetStats();
+				c.mIsFlying = true;
+				c.mNoGravity = true;
+				if (nextPhase == 1) {
+					// 1. Quieto
+					c.setPositionAndLook(benchStartX, benchStartY, benchStartZ, 0.0, -15.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					dirtyNeighborhoodForBench(2);
+					benchScenarioSettled = false;
+				} else if (nextPhase == 2) {
+					// 2. Mirando al horizonte
+					c.setPositionAndLook(benchStartX, benchStartY, benchStartZ, 0.0, 0.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					dirtyNeighborhoodForBench(2);
+					benchScenarioSettled = false;
+				} else if (nextPhase == 3) {
+					// 3. Mirando abajo
+					c.setPositionAndLook(benchStartX, benchStartY, benchStartZ, 0.0, -89.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					dirtyNeighborhoodForBench(2);
+					benchScenarioSettled = false;
+				} else if (nextPhase == 4) {
+					// 4. Mirando arriba
+					c.setPositionAndLook(benchStartX, benchStartY, benchStartZ, 0.0, 89.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					dirtyNeighborhoodForBench(2);
+					benchScenarioSettled = false;
+				} else if (nextPhase == 5) {
+					// 5. Ir caminando (walk 92 blocks across 4 chunk boundaries within pre-lit area)
+					c.setPositionAndLook(-15.0f, benchStartY, benchStartZ, 0.0, -15.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					benchPrevCamChunkX = Math::floor(c.mPos.x / 16.0f);
+					benchScenarioSettled = true;
+					benchWalkStart = std::chrono::high_resolution_clock::now();
+				} else if (nextPhase == 6) {
+					// 6. Ir volando rapido (fly 230 blocks across 10 chunk boundaries within pre-lit area)
+					c.setPositionAndLook(-15.0f, benchStartY, benchStartZ, 0.0, -15.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+					benchPrevCamChunkX = Math::floor(c.mPos.x / 16.0f);
+					benchScenarioSettled = true;
+					benchWalkStart = std::chrono::high_resolution_clock::now();
+				}
+			};
+
 			if (benchPhase == 0) {
 				++benchInitFrames;
 				benchCpuFrameMs.push_back(frameCpuMs);
 				benchWallFrameMs.push_back(frameWallMs);
 				if (!gGuiContext.loadingChunks && gGuiContext.state == GameState::InGame && hasInitialSpawn) {
-					benchInitWallMs = std::chrono::duration<double, std::milli>(frameWallEndTP - benchInitStart).count();
-					printBenchMetrics("INIT", benchInitFrames, benchInitWallMs, benchCpuFrameMs, benchWallFrameMs);
-					benchCpuFrameMs.clear();
-					benchWallFrameMs.clear();
-					ChunkPerfMetrics::instance.reset();
-					mce::Mesh::resetStats();
 					c.mIsFlying = true;
 					c.mNoGravity = true;
-					c.setPositionAndLook(c.mPos.x, 90.0f, c.mPos.z, 0.0, -15.0);
-					benchStartX = c.mPos.x;
-					benchStartY = c.mPos.y;
-					benchStartZ = c.mPos.z;
-					benchWalkStart = std::chrono::high_resolution_clock::now();
-					benchPhase = 1;
-					benchWalkStep = 0;
+					c.setPositionAndLook(benchStartX, benchStartY, benchStartZ, 0.0, -15.0);
+					c.mIsFlying = true;
+					c.mNoGravity = true;
+
+					bool allRadiusMeshed = (needsReRendering.empty() && needsReRendering2.empty() && inFlightRenderChunks.empty());
+					if (allRadiusMeshed) {
+						ChunkPos camCp(Math::floor(c.mPos.x / 16.0f), Math::floor(c.mPos.z / 16.0f));
+						const int rDist = 2 * (1 + std::max(0, std::min(3, gGuiOptions.renderDistance)));
+						const int lDist = rDist + 3;
+						for (int dx = -lDist; dx <= lDist && allRadiusMeshed; ++dx) {
+							for (int dz = -lDist; dz <= lDist; ++dz) {
+								if (litChunks.find(ChunkPos(camCp.x + dx, camCp.z + dz)) == litChunks.end()) {
+									allRadiusMeshed = false;
+									break;
+								}
+							}
+						}
+						for (int dx = -rDist; dx <= rDist && allRadiusMeshed; ++dx) {
+							for (int dz = -rDist; dz <= rDist; ++dz) {
+								auto rcIt = rc.find(ChunkPos(camCp.x + dx, camCp.z + dz));
+								if (rcIt == rc.end()) {
+									allRadiusMeshed = false;
+									break;
+								}
+								for (int sy = 0; sy < 8; ++sy) {
+									if (!rcIt->second[sy] || rcIt->second[sy]->isPending()) {
+										allRadiusMeshed = false;
+										break;
+									}
+								}
+							}
+						}
+					}
+					if (allRadiusMeshed) {
+						benchInitWallMs = std::chrono::duration<double, std::milli>(frameWallEndTP - benchInitStart).count();
+						printBenchMetrics("INIT", benchInitFrames, benchInitWallMs, benchCpuFrameMs, benchWallFrameMs);
+						setupBenchScenario(1);
+					}
 				}
-			} else if (benchPhase == 1) {
+			} else if (benchPhase >= 1 && benchPhase <= 4) {
+				if (!benchScenarioSettled) {
+					if (needsReRendering2.empty() && inFlightRenderChunks.empty()) {
+						benchScenarioSettled = true;
+						benchWalkStep = 0;
+						benchCpuFrameMs.clear();
+						benchWallFrameMs.clear();
+						ChunkPerfMetrics::instance.drawCalls = 0;
+						ChunkPerfMetrics::instance.drawnVertices = 0;
+						ChunkPerfMetrics::instance.drawnTriangles = 0;
+						ChunkPerfMetrics::instance.renderUs.store(0, std::memory_order_relaxed);
+						benchWalkStart = std::chrono::high_resolution_clock::now();
+					}
+				} else {
+					benchCpuFrameMs.push_back(frameCpuMs);
+					benchWallFrameMs.push_back(frameWallMs);
+					++benchWalkStep;
+					const int targetStaticFrames = std::max(gBenchWalkFrames, 500);
+					if (benchWalkStep >= targetStaticFrames) {
+						static const char* kScenarioTags[5] = {
+							"", "1_QUIETO", "2_HORIZONTE", "3_ABAJO", "4_ARRIBA"
+						};
+						benchWalkWallMs = std::chrono::duration<double, std::milli>(frameWallEndTP - benchWalkStart).count();
+						printBenchMetrics(kScenarioTags[benchPhase], benchWalkStep, benchWalkWallMs, benchCpuFrameMs, benchWallFrameMs);
+						setupBenchScenario(benchPhase + 1);
+					}
+				}
+			} else if (benchPhase == 5 || benchPhase == 6) {
 				benchCpuFrameMs.push_back(frameCpuMs);
 				benchWallFrameMs.push_back(frameWallMs);
 				++benchWalkStep;
-				if (benchWalkStep <= 120) {
-					float nx = benchStartX + static_cast<float>(benchWalkStep) * 1.4f;
-					c.teleportTo(nx, benchStartY, benchStartZ);
-				} else if (benchWalkStep <= 160) {
-					// Oscillate back and forth across a chunk border to test hysteresis & edge thrashing
-					int cx = Math::floor((benchStartX + 120.0f * 1.4f) / 16.0f);
-					float borderX = static_cast<float>(cx * 16);
-					float offset = ((benchWalkStep % 4) < 2) ? -1.5f : 1.5f;
-					c.teleportTo(borderX + offset, benchStartY, benchStartZ);
-				} else if (benchWalkStep == 165 && commandContext.dim) {
-					// Break and place a block to measure local update/lighting/rebuild cost
-					auto tEdit0 = std::chrono::high_resolution_clock::now();
-					BlockPos editPos(Math::floor(c.mPos.x) + 2, std::max(4, Math::floor(c.mPos.y) - 20), Math::floor(c.mPos.z));
-					BlockSource& reg = c.getRegion();
-					if (reg.hasBlock(editPos)) {
-						reg.setBlockAndData(editPos, FullBlock(Block::mStone->mID, 0), Block::UPDATE_ALL);
-						updateLightingAndRebuildChunks(reg, editPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
-						reg.removeBlock(editPos);
-						updateLightingAndRebuildChunks(reg, editPos, rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
+				float nx = c.mPos.x;
+				int moveDir = 1;
+				if (benchPhase == 5) {
+					// Walk 92 blocks (-15 -> +31 -> -15) over gBenchWalkFrames (4 chunk border crossings)
+					const int halfFrames = std::max(1, gBenchWalkFrames / 2);
+					if (benchWalkStep <= halfFrames) {
+						const float t = static_cast<float>(benchWalkStep) / static_cast<float>(halfFrames);
+						nx = -15.0f + t * 46.0f;
+						moveDir = 1;
+					} else {
+						const float t = static_cast<float>(benchWalkStep - halfFrames) / static_cast<float>(std::max(1, gBenchWalkFrames - halfFrames));
+						nx = 31.0f - t * 46.0f;
+						moveDir = -1;
 					}
-					double editMs = std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - tEdit0).count();
-					printf("[BENCH_EDIT] blockPlaceAndBreakMs=%.2f\n", editMs);
-					fflush(stdout);
-				} else if (benchWalkStep >= gBenchWalkFrames) {
-					benchWalkWallMs = std::chrono::duration<double, std::milli>(frameWallEndTP - benchWalkStart).count();
-					printBenchMetrics("WALK", benchWalkStep, benchWalkWallMs, benchCpuFrameMs, benchWallFrameMs);
-					benchPhase = 2;
-					gGuiContext.shouldQuit = true;
+				} else {
+					// Fly fast 230 blocks (5 passes between -15 and +31 = 10 chunk border crossings)
+					const float totalProgress = (static_cast<float>(benchWalkStep) / static_cast<float>(std::max(1, gBenchWalkFrames))) * 5.0f;
+					const int leg = std::min(4, static_cast<int>(totalProgress));
+					const float legT = totalProgress - static_cast<float>(leg);
+					if ((leg % 2) == 0) {
+						nx = -15.0f + legT * 46.0f;
+						moveDir = 1;
+					} else {
+						nx = 31.0f - legT * 46.0f;
+						moveDir = -1;
+					}
+				}
+				c.teleportTo(nx, benchStartY, benchStartZ);
+				const int curCamChunkX = Math::floor(c.mPos.x / 16.0f);
+				if (curCamChunkX != benchPrevCamChunkX) {
+					benchPrevCamChunkX = curCamChunkX;
+					const int sliceX = curCamChunkX + moveDir * 2;
+					const int camChunkZ = Math::floor(c.mPos.z / 16.0f);
+					for (int dz = -4; dz <= 4; ++dz) {
+						ChunkPos cp(sliceX, camChunkZ + dz);
+						auto rcIt = rc.find(cp);
+						if (rcIt != rc.end()) {
+							for (int sy = 0; sy < 8; ++sy) {
+								if (rcIt->second[sy] && !rcIt->second[sy]->isEmpty()) {
+									rcIt->second[sy]->setDirty(Tick(0), false);
+								}
+							}
+							needsReRendering2.insert(cp);
+						}
+					}
+				}
+				if (benchWalkStep >= gBenchWalkFrames) {
+					WorkerPool::drainWorkerPool(WorkerRole::MainThread);
+					auto endTP = std::chrono::high_resolution_clock::now();
+					benchWalkWallMs = std::chrono::duration<double, std::milli>(endTP - benchWalkStart).count();
+					printBenchMetrics(benchPhase == 5 ? "5_CAMINANDO" : "6_VOLANDO_RAPIDO",
+					                  benchWalkStep, benchWalkWallMs, benchCpuFrameMs, benchWallFrameMs);
+					if (benchPhase == 5) {
+						setupBenchScenario(6);
+					} else {
+						benchPhase = 7;
+						gGuiContext.shouldQuit = true;
+					}
 				}
 			}
 		}
