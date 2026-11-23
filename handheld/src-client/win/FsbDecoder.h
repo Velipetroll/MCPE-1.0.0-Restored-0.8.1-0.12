@@ -40,6 +40,24 @@ inline bool decodeFadpcmFile(const std::string& path, std::vector<int16_t>& outP
     outChannels = (chanIdx == 1) ? 2 : 1;
     uint32_t totalSamples = static_cast<uint32_t>(meta >> 34);
 
+    // Parse extra sample header chunks (e.g. type 4 = exact frequency in Hz)
+    bool hasNextChunk = (meta & 1) != 0;
+    size_t chunkPos = headerSize + 8;
+    while (hasNextChunk && chunkPos + 4 <= headerSize + shSize) {
+        uint32_t chunkHdr = *reinterpret_cast<const uint32_t*>(data.data() + chunkPos);
+        chunkPos += 4;
+        hasNextChunk = (chunkHdr & 1) != 0;
+        uint32_t chunkSize = (chunkHdr >> 1) & 0xFFFFFF;
+        uint32_t chunkType = (chunkHdr >> 25) & 0x7F;
+        // Note: in FSB5, bit 0 = has_next, bits 1..24 = size, bits 25..31 = type (or bits 24..30)
+        // type 4 is shifted: (chunkHdr >> 24) & 0x7F == 4
+        uint32_t cType = (chunkHdr >> 24) & 0x7F;
+        if (cType == 4 && chunkSize >= 4 && chunkPos + 4 <= headerSize + shSize) {
+            outSampleRate = static_cast<int>(*reinterpret_cast<const uint32_t*>(data.data() + chunkPos));
+        }
+        chunkPos += chunkSize;
+    }
+
     size_t dataOffset = headerSize + shSize + nameSize;
     if (dataOffset + dataSize > data.size()) dataSize = static_cast<uint32_t>(data.size() - dataOffset);
 
