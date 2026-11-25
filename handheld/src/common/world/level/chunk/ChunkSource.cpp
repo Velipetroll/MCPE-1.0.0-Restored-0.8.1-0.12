@@ -360,7 +360,7 @@ void ChunkSource::_startPostProcessing(LevelChunk& lc) {
  
  				lc.changeState(ChunkState::PostProcessing, ChunkState::Loaded);
  				if (lc.getDebugDisplaySavedState() != ChunkDebugDisplaySavedState::Saved) {
- 					lc.clearUpdateMap();
+ 					lc.setUnsaved();
  				}
  				*succeeded = true;
  			}
@@ -386,6 +386,9 @@ void ChunkSource::_startPostProcessing(LevelChunk& lc) {
 		else
 		{
 			lc.changeState(ChunkState::PostProcessing, ChunkState::Loaded);
+			if (lc.getDebugDisplaySavedState() != ChunkDebugDisplaySavedState::Saved) {
+				lc.setUnsaved();
+			}
 			*succeeded = true;
 		}
 	}

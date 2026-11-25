@@ -7845,16 +7845,11 @@ void renderThreadStuff()
 				sCachedColsRcGen = rcGeneration;
 			}
 
-			const bool camOutdoors = (renderCamPos.y >= 62.0f) &&
-				(c.getRegion().getBrightness(c.getRegion().getDimension().getSkyLightLayer(), camBlockPos) > 0);
-
 			for (const auto& col : sCachedRenderCols) {
 				RenderChunk** subChunks = col.subChunks;
-				const bool farHoriz = (col.d2 > 4);
 				for (int i = 0; i < 8; i++) {
 					RenderChunk* chunkPart = subChunks[i];
 					if (!chunkPart || chunkPart->isEmpty() || !chunkPart->isReady()) continue;
-					if (camOutdoors && farHoriz && !chunkPart->isSkyLit()) continue;
 					const float extent = chunkPart->isGreedyClusterOwner() ? 32.0f : 16.0f;
 					if (!frustum.isBoxVisible(chunkPart->getPosition(), 2.0f, renderCamPos, extent, extent)) continue;
 

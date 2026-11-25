@@ -624,6 +624,63 @@ bool RenderChunkBuilder::_sortBlocks(BlockSource& region, RenderChunk& rc, Visib
 			}
 		}
 	}
+	if (!skyLit || allDark) {
+		auto checkHorizontalFace = [&](const LevelChunk::SubChunk* nsc, bool isXFace, int fixedCoord) {
+			if (!nsc || (skyLit && !allDark)) {
+				return;
+			}
+			if (Util::isAllZero(nsc->mSkyLight.span()) && Util::isAllZero(nsc->mBlockLight.span())) {
+				return;
+			}
+			const NibblePair* nSky = nsc->mSkyLight.data();
+			const NibblePair* nBlk = nsc->mBlockLight.data();
+			for (int c = 0; c < RENDERCHUNK_SIDE && (!skyLit || allDark); ++c) {
+				const size_t base = isXFace
+					? static_cast<size_t>((c << 3) | (fixedCoord << 7))
+					: static_cast<size_t>((fixedCoord << 3) | (c << 7));
+				for (size_t py = 0; py < 8; ++py) {
+					const size_t idx = base | py;
+					const uint8_t s0 = nSky[idx].first;
+					const uint8_t s1 = nSky[idx].second;
+					if (!skyLit && (s0 > 0 || s1 > 0)) {
+						skyLit = true;
+					}
+					if (allDark && ((s0 + nBlk[idx].first) > 2 || (s1 + nBlk[idx].second) > 2)) {
+						allDark = false;
+					}
+					if (skyLit && !allDark) {
+						return;
+					}
+				}
+			}
+		};
+		checkHorizontalFace(scWest, true, 15);
+		checkHorizontalFace(scEast, true, 0);
+		checkHorizontalFace(scNorth, false, 15);
+		checkHorizontalFace(scSouth, false, 0);
+
+		if (min.y > 0 && (!skyLit || allDark) && scBelow) {
+			if (!Util::isAllZero(scBelow->mSkyLight.span()) || !Util::isAllZero(scBelow->mBlockLight.span())) {
+				const NibblePair* botSky = scBelow->mSkyLight.data();
+				const NibblePair* botBlk = scBelow->mBlockLight.data();
+				for (int lx = 0; lx < RENDERCHUNK_SIDE && (!skyLit || allDark); ++lx) {
+					for (int lz = 0; lz < RENDERCHUNK_SIDE; ++lz) {
+						const size_t idx = static_cast<size_t>(7 | (lz << 3) | (lx << 7));
+						const uint8_t s = botSky[idx].second;
+						if (!skyLit && s > 0) {
+							skyLit = true;
+						}
+						if (allDark && (s + botBlk[idx].second) > 2) {
+							allDark = false;
+						}
+						if (skyLit && !allDark) {
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
 
 	const GreedyBlockTable& tbl = getGreedyBlockTable();
 	uint8_t colSnowfall[16 * 16]{}; // 0=unset, 1=false, 2=true

@@ -20,6 +20,7 @@
 #include "util/StringByteOutput.h"
 #include "world/entity/Entity.h"
 #include "world/level/biome/Biome.h"
+#include "world/level/block/Block.h"
 #include "world/level/BlockSource.h"
 #include "world/level/chunk/ChunkViewSource.h"
 #include "world/level/chunk/LevelChunk.h"
@@ -165,11 +166,31 @@ bool DBChunkStorage::_hasChunk(const ChunkKey &key) {
 		return (cached & PRESENCE_EXISTS) != 0;
 	}
 
-	bool found = mStorage->hasKey(join(key.asSpan(), LevelChunk::Tag::Version)) ||
-	             mStorage->hasKey(join(key.asSpan(), LevelChunk::Tag::LegacyTerrain));
-	_updateChunkPresenceFlags(key.getPos(), key.getDimensionId(),
-	                          PRESENCE_KNOWN | PRESENCE_EXISTS,
-	                          PRESENCE_KNOWN | (found ? PRESENCE_EXISTS : 0));
+	const auto prefix = key.asSpan();
+	bool found = false;
+	bool hasData2D = false;
+	bool data2DKnown = false;
+	if (mStorage->hasKey(join(prefix, LevelChunk::Tag::Version))) {
+		hasData2D = mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2D)) ||
+		            mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2DLegacy));
+		data2DKnown = true;
+		if (hasData2D && (mStorage->hasKey(join(prefix, LevelChunk::Tag::SubChunkPrefix, 0)) ||
+		                  key.getDimensionId() == DimensionId::TheEnd)) {
+			found = true;
+		} else if (mStorage->hasKey(join(prefix, LevelChunk::Tag::LegacyTerrain))) {
+			found = true;
+		}
+	} else if (mStorage->hasKey(join(prefix, LevelChunk::Tag::LegacyTerrain))) {
+		found = true;
+	}
+
+	uint8_t setMask = PRESENCE_KNOWN | PRESENCE_EXISTS;
+	uint8_t valueBits = PRESENCE_KNOWN | (found ? PRESENCE_EXISTS : 0);
+	if (data2DKnown) {
+		setMask |= PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED;
+		valueBits |= PRESENCE_DATA2D_KNOWN | (hasData2D ? PRESENCE_DATA2D_SAVED : 0);
+	}
+	_updateChunkPresenceFlags(key.getPos(), key.getDimensionId(), setMask, valueBits);
 	return found;
 }
 
@@ -284,13 +305,125 @@ bool DBChunkStorage::_loadChunkFromDB(LevelChunk& lc) {
 
 	// overwrites the chunk data with the stored data
 	if (mStorage->_read( key.asSpan(), keyValues)) {//could we read THE THING?
+		bool hasData2D = false;
+		bool hasLegacyTerrain = false;
+		std::array<bool, 16> presentSubChunks{};
+		int highestSubChunk = -1;
+		int subChunkCount = 0;
+
+		for (auto&& keyStream : keyValues) {
+			const auto& keyName = keyStream.key.name;
+			if (keyName.empty()) {
+				continue;
+			}
+			const auto tag = static_cast<LevelChunk::Tag>(keyName[0]);
+			if (tag == LevelChunk::Tag::Data2D || tag == LevelChunk::Tag::Data2DLegacy) {
+				hasData2D = true;
+			} else if (tag == LevelChunk::Tag::LegacyTerrain) {
+				hasLegacyTerrain = true;
+			} else if (tag == LevelChunk::Tag::SubChunkPrefix && lc.isSubChunkKey(keyName)) {
+				const uint8_t idx = static_cast<uint8_t>(keyName[1]);
+				if (idx < presentSubChunks.size() && !presentSubChunks[idx]) {
+					presentSubChunks[idx] = true;
+					++subChunkCount;
+					if (static_cast<int>(idx) > highestSubChunk) {
+						highestSubChunk = static_cast<int>(idx);
+					}
+				}
+			}
+		}
+
+		if (!hasLegacyTerrain && (!hasData2D || (lc.getDimensionId() != DimensionId::TheEnd && subChunkCount == 0))) {
+			_updateChunkPresenceFlags(lc.getPosition(), lc.getDimensionId(),
+			                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED,
+			                          PRESENCE_KNOWN | (hasData2D ? (PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED) : PRESENCE_DATA2D_KNOWN));
+			return false;
+		}
+
+		bool missingLowerSubChunk = false;
+		if (!hasLegacyTerrain) {
+			for (int i = 0; i <= highestSubChunk; ++i) {
+				if (!presentSubChunks[i]) {
+					missingLowerSubChunk = true;
+					break;
+				}
+			}
+		}
 
 		if(lc.deserialize(keyValues)) {
-			lc.setDebugDisplaySavedState(true);
+			if (!hasLegacyTerrain && lc.getDimensionId() != DimensionId::TheEnd && lc.getSubChunks().empty()) {
+				_updateChunkPresenceFlags(lc.getPosition(), lc.getDimensionId(),
+				                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED,
+				                          PRESENCE_KNOWN | PRESENCE_DATA2D_KNOWN | (hasData2D ? PRESENCE_DATA2D_SAVED : 0));
+				return false;
+			}
 
-			const bool hasData2D =
-				keyValues.contains(std::string(1, static_cast<char>(LevelChunk::Tag::Data2D))) ||
-				keyValues.contains(std::string(1, static_cast<char>(LevelChunk::Tag::Data2DLegacy)));
+			bool wipedSc0 = false;
+			if (!hasLegacyTerrain && lc.getDimensionId() != DimensionId::TheEnd &&
+			    !lc.getSubChunks().empty() && presentSubChunks[0]) {
+				const auto& sc0 = lc.getSubChunks()[0];
+				const BlockID bedrockId = Block::mBedrock->mID;
+				const BlockID stoneId = Block::mStone->mID;
+				int missingFloorCols = 0;
+				for (int x = 0; x < CHUNK_WIDTH; ++x) {
+					for (int z = 0; z < CHUNK_WIDTH; ++z) {
+						const BlockID id = sc0->mBlocks[(x * CHUNK_WIDTH + z) * CHUNK_WIDTH];
+						if (id != bedrockId && id != stoneId) {
+							++missingFloorCols;
+						}
+					}
+				}
+				if (missingFloorCols > 200) {
+					wipedSc0 = true;
+				}
+			}
+
+			bool repaired = false;
+			if (!hasLegacyTerrain && (missingLowerSubChunk || wipedSc0) && mParent && mLevel && mDimension) {
+				LevelChunk regenChunk(*mLevel, *mDimension, lc.getPosition());
+				regenChunk.changeState(ChunkState::Unloaded, ChunkState::Generating);
+				mParent->loadChunk(regenChunk, false);
+
+				const auto regenSubs = regenChunk.getSubChunks();
+				const auto savedSubs = lc.getSubChunks();
+				for (size_t idx = 0; idx < regenSubs.size(); ++idx) {
+					if (!regenSubs[idx]) {
+						continue;
+					}
+					const bool missingInDb = (idx >= presentSubChunks.size() || !presentSubChunks[idx]);
+					bool replaceWiped = false;
+					if (!missingInDb && wipedSc0 && idx < savedSubs.size() && savedSubs[idx]) {
+						if (idx == 0) {
+							replaceWiped = true;
+						} else {
+							int savedNonAir = 0;
+							int regenNonAir = 0;
+							for (BlockID b : savedSubs[idx]->mBlocks) {
+								if (b != BlockID::AIR) ++savedNonAir;
+							}
+							for (BlockID b : regenSubs[idx]->mBlocks) {
+								if (b != BlockID::AIR) ++regenNonAir;
+							}
+							if (regenNonAir >= 1024 && savedNonAir < 256) {
+								replaceWiped = true;
+							}
+						}
+					}
+					if (missingInDb || replaceWiped) {
+						lc.replaceSubChunk(idx, *regenSubs[idx]);
+						repaired = true;
+					}
+				}
+				if (repaired) {
+					lc.recalcHeightmap();
+				}
+			}
+
+			lc.setDebugDisplaySavedState(true);
+			if (repaired) {
+				lc.setUnsaved();
+			}
+
 			_updateChunkPresenceFlags(lc.getPosition(), lc.getDimensionId(),
 			                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED,
 			                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | (hasData2D ? PRESENCE_DATA2D_SAVED : 0));
@@ -376,14 +509,8 @@ void DBChunkStorage::_serializeChunk(const LevelChunk& lc, leveldb::WriteBatch& 
  
  	auto prefix = lcKey.asSpan();
  
- 	//store the level chunk format name for future compatibility - with leveldb we can update chunks one by one!
-	buffer.clear();
-	stream.writeByte((char)SharedConstants::CurrentLevelChunkFormat);
- 
- 	batch.Put(join(prefix, LevelChunk::Tag::Version), buffer);
- 
- 	//make sure that the chunk was saved in the proper format
- 	//don't save only the minimal changeset if not
+	//make sure that the chunk was saved in the proper format
+	//don't save only the minimal changeset if not
 	const uint8_t cachedPresence = _getChunkPresenceFlags(lc.getPosition(), lc.getDimensionId());
 	bool alreadySavedWithSubChunks = false;
 	if ((cachedPresence & PRESENCE_DATA2D_KNOWN) != 0) {
@@ -393,50 +520,83 @@ void DBChunkStorage::_serializeChunk(const LevelChunk& lc, leveldb::WriteBatch& 
 			mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2D)) ||
 			mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2DLegacy));
 	}
- 
- 	bool anyTerrainSaved = false;
- 
- 	//remove all the top chunks that are empty
- 	auto subChunkCount = lc.countSubChunksAfterPrune();
- 
- 	uint8_t scIndex = 0;
- 	for(auto i : range(subChunkCount)) {
- 		auto& sc = lc.getSubChunks()[i];
- 
- 		if (!alreadySavedWithSubChunks || sc->mDirtyTicksCounter.isDirty()) {
- 			buffer.clear();
- 			sc->serialize(stream);
- 
- 			batch.Put(join(prefix, LevelChunk::Tag::SubChunkPrefix, scIndex), buffer);
- 			
- 			anyTerrainSaved = true;
- 		}
- 		++scIndex;
- 	}
- 
- 	bool anyPrunedDirty = false;
- 	if (alreadySavedWithSubChunks) {
- 		const auto& subs = lc.getSubChunks();
- 		for (size_t i = subChunkCount; i < subs.size(); ++i) {
- 			if (subs[i] && subs[i]->mDirtyTicksCounter.isDirty()) {
- 				anyPrunedDirty = true;
- 				break;
- 			}
- 		}
- 	}
 
- 	if (anyTerrainSaved || anyPrunedDirty) {
- 		buffer.clear();
- 		lc.serialize2DMaps(stream);
- 		batch.Put(join(prefix, LevelChunk::Tag::Data2D), buffer);
- 
- 		if (alreadySavedWithSubChunks) {
- 			//delete the keys that aren't there anymore, they might be subchunks that were emptied
- 			for (; scIndex < lc.getMaxSubChunks(); ++scIndex) {
- 				batch.Delete(join(prefix, LevelChunk::Tag::SubChunkPrefix, scIndex));
- 			}
- 		}
- 	}
+	//remove all the top chunks that are empty
+	auto subChunkCount = lc.countSubChunksAfterPrune();
+
+	if (subChunkCount == 0 && !alreadySavedWithSubChunks) {
+		return;
+	}
+
+	bool forceSaveAllSubChunks = !alreadySavedWithSubChunks;
+	if (!forceSaveAllSubChunks && subChunkCount > 0) {
+		bool anyCleanSubChunk = false;
+		for (size_t idx = 0; idx < subChunkCount; ++idx) {
+			if (!lc.getSubChunks()[idx]->mDirtyTicksCounter.isDirty()) {
+				anyCleanSubChunk = true;
+				break;
+			}
+		}
+		if (anyCleanSubChunk) {
+			if (!mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2D)) &&
+			    !mStorage->hasKey(join(prefix, LevelChunk::Tag::Data2DLegacy))) {
+				forceSaveAllSubChunks = true;
+			} else {
+				for (uint8_t idx = 0; idx < subChunkCount; ++idx) {
+					if (!mStorage->hasKey(join(prefix, LevelChunk::Tag::SubChunkPrefix, idx))) {
+						forceSaveAllSubChunks = true;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	//store the level chunk format name for future compatibility - with leveldb we can update chunks one by one!
+	buffer.clear();
+	stream.writeByte((char)SharedConstants::CurrentLevelChunkFormat);
+	batch.Put(join(prefix, LevelChunk::Tag::Version), buffer);
+
+	bool anyTerrainSaved = false;
+
+	uint8_t scIndex = 0;
+	for(auto i : range(subChunkCount)) {
+		auto& sc = lc.getSubChunks()[i];
+
+		if (forceSaveAllSubChunks || sc->mDirtyTicksCounter.isDirty()) {
+			buffer.clear();
+			sc->serialize(stream);
+
+			batch.Put(join(prefix, LevelChunk::Tag::SubChunkPrefix, scIndex), buffer);
+
+			anyTerrainSaved = true;
+		}
+		++scIndex;
+	}
+
+	bool anyPrunedDirty = false;
+	if (alreadySavedWithSubChunks) {
+		const auto& subs = lc.getSubChunks();
+		for (size_t i = subChunkCount; i < subs.size(); ++i) {
+			if (subs[i] && subs[i]->mDirtyTicksCounter.isDirty()) {
+				anyPrunedDirty = true;
+				break;
+			}
+		}
+	}
+
+	if (forceSaveAllSubChunks || anyTerrainSaved || anyPrunedDirty) {
+		buffer.clear();
+		lc.serialize2DMaps(stream);
+		batch.Put(join(prefix, LevelChunk::Tag::Data2D), buffer);
+
+		if (alreadySavedWithSubChunks) {
+			//delete the keys that aren't there anymore, they might be subchunks that were emptied
+			for (; scIndex < lc.getMaxSubChunks(); ++scIndex) {
+				batch.Delete(join(prefix, LevelChunk::Tag::SubChunkPrefix, scIndex));
+			}
+		}
+	}
  	
  	if (lc.getDirtyTicksCounter(LevelChunkDataField::Entity).isDirty()) {
  		auto& list = lc.getEntities();
@@ -508,7 +668,7 @@ void DBChunkStorage::_serializeChunk(const LevelChunk& lc, leveldb::WriteBatch& 
  		batch.Delete(join(prefix, LevelChunk::Tag::LegacyTerrain));
  	}
 
-	const bool nowHasData2D = alreadySavedWithSubChunks || anyTerrainSaved;
+	const bool nowHasData2D = alreadySavedWithSubChunks || anyTerrainSaved || forceSaveAllSubChunks;
 	_updateChunkPresenceFlags(lc.getPosition(), lc.getDimensionId(),
 	                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | PRESENCE_DATA2D_SAVED,
 	                          PRESENCE_KNOWN | PRESENCE_EXISTS | PRESENCE_DATA2D_KNOWN | (nowHasData2D ? PRESENCE_DATA2D_SAVED : 0));

@@ -1181,10 +1181,26 @@ if(UNIX AND NOT ANDROID)
 endif()
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../assets")
+    set(ASSETS_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../assets")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/copy_assets.cmake"
+"file(GLOB ASSET_ITEMS RELATIVE \"\${SRC}\" \"\${SRC}/*\")
+foreach(item IN LISTS ASSET_ITEMS)
+    if(item STREQUAL \"worlds\")
+        if(NOT EXISTS \"\${DST}/worlds\")
+            execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E copy_directory \"\${SRC}/worlds\" \"\${DST}/worlds\")
+        endif()
+    elseif(IS_DIRECTORY \"\${SRC}/\${item}\")
+        execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E copy_directory \"\${SRC}/\${item}\" \"\${DST}/\${item}\")
+    else()
+        execute_process(COMMAND \"\${CMAKE_COMMAND}\" -E copy_if_different \"\${SRC}/\${item}\" \"\${DST}/\${item}\")
+    endif()
+endforeach()
+")
     add_custom_command(TARGET minecraftpe POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/../../assets"
-            "$<TARGET_FILE_DIR:minecraftpe>"
-        COMMENT "Copying assets to build directory..."
+        COMMAND "${CMAKE_COMMAND}"
+            -DSRC=${ASSETS_SRC_DIR}
+            -DDST=$<TARGET_FILE_DIR:minecraftpe>
+            -P "${CMAKE_CURRENT_BINARY_DIR}/copy_assets.cmake"
+        COMMENT "Copying assets to build directory (preserving existing worlds)..."
     )
 endif()

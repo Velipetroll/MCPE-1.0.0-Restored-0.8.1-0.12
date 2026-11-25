@@ -408,6 +408,8 @@ public:
 		return mSubChunks;
 	}
 
+	void replaceSubChunk(size_t idx, const SubChunk& src);
+
 	///finds how many chunks would be left if the chunk was pruned
 	size_t countSubChunksAfterPrune() const;
 

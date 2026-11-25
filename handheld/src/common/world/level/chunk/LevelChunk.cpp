@@ -233,6 +233,17 @@ void LevelChunk::_createSubChunk(size_t idx, bool initSkyLight) {
 	}
 }
 
+void LevelChunk::replaceSubChunk(size_t idx, const SubChunk& src) {
+	if (mSubChunks.size() <= idx) {
+		_createSubChunk(idx, true);
+	}
+	auto& dst = mSubChunks[idx];
+	dst->mBlocks = src.mBlocks;
+	dst->mData = src.mData;
+	dst->mSkyLight = src.mSkyLight;
+	dst->mBlockLight = src.mBlockLight;
+}
+
 void LevelChunk::_setLight(const ChunkBlockPos& pos, Brightness br) {
 
 	//TODO //OPTIMIZE since 99% of the brightness updates come from LightUpdates,
