@@ -185,6 +185,7 @@ public:
 	}
 
 	Height getHeightmap(const ChunkBlockPos& pos) const;
+	void setHeightmap(const ChunkBlockPos& pos, Height height);
 
 	bool getBorder(const ChunkBlockPos& pos) const;
 	void setBorder(const ChunkBlockPos& pos, bool val);

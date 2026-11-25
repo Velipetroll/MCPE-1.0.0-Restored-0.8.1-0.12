@@ -244,6 +244,7 @@ struct SubChunkScanFlags {
 
 void scanExteriorBorderColumn(LevelChunk* lc,
                               const SubChunkScanFlags& flags,
+                              bool hasSurroundingSky,
                               int lx, int lz,
                               int wx, int wz,
                               int maxH,
@@ -251,15 +252,15 @@ void scanExteriorBorderColumn(LevelChunk* lc,
                               int& outMinSkyY,
                               std::vector<LightNode>& blkQ) {
 	outTopSolid = 0;
-	outMinSkyY = maxH + 1;
 	const auto& subs = lc->getSubChunks();
 	if (subs.empty()) {
-		outMinSkyY = 0;
+		outMinSkyY = hasSurroundingSky ? 0 : (maxH + 1);
 		return;
 	}
 
 	const int maxSy = std::min(static_cast<int>(subs.size()) - 1, maxH >> 4);
-	bool skyDone = false;
+	const int unallocSkyBaseY = (maxSy + 1) << 4;
+	outMinSkyY = (hasSurroundingSky && unallocSkyBaseY <= maxH) ? unallocSkyBaseY : (maxH + 1);
 	for (int sy = maxSy; sy >= 0; --sy) {
 		const auto& sc = subs[sy];
 		const int baseY = sy << 4;
@@ -272,17 +273,13 @@ void scanExteriorBorderColumn(LevelChunk* lc,
 		const bool hasBlkLight = (flags.blkHasLight & bit) != 0;
 
 		if (!hasBlk && !hasBlkLight) {
-			if (!skyDone) {
-				if (isSkyOne) {
-					outMinSkyY = baseY;
-				} else if (hasSky) {
-					for (int ly = topLy; ly >= 0; --ly) {
-						if (sc->mSkyLight.get(subBlockIdx(lx, ly, lz)) > 1) {
-							outMinSkyY = baseY + ly;
-						}
+			if (isSkyOne) {
+				outMinSkyY = baseY;
+			} else if (hasSky) {
+				for (int ly = topLy; ly >= 0; --ly) {
+					if (sc->mSkyLight.get(subBlockIdx(lx, ly, lz)) > 1) {
+						outMinSkyY = baseY + ly;
 					}
-				} else {
-					skyDone = true;
 				}
 			}
 			continue;
@@ -311,54 +308,9 @@ void scanExteriorBorderColumn(LevelChunk* lc,
 					blkQ.push_back({ wx, y, wz, b });
 				}
 			}
-			if (!skyDone && hasSky) {
+			if (hasSky) {
 				if (sc->mSkyLight.get(sbIdx) > 1) {
 					outMinSkyY = y;
-				}
-			}
-		}
-	}
-}
-
-void seedSeamFromSavedChunk(const ChunkGrid3x3& grid,
-                            const ChunkPos& cp,
-                            int maxH,
-                            const LightLayer& skyLayer,
-                            std::vector<LightNode>& skyQ,
-                            std::vector<LightNode>& blkQ) {
-	static constexpr int kCardinals[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
-	LevelChunk* center = grid.atChunk(cp.x, cp.z);
-	if (!center) return;
-	const int baseX = cp.x * 16;
-	const int baseZ = cp.z * 16;
-
-	for (const auto& dir : kCardinals) {
-		LevelChunk* nc = grid.atChunk(cp.x + dir[0], cp.z + dir[1]);
-		if (!nc) continue;
-		const bool neighborPreLit = (nc->getDebugDisplaySavedState() == ChunkDebugDisplaySavedState::Saved &&
-		                             !nc->needsUpgradeFix() &&
-		                             !nc->getSubChunks().empty());
-		if (neighborPreLit) continue;
-
-		const int allocTop = std::min(maxH, std::max(static_cast<int>(center->getAllocatedHeight()),
-		                                             static_cast<int>(nc->getAllocatedHeight())));
-		for (int t = 0; t < 16; ++t) {
-			const int lx = (dir[0] == 1) ? 15 : (dir[0] == -1 ? 0 : t);
-			const int lz = (dir[1] == 1) ? 15 : (dir[1] == -1 ? 0 : t);
-			const int nlx = (lx + dir[0]) & 15;
-			const int nlz = (lz + dir[1]) & 15;
-			const int wx = baseX + lx;
-			const int wz = baseZ + lz;
-			for (int y = allocTop; y >= 0; --y) {
-				const uint8_t s = getLightFast(center, skyLayer, lx, y, lz);
-				const uint8_t ns = getLightFast(nc, skyLayer, nlx, y, nlz);
-				if (s > ns + 1) {
-					skyQ.push_back({ wx, y, wz, s });
-				}
-				const uint8_t b = getLightFast(center, LightLayer::BLOCK, lx, y, lz);
-				const uint8_t nb = getLightFast(nc, LightLayer::BLOCK, nlx, y, nlz);
-				if (b > nb + 1) {
-					blkQ.push_back({ wx, y, wz, b });
 				}
 			}
 		}
@@ -377,6 +329,8 @@ void propagateChunkLighting(BlockSource& region,
 	if (!lc) return;
 
 	const LightLayer& skyLayer = region.getDimension().getSkyLightLayer();
+	const int startSky = static_cast<int>(skyLayer.getSurrounding());
+	const bool hasSurroundingSky = (startSky > 0);
 	const int baseX = cp.x * 16;
 	const int baseZ = cp.z * 16;
 	const int maxH = std::max(0, static_cast<int>(region.getMaxHeight()) - 1);
@@ -387,30 +341,8 @@ void propagateChunkLighting(BlockSource& region,
 	skyQ.reserve(1024);
 	blkQ.reserve(256);
 	TouchedTracker tracker(cp.x, cp.z, outTouchedChunks, outTouchedSubChunks);
-	const bool touchDirtyTicks = (lc->isLoaded() && lc->getDebugDisplaySavedState() == ChunkDebugDisplaySavedState::Saved);
-
-	const bool isSavedPreLit = (lc->getDebugDisplaySavedState() == ChunkDebugDisplaySavedState::Saved &&
-	                            !lc->needsUpgradeFix() &&
-	                            !lc->getSubChunks().empty());
-	if (isSavedPreLit) {
-		seedSeamFromSavedChunk(grid, cp, maxH, skyLayer, skyQ, blkQ);
-		if (!skyQ.empty() || !blkQ.empty()) {
-			const int minX = baseX - 15;
-			const int maxX = baseX + 30;
-			const int minZ = baseZ - 15;
-			const int maxZ = baseZ + 30;
-			if (!skyQ.empty()) {
-				runLightBfs(grid, skyLayer, skyQ, minX, maxX, 0, maxH, minZ, maxZ, tracker);
-			}
-			if (!blkQ.empty()) {
-				runLightBfs(grid, LightLayer::BLOCK, blkQ, minX, maxX, 0, maxH, minZ, maxZ, tracker);
-			}
-		}
-		tracker.flush();
-		auto lightUs = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::high_resolution_clock::now() - tLight0).count();
-		ChunkPerfMetrics::instance.lightUs.fetch_add(static_cast<uint64_t>(lightUs), std::memory_order_relaxed);
-		return;
-	}
+	const bool savedChunk = (lc->getDebugDisplaySavedState() == ChunkDebugDisplaySavedState::Saved);
+	const bool touchDirtyTicks = (lc->isLoaded() && savedChunk);
 
 	// 18x18 padded grid for heightmap top solid y and lowest sky>1 y: index [lx+1][lz+1]
 	uint16_t topSolid[18][18]{};
@@ -424,17 +356,19 @@ void propagateChunkLighting(BlockSource& region,
 	// Pass 1: Vertical skylight, heightmap, and light emitter collection per subchunk (precompute subchunk masks once!)
 	const auto& subs = lc->getSubChunks();
 	const int maxSy = std::min(static_cast<int>(subs.size()) - 1, maxH >> 4);
+	const int unallocSkyBaseY = (maxSy + 1) << 4;
 	SubChunkScanFlags centerFlags;
 	centerFlags.build(lc);
 
 	for (int lx = 0; lx < 16; ++lx) {
 		for (int lz = 0; lz < 16; ++lz) {
-			int curSky = 15;
+			int curSky = startSky;
 			int colTop = 0;
-			int colLowSky = maxH + 1;
-			if (maxSy < 0) {
-				colLowSky = 0;
-			}
+			int colHeightmap = 0;
+			bool hasColSolid = false;
+			int colLowSky = (maxSy < 0)
+				? (hasSurroundingSky ? 0 : (maxH + 1))
+				: ((hasSurroundingSky && unallocSkyBaseY <= maxH) ? unallocSkyBaseY : (maxH + 1));
 
 			for (int sy = maxSy; sy >= 0; --sy) {
 				auto& sc = *subs[sy];
@@ -455,8 +389,12 @@ void propagateChunkLighting(BlockSource& region,
 						const int y = baseY + ly;
 						const size_t sbIdx = subBlockIdx(lx, ly, lz);
 						const uint8_t oldSky = sc.mSkyLight.get(sbIdx);
-						if (oldSky != static_cast<uint8_t>(curSky)) {
-							sc.mSkyLight.set(sbIdx, Brightness(static_cast<uint8_t>(curSky)));
+						const uint8_t targetSky = static_cast<uint8_t>(curSky);
+						const bool needsSkyWrite = !savedChunk
+							? (oldSky != targetSky)
+							: (oldSky < targetSky || (oldSky > targetSky && oldSky == Brightness::MAX));
+						if (needsSkyWrite) {
+							sc.mSkyLight.set(sbIdx, Brightness(targetSky));
 							if (touchDirtyTicks) sc.mDirtyTicksCounter.touch();
 							tracker.mark(baseX + lx, y, baseZ + lz);
 						}
@@ -474,8 +412,10 @@ void propagateChunkLighting(BlockSource& region,
 						const int y = baseY + ly;
 						const size_t sbIdx = subBlockIdx(lx, ly, lz);
 						const BlockID id = sc.mBlocks[sbIdx];
-						if (colTop == 0 && Block::mLightBlock[id] > 0) {
+						if (!hasColSolid && Block::mLightBlock[id] > 0) {
+							hasColSolid = true;
 							colTop = y;
+							colHeightmap = y + 1;
 						}
 						const uint8_t emit = static_cast<uint8_t>(Block::mLightEmission[id]);
 						if (emit > 0) {
@@ -499,8 +439,10 @@ void propagateChunkLighting(BlockSource& region,
 					const size_t sbIdx = subBlockIdx(lx, ly, lz);
 					const BlockID id = sc.mBlocks[sbIdx];
 					const int trans = static_cast<int>(Block::mLightBlock[id]);
-					if (trans > 0 && colTop == 0) {
+					if (trans > 0 && !hasColSolid) {
+						hasColSolid = true;
 						colTop = y;
+						colHeightmap = y + 1;
 					}
 					curSky = (trans >= curSky) ? 0 : (curSky - trans);
 					if (curSky > 1) {
@@ -508,8 +450,12 @@ void propagateChunkLighting(BlockSource& region,
 					}
 
 					const uint8_t oldSky = sc.mSkyLight.get(sbIdx);
-					if (oldSky != static_cast<uint8_t>(curSky)) {
-						sc.mSkyLight.set(sbIdx, Brightness(static_cast<uint8_t>(curSky)));
+					const uint8_t targetSky = static_cast<uint8_t>(curSky);
+					const bool needsSkyWrite = !savedChunk
+						? (oldSky != targetSky)
+						: (oldSky < targetSky || (oldSky > targetSky && (trans >= Brightness::MAX || oldSky == Brightness::MAX)));
+					if (needsSkyWrite) {
+						sc.mSkyLight.set(sbIdx, Brightness(targetSky));
 						if (touchDirtyTicks) sc.mDirtyTicksCounter.touch();
 						tracker.mark(baseX + lx, y, baseZ + lz);
 					}
@@ -527,6 +473,15 @@ void propagateChunkLighting(BlockSource& region,
 							blkQ.push_back({ baseX + lx, y, baseZ + lz, seed });
 						}
 					}
+				}
+			}
+
+			const Height newHeight = static_cast<Height>(colHeightmap);
+			const ChunkBlockPos colPos(lx, 0, lz);
+			if (lc->getHeightmap(colPos) != newHeight) {
+				lc->setHeightmap(colPos, newHeight);
+				if (touchDirtyTicks && !subs.empty()) {
+					subs[0]->mDirtyTicksCounter.touch();
 				}
 			}
 
@@ -557,7 +512,7 @@ void propagateChunkLighting(BlockSource& region,
 			const SubChunkScanFlags& colFlags = (gx == 1 || gz == 1) ? gridFlags[gx][gz] : allActiveFlags;
 			int nTop = 0;
 			int nMinSky = maxH + 1;
-			scanExteriorBorderColumn(nlc, colFlags, wx & 15, wz & 15, wx, wz, maxH, nTop, nMinSky, blkQ);
+			scanExteriorBorderColumn(nlc, colFlags, hasSurroundingSky, wx & 15, wz & 15, wx, wz, maxH, nTop, nMinSky, blkQ);
 			topSolid[lx + 1][lz + 1] = static_cast<uint16_t>(nTop);
 			minSkyY[lx + 1][lz + 1] = static_cast<uint16_t>(nMinSky);
 		}

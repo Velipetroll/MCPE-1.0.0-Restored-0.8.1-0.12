@@ -459,21 +459,21 @@ void LevelChunk::recalcHeightmap() {
 			}
 			mHeightmap[p.index2D()] = p.y;
 
-			// SubChunks already initialize mSkyLight to MAX; only attenuate starting at mHeightmap
-			if (mDefaultSkyBrightness > Brightness::MIN && p.y > 0) {
+			if (mDefaultSkyBrightness > Brightness::MIN) {
 				auto br = Brightness::MAX;
-				ChunkBlockPos cur(p.x, std::min<Height>(p.y, getAllocatedHeight()), p.z);
-
-				do {
-					auto opaque = Block::mLightBlock[getBlock(cur)];
-					if (br <= opaque) { //the next block will be black, stop descending
-						break;
+				const int allocTop = static_cast<int>(getAllocatedHeight()) - 1;
+				for (int y = allocTop; y >= 0; --y) {
+					ChunkBlockPos cur(p.x, static_cast<Height>(y), p.z);
+					if (br > Brightness::MIN) {
+						auto opaque = Block::mLightBlock[getBlock(cur)];
+						if (br <= opaque) {
+							br = Brightness::MIN;
+						} else {
+							br -= opaque;
+						}
 					}
-					br -= opaque;
-
 					_setLight(cur, br);
-					--cur.y;
-				} while (cur.y > 0);
+				}
 			}
 		}
 	}
@@ -593,6 +593,10 @@ void LevelChunk::setBorder(const ChunkBlockPos& pos, bool val) {
 
 Height LevelChunk::getHeightmap(const ChunkBlockPos& pos) const {
 	return mHeightmap[pos.index2D()];
+}
+
+void LevelChunk::setHeightmap(const ChunkBlockPos& pos, Height height) {
+	mHeightmap[pos.index2D()] = height;
 }
 
 void LevelChunk::recalcBlockLights() {
@@ -1749,44 +1753,8 @@ bool LevelChunk::wasTickedThisTick(const Tick& tick) const {
 }
 
 void LevelChunk::updateLightsAndHeights(BlockSource& source) {
-// 	DEBUG_ASSERT(mLoadState == ChunkState::PostProcessing, "Wrong state");
-// 
-// 	//block light
-// 	auto lights = moveLightSources();
-// 	if (!lights.empty()) {
-// 		auto& lightPos = lights[0];
-// 		LightUpdate l(source, LightLayer::BLOCK, lightPos, lightPos);
-// 
-// 		for (auto& pos : lights) {
-// 			auto t = source.getBlockID(pos);
-// 			auto br = Block::mLightEmission[t];
-// 			source.setBrightness(LightLayer::BLOCK, pos, br);
-// 
-// 			l.expandToContain(pos - 15, pos + 15);
-// 		}
-// 
-// 		l.updateFast();
-// 	}
-// 
-// 	//re calc the heightmap and skylight
-// 	ChunkBlockPos pos;
-// 	int minh = INT_MAX;
-// 	int maxh = INT_MIN;
-// 
-// 	for (pos.x = 0; pos.x < CHUNK_WIDTH; ++pos.x) {
-// 		for (pos.z = 0; pos.z < CHUNK_DEPTH; ++pos.z) {
-// 
-// 			pos.y = mMax.y;
-// 			_recalcHeight(pos);
-// 
-// 			int h = getHeightmap(pos);
-// 			minh = std::min(h, minh);
-// 			maxh = std::max(h, maxh);
-// 		}
-// 	}
-// 
-// 	LightUpdate skyUpdate(source, mDimension.getSkyLightLayer(), BlockPos(mMin.x - 15, minh - 4, mMin.z - 15), BlockPos(mMax.x + 15, maxh, mMax.z + 15));
-// 	skyUpdate.updateFast();
+	UNUSED_PARAMETER(source);
+	recalcHeightmap();
 }
 
 const BlockPos LevelChunk::getTopRainBlockPos(const ChunkBlockPos& pos) {
