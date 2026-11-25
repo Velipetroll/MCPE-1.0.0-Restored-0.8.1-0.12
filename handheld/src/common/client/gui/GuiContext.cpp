@@ -80,6 +80,9 @@ void GuiContext::resetSurvivalStats() {
 		health = 20;
 	}
 	hurtFlashTimer = 0.0f;
+	invulnerableTime = 0;
+	lastHurt = 0;
+	dmgSpill = 0;
 }
 
 void GuiContext::syncXpFromPlayer() {
@@ -100,40 +103,97 @@ void GuiContext::resetXp() {
 	}
 }
 
-int GuiContext::applyDamage(int rawDamage, bool ignoreArmor) {
+int GuiContext::applyDamage(int rawDamage, bool ignoreArmor, EntityDamageCause cause, bool isMobSource, int difficulty) {
 	if (rawDamage <= 0 || isCreative) return 0;
+	if (localPlayer && localPlayer->mAbilities.mInvulnerable) return 0;
+	const int currentHealth = localPlayer ? localPlayer->getHealth() : health;
+	if (currentHealth <= 0) return 0;
 
-	int finalDamage = rawDamage;
-	if (!ignoreArmor) {
-		int defense = getTotalArmorDefense(armorSlots);
-		if (defense > 0) {
-			float mult = 1.0f - static_cast<float>(defense) * 0.04f;
-			finalDamage = std::max(1, static_cast<int>(std::round(static_cast<float>(rawDamage) * mult)));
+	// 1. Difficulty scaling (Player::actuallyHurt 0x00ba0f93) when source is a Mob
+	int dmg = rawDamage;
+	if (isMobSource) {
+		if (difficulty == 3) {
+			dmg = dmg + static_cast<int>(static_cast<float>(dmg) * 0.5f);
+		} else if (difficulty == 1) {
+			dmg = dmg - static_cast<int>(static_cast<float>(dmg) * 0.5f - 0.5f);
+		}
+	}
+	if (dmg <= 0) return 0;
 
-			int armorWear = std::max(1, rawDamage / 4);
-			for (auto& piece : armorSlots) {
-				if (piece.isNull()) continue;
-				int maxDur = getItemMaxDurability(piece);
-				if (maxDur > 0) {
-					int nextAux = static_cast<int>(piece.getAuxValue()) + armorWear;
-					if (nextAux > maxDur) {
-						piece.setNull();
-					} else {
-						piece.setAuxValue(static_cast<short>(nextAux));
-					}
+	// 2. 10-tick i-frames (Mob::_hurt 0x00b811f5 & Mob::hurtEffects 0x00b81391)
+	bool wasInIframes = (invulnerableTime > 10);
+	int deltaDmg = dmg;
+	if (wasInIframes) {
+		if (dmg <= lastHurt) {
+			return 0;
+		}
+		deltaDmg = dmg - lastHurt;
+		lastHurt = dmg;
+	} else {
+		lastHurt = dmg;
+		invulnerableTime = 20;
+	}
+
+	// 3. Armor absorption & wear (Mob::getDamageAfterArmorAbsorb 0x00b865d3, Mob::hurtArmor 0x00b86dc9)
+	auto isArmorBypassCause = [](EntityDamageCause c) -> bool {
+		switch (c) {
+		case EntityDamageCause::Override:
+		case EntityDamageCause::Suffocation:
+		case EntityDamageCause::Fall:
+		case EntityDamageCause::FireTick:
+		case EntityDamageCause::Drowning:
+		case EntityDamageCause::Void:
+		case EntityDamageCause::Suicide:
+		case EntityDamageCause::Magic:
+			return true;
+		default:
+			return false;
+		}
+	};
+
+	int finalDamage = deltaDmg;
+	if (!ignoreArmor && !isArmorBypassCause(cause)) {
+		int armor = getTotalArmorDefense(armorSlots);
+		int armorWear = std::max(1, deltaDmg / 4);
+		for (auto& piece : armorSlots) {
+			if (piece.isNull()) continue;
+			if (getArmorDefensePoints(piece) <= 0) continue; // Elytra / non-defense items not damaged
+			int maxDur = getItemMaxDurability(piece);
+			if (maxDur > 0) {
+				int nextAux = static_cast<int>(piece.getAuxValue()) + armorWear;
+				if (nextAux > maxDur) {
+					piece.setNull();
+				} else {
+					piece.setAuxValue(static_cast<short>(nextAux));
 				}
 			}
 		}
+		int total = (25 - armor) * deltaDmg + dmgSpill;
+		finalDamage = total / 25;
+		dmgSpill = total % 25;
 	}
 
 	if (localPlayer) {
-		EntityDamageSource src(EntityDamageCause::Override);
-		localPlayer->hurt(src, finalDamage, true, false);
+		EntityDamageSource src(cause);
+		localPlayer->mInvulnerableTime = invulnerableTime;
+		if (!wasInIframes) {
+			localPlayer->mLastHealth = localPlayer->getHealth();
+			localPlayer->mHurtTime = 10;
+			localPlayer->mHurtDuration = 10;
+		}
+		if (finalDamage > 0) {
+			localPlayer->actuallyHurt(finalDamage, &src, true /* bypassArmor */);
+		}
 		health = localPlayer->getHealth();
+		if (health <= 0) {
+			localPlayer->die(src);
+		}
 	} else {
 		health = std::max(0, health - finalDamage);
 	}
-	hurtFlashTimer = 0.40f;
+	if (!wasInIframes) {
+		hurtFlashTimer = 0.50f;
+	}
 	return finalDamage;
 }
 

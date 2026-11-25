@@ -130,7 +130,7 @@ struct ToolInfo {
 	int harvestLevel = 0; // 0=wood/gold, 1=stone, 2=iron, 3=diamond
 	float speedMultiplier = 1.0f;
 	int maxDurability = 0;
-	int attackDamage = 1;
+	int attackDamage = 2; // MCPE 1.0.2.1 Player base ATTACK_DAMAGE = 2
 };
 
 struct FoodInfo {

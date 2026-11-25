@@ -1344,31 +1344,32 @@ ToolInfo getToolInfo(const ItemInstance& item) {
 		int attackDamage;
 	};
 	static const ToolEntry tools[] = {
-		{ Item::mPickAxe_wood, ToolType::Pickaxe, 0, 2.0f, 59, 2 },
-		{ Item::mPickAxe_stone, ToolType::Pickaxe, 1, 4.0f, 131, 3 },
-		{ Item::mPickAxe_iron, ToolType::Pickaxe, 2, 6.0f, 250, 4 },
-		{ Item::mPickAxe_diamond, ToolType::Pickaxe, 3, 8.0f, 1561, 5 },
-		{ Item::mPickAxe_gold, ToolType::Pickaxe, 0, 12.0f, 32, 2 },
+		// MCPE 1.0.2.1 total attack damage = Player base (2) + tool bonus (Pickaxe: tier+2, Axe: tier+3, Shovel: tier+1, Sword: tier+4)
+		{ Item::mPickAxe_wood, ToolType::Pickaxe, 0, 2.0f, 59, 4 },
+		{ Item::mPickAxe_stone, ToolType::Pickaxe, 1, 4.0f, 131, 5 },
+		{ Item::mPickAxe_iron, ToolType::Pickaxe, 2, 6.0f, 250, 6 },
+		{ Item::mPickAxe_diamond, ToolType::Pickaxe, 3, 8.0f, 1561, 7 },
+		{ Item::mPickAxe_gold, ToolType::Pickaxe, 0, 12.0f, 32, 4 },
 
-		{ Item::mHatchet_wood, ToolType::Axe, 0, 2.0f, 59, 3 },
-		{ Item::mHatchet_stone, ToolType::Axe, 1, 4.0f, 131, 4 },
-		{ Item::mHatchet_iron, ToolType::Axe, 2, 6.0f, 250, 5 },
-		{ Item::mHatchet_diamond, ToolType::Axe, 3, 8.0f, 1561, 6 },
-		{ Item::mHatchet_gold, ToolType::Axe, 0, 12.0f, 32, 3 },
+		{ Item::mHatchet_wood, ToolType::Axe, 0, 2.0f, 59, 5 },
+		{ Item::mHatchet_stone, ToolType::Axe, 1, 4.0f, 131, 6 },
+		{ Item::mHatchet_iron, ToolType::Axe, 2, 6.0f, 250, 7 },
+		{ Item::mHatchet_diamond, ToolType::Axe, 3, 8.0f, 1561, 8 },
+		{ Item::mHatchet_gold, ToolType::Axe, 0, 12.0f, 32, 5 },
 
-		{ Item::mShovel_wood, ToolType::Shovel, 0, 2.0f, 59, 1 },
-		{ Item::mShovel_stone, ToolType::Shovel, 1, 4.0f, 131, 2 },
-		{ Item::mShovel_iron, ToolType::Shovel, 2, 6.0f, 250, 3 },
-		{ Item::mShovel_diamond, ToolType::Shovel, 3, 8.0f, 1561, 4 },
-		{ Item::mShovel_gold, ToolType::Shovel, 0, 12.0f, 32, 1 },
+		{ Item::mShovel_wood, ToolType::Shovel, 0, 2.0f, 59, 3 },
+		{ Item::mShovel_stone, ToolType::Shovel, 1, 4.0f, 131, 4 },
+		{ Item::mShovel_iron, ToolType::Shovel, 2, 6.0f, 250, 5 },
+		{ Item::mShovel_diamond, ToolType::Shovel, 3, 8.0f, 1561, 6 },
+		{ Item::mShovel_gold, ToolType::Shovel, 0, 12.0f, 32, 3 },
 
-		{ Item::mSword_wood, ToolType::Sword, 0, 1.5f, 59, 4 },
-		{ Item::mSword_stone, ToolType::Sword, 1, 1.5f, 131, 5 },
-		{ Item::mSword_iron, ToolType::Sword, 2, 1.5f, 250, 6 },
-		{ Item::mSword_diamond, ToolType::Sword, 3, 1.5f, 1561, 7 },
-		{ Item::mSword_gold, ToolType::Sword, 0, 1.5f, 32, 4 },
+		{ Item::mSword_wood, ToolType::Sword, 0, 1.5f, 59, 6 },
+		{ Item::mSword_stone, ToolType::Sword, 1, 1.5f, 131, 7 },
+		{ Item::mSword_iron, ToolType::Sword, 2, 1.5f, 250, 8 },
+		{ Item::mSword_diamond, ToolType::Sword, 3, 1.5f, 1561, 9 },
+		{ Item::mSword_gold, ToolType::Sword, 0, 1.5f, 32, 6 },
 
-		{ Item::mShears, ToolType::Shears, 0, 5.0f, 238, 1 },
+		{ Item::mShears, ToolType::Shears, 0, 5.0f, 238, 2 },
 	};
 	for (const auto& t : tools) {
 		if (t.item && id == t.item->getId()) {

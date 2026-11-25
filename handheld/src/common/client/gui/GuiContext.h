@@ -1,5 +1,6 @@
 #pragma once
 
+#include "world/entity/EntityDamageSource.h"
 #include "world/item/ItemInstance.h"
 #include <array>
 #include <cstdint>
@@ -85,6 +86,9 @@ struct GuiContext {
 	Player* localPlayer = nullptr;
 	int hudTickCount = 0;
 	float hurtFlashTimer = 0.0f;
+	int invulnerableTime = 0;
+	int lastHurt = 0;
+	int dmgSpill = 0;
 	bool respawnRequested = false;
 	bool sleepCompleteRequested = false;
 	bool isSleeping = false;
@@ -139,7 +143,7 @@ struct GuiContext {
 	void resetSurvivalStats();
 	void syncXpFromPlayer();
 	void resetXp();
-	int applyDamage(int rawDamage, bool ignoreArmor = false);
+	int applyDamage(int rawDamage, bool ignoreArmor = false, EntityDamageCause cause = EntityDamageCause::Override, bool isMobSource = false, int difficulty = 2);
 	void addChatMessage(const std::string& msg);
 	void executeCommand(const std::string& cmdLine);
 

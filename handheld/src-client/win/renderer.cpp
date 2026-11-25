@@ -826,7 +826,7 @@ public:
 			if (v3 > 0 && !gGuiContext.isCreative && !mIsFlying) {
 				SoundEngine::playEntitySound(v3 > 4 ? "fall.big" : "fall.small", "player",
 				                             mCurrPos.x, mCurrPos.y, mCurrPos.z);
-				int dealt = gGuiContext.applyDamage(v3, false);
+				int dealt = gGuiContext.applyDamage(v3, false, EntityDamageCause::Fall, false, gGuiOptions.difficulty);
 				if (dealt > 0) {
 					mHurtTime = 10;
 					mHurtDuration = 10;
@@ -870,6 +870,7 @@ public:
 	void stepPhysicsTick()
 	{
 		++gGuiContext.hudTickCount;
+		if (gGuiContext.invulnerableTime > 0) --gGuiContext.invulnerableTime;
 		mPrevPos = mCurrPos;
 		mPrevFeetY = mCurrFeetY;
 		mPrevWalkDist = mCurrWalkDist;
@@ -5175,19 +5176,22 @@ void renderThreadStuff()
 				gGuiContext.setScreen(new DeathScreen());
 			};
 
-			auto damagePlayer = [&](int rawDmg, const Vec3& knockDir) {
+			auto damagePlayer = [&](int rawDmg, const Vec3& knockDir,
+			                        EntityDamageCause cause = EntityDamageCause::Override,
+			                        bool isMobSource = false) {
 				const int curHealth = c.mPlayer ? c.mPlayer->getHealth() : gGuiContext.health;
 				if (gGuiContext.isCreative || curHealth <= 0) return;
-				int dealt = gGuiContext.applyDamage(rawDmg, false);
-				if (dealt > 0) {
+				bool wasInIframes = (gGuiContext.invulnerableTime > 10);
+				int dealt = gGuiContext.applyDamage(rawDmg, false, cause, isMobSource, gGuiOptions.difficulty);
+				if (dealt > 0 && !wasInIframes) {
 					SoundEngine::playEntitySound(c.mWasInWater ? "hurt.in.water" : "hurt", "player",
 					                             c.mPos.x, c.mPos.y, c.mPos.z);
 					c.mHurtTime = 10;
 					c.mHurtDuration = 10;
 					float kLen = std::sqrt(knockDir.x * knockDir.x + knockDir.z * knockDir.z);
 					if (kLen > 0.0001f) {
-						// Exact MCPE 0.8.1 Mob::knockback (Mob.cpp L792-814):
-						// knockDir is toward player (posX - a2->posX), so +0.4f along knockDir/kLen
+						// Exact MCPE 1.0.2.1 Mob::knockback (0x00b81851): c.mPosDelta is in blocks/tick
+						// knockDir is toward player (posX - attackerX), so +0.4f along knockDir/kLen
 						c.mPosDelta.x = (c.mPosDelta.x * 0.5f) + (knockDir.x / kLen) * 0.4f;
 						c.mPosDelta.y = std::min(0.4f, (c.mPosDelta.y * 0.5f) + 0.4f);
 						c.mPosDelta.z = (c.mPosDelta.z * 0.5f) + (knockDir.z / kLen) * 0.4f;
@@ -5235,6 +5239,7 @@ void renderThreadStuff()
 						int fy1 = Math::floor(c.mBB.min.y + 1.0f);
 						int fz = Math::floor(c.mPos.z);
 						int hazDmg = 0;
+						EntityDamageCause hazCause = EntityDamageCause::Contact;
 						bool touchingFire = false;
 						bool touchingLava = false;
 						bool touchingWater = false;
@@ -5251,12 +5256,12 @@ void renderThreadStuff()
 										touchingWater = true;
 									} else if (b->getMaterial().isType(MaterialType::Lava) && blkBB.intersects(c.mBB)) {
 										touchingLava = true;
-										hazDmg = std::max(hazDmg, 4);
+										if (4 >= hazDmg) { hazDmg = 4; hazCause = EntityDamageCause::Lava; }
 									} else if (b == Block::mFire && blkBB.expanded(Vec3(0.05f, 0.05f, 0.05f)).intersects(c.mBB)) {
 										touchingFire = true;
-										hazDmg = std::max(hazDmg, 1);
+										if (1 > hazDmg) { hazDmg = 1; hazCause = EntityDamageCause::Fire; }
 									} else if (b == Block::mCactus && blkBB.expanded(Vec3(0.05f, 0.05f, 0.05f)).intersects(c.mBB)) {
-										hazDmg = std::max(hazDmg, 1);
+										if (1 > hazDmg) { hazDmg = 1; hazCause = EntityDamageCause::Contact; }
 									}
 								}
 							}
@@ -5269,7 +5274,7 @@ void renderThreadStuff()
 							ParticleSystem::spawnSmoke(c.mPos.x, c.mBB.min.y + 0.8f, c.mPos.z, 0.0f, 0.05f, 0.0f, 100, &region);
 						}
 						if (hazardDamageCooldown <= 0.0f && hazDmg > 0) {
-							damagePlayer(hazDmg, Vec3::ZERO);
+							damagePlayer(hazDmg, Vec3::ZERO, hazCause, false);
 							hazardDamageCooldown = 0.5f;
 						}
 					}
@@ -5332,11 +5337,13 @@ void renderThreadStuff()
 				int heldSlotIdx = std::max(0, std::min(8, gGuiContext.selectedHotbarSlot));
 				ItemInstance& held = gGuiContext.inventorySlots[heldSlotIdx];
 
+				// MCPE 1.0.2.1 GameMode::getPickRange (0x00bba36d): Mouse = 5.7f, Creative = 12.0f
+				float mobPickRange = gGuiContext.isCreative ? 12.0f : 5.7f;
 				float mobHitDist = 999.0f;
 				int targetMobIdx = mobManager.raycastMob(
 					rayStart,
 					Vec3(c.cameraFront.x, c.cameraFront.y, c.cameraFront.z),
-					3.8f,
+					mobPickRange,
 					mobHitDist);
 				float blockHitDist = hasTargetHit ? (targetHit.getPos() - rayStart).length() : 999.0f;
 				mobInFront = (targetMobIdx >= 0 && (!hasTargetHit || mobHitDist <= blockHitDist));
@@ -5348,9 +5355,13 @@ void renderThreadStuff()
 					if (mobInFront) {
 						ToolInfo ti = getToolInfo(held);
 						int atkDmg = ti.attackDamage;
-						if (!c.mOnGround && c.mPosDelta.y < -0.04f) {
-							atkDmg = static_cast<int>(std::ceil(static_cast<float>(atkDmg) * 1.5f));
+						// MCPE 1.0.2.1 Player::attack (0x00ba79b1): crit if falling, not on ground/ladder/water/riding; truncated * 1.5f
+						bool isCrit = (!c.mOnGround && c.mFallDistance > 0.0f && !c.onLadder() && !c.mWasInWater && c.ridingMinecartId == 0);
+						if (isCrit) {
+							atkDmg = static_cast<int>(static_cast<float>(atkDmg) * 1.5f);
 						}
+						int kbBonus = (c.mPlayer && c.mPlayer->isSprinting()) ? 1 : 0;
+						float attackerYawDeg = std::atan2(-c.cameraFront.x, c.cameraFront.z) * (180.0f / 3.14159265f);
 						static Random mobDropRng;
 						bool landed = mobManager.damageMob(
 							targetMobIdx,
@@ -5361,7 +5372,9 @@ void renderThreadStuff()
 								         3.2f + mobDropRng.nextFloat() * 1.0f,
 								         (mobDropRng.nextFloat() - 0.5f) * 2.4f);
 								spawnWorldItem(worldItems, dropItem, dropPos, vel, 0.25f);
-							});
+							},
+							kbBonus,
+							attackerYawDeg);
 						if (!landed) {
 							const auto& tm = mobManager.mobs[static_cast<size_t>(targetMobIdx)];
 							SoundEngine::playEntitySound("attack.nodamage", "player",
@@ -6822,7 +6835,7 @@ void renderThreadStuff()
 					if (gPlayerFireTicks > 0) {
 						--gPlayerFireTicks;
 						if (!gGuiContext.isCreative && (gPlayerFireTicks % 20) == 0) {
-							damagePlayer(1, Vec3::ZERO);
+							damagePlayer(1, Vec3::ZERO, EntityDamageCause::FireTick, false);
 						}
 					}
 
@@ -6874,7 +6887,7 @@ void renderThreadStuff()
 										AABB landBB(static_cast<float>(landPos.x), static_cast<float>(landPos.y), static_cast<float>(landPos.z),
 										            static_cast<float>(landPos.x + 1), static_cast<float>(landPos.y + 1), static_cast<float>(landPos.z + 1));
 										if (!gGuiContext.isCreative && landBB.intersects(c.mBB)) {
-											damagePlayer(dmg, Vec3::ZERO);
+											damagePlayer(dmg, Vec3::ZERO, EntityDamageCause::Anvil, false);
 										}
 									}
 									int curDmg = Block::mAnvil->getBlockState(BlockState::Damage).get<int>(placeData);
@@ -6993,6 +7006,7 @@ void renderThreadStuff()
 				}
 
 				mobManager.peaceful = (gGuiOptions.difficulty == 0);
+				mobManager.difficulty = gGuiOptions.difficulty;
 				mobManager.update(
 					clampedDt,
 					c.getRegion(),
@@ -7110,7 +7124,7 @@ void renderThreadStuff()
 									if (a.damage > 0) {
 										SoundEngine::playIndividualEvent("bow.hit", nx, ny, nz);
 									}
-									damagePlayer(a.damage, Vec3(a.vx, 0.0f, a.vz));
+									damagePlayer(a.damage, Vec3(a.vx, 0.0f, a.vz), EntityDamageCause::Projectile, true);
 									hitEntity = true;
 								}
 							}
@@ -7184,7 +7198,7 @@ void renderThreadStuff()
 							float pdist = std::sqrt(pdx * pdx + pdy * pdy + pdz * pdz);
 							if (pdist < 5.0f) {
 								int dmg = std::max(1, static_cast<int>((1.0f - pdist / 5.0f) * 14.0f));
-								damagePlayer(dmg, Vec3(pdx, 0.0f, pdz));
+								damagePlayer(dmg, Vec3(pdx, 0.0f, pdz), EntityDamageCause::BlockExplosion, false);
 							}
 							updateLightingAndRebuildChunks(reg, BlockPos(cx, cy, cz), rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 							tnts[ti] = tnts.back();

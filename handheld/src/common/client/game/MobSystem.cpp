@@ -1036,12 +1036,12 @@ float WorldMobEntity::halfWidth() const {
 	case MobType::Pig:       return 0.45f * s;
 	case MobType::Cow:       return 0.45f * s;
 	case MobType::Sheep:     return 0.45f * s;
-	case MobType::Chicken:   return 0.25f * s;
-	case MobType::Zombie:    return 0.30f;
+	case MobType::Chicken:   return 0.30f * s;
+	case MobType::Zombie:    return 0.30f * s;
 	case MobType::Creeper:   return 0.30f;
 	case MobType::Skeleton:  return 0.30f;
 	case MobType::Spider:    return 0.70f;
-	case MobType::PigZombie: return 0.30f;
+	case MobType::PigZombie: return 0.30f * s;
 	}
 	return 0.35f * s;
 }
@@ -1052,12 +1052,12 @@ float WorldMobEntity::height() const {
 	case MobType::Pig:       return 0.90f * s;
 	case MobType::Cow:       return 1.30f * s;
 	case MobType::Sheep:     return 1.30f * s;
-	case MobType::Chicken:   return 0.70f * s;
-	case MobType::Zombie:    return 1.80f;
-	case MobType::Creeper:   return 1.65f;
-	case MobType::Skeleton:  return 1.80f;
+	case MobType::Chicken:   return 0.80f * s;
+	case MobType::Zombie:    return 1.80f * s;
+	case MobType::Creeper:   return 1.80f;
+	case MobType::Skeleton:  return 1.95f;
 	case MobType::Spider:    return 0.90f;
-	case MobType::PigZombie: return 1.80f;
+	case MobType::PigZombie: return 1.80f * s;
 	}
 	return 1.0f * s;
 }
@@ -1166,25 +1166,53 @@ void MobManager::spawnDropsForMob(const WorldMobEntity& mob,
 bool MobManager::damageMob(int index,
                            int damage,
                            const Vec3& knockDir,
-                           const std::function<void(const ItemInstance&, const Vec3&)>& onDropItem) {
+                           const std::function<void(const ItemInstance&, const Vec3&)>& onDropItem,
+                           int kbBonus,
+                           float attackerYawDeg) {
 	if (index < 0 || index >= static_cast<int>(mobs.size())) return false;
 	WorldMobEntity& mob = mobs[static_cast<size_t>(index)];
-	// MCPE 0.8.1 Mob::hurt: 10 ticks (0.50s) invulnerability window, ignore if already dying
-	if (mob.isDying || mob.hurtTimer > 0.0f) return false;
+	if (mob.isDying) return false;
 
-	mob.health = std::max(0, mob.health - std::max(1, damage));
-	mob.hurtTimer = 0.50f;    // hurtTime = 10 ticks
+	// MCPE 1.0.2.1 Mob::_hurt (0x00b811f5): 10-tick (0.50s) i-frames;
+	// during i-frames ignore dmg <= lastHurt, otherwise apply delta = dmg - lastHurt without resetting hurtTimer/knockback
+	int dmg = std::max(1, damage);
+	bool wasInIframes = (mob.hurtTimer > 0.0f);
+	int deltaDmg = dmg;
+	if (wasInIframes) {
+		if (dmg <= mob.lastHurt) return false;
+		deltaDmg = dmg - mob.lastHurt;
+		mob.lastHurt = dmg;
+	} else {
+		mob.lastHurt = dmg;
+		mob.hurtTimer = 0.50f;    // hurtTime = 10 ticks
+	}
+
+	mob.health = std::max(0, mob.health - deltaDmg);
 	mob.lastHurtByPlayerTimer = 5.0f; // Mob::PLAYER_HURT_EXPERIENCE_TIME = 100 ticks (5s)
 	mob.walkSpeedVis = 1.5f;  // field_16C = 1.5 (leg-kick burst on hit)
 
-	// Exact MCPE 0.8.1 Mob::knockback (Mob.cpp L792-814): halve existing vel, add 0.4 blocks/tick (8.0 m/s)
 	float len = std::sqrt(knockDir.x * knockDir.x + knockDir.z * knockDir.z);
-	if (len > 0.001f) {
-		mob.vel.x = mob.vel.x * 0.5f + (knockDir.x / len) * 8.0f;
-		mob.vel.z = mob.vel.z * 0.5f + (knockDir.z / len) * 8.0f;
+	if (!wasInIframes) {
+		// Exact MCPE 1.0.2.1 Mob::knockback (0x00b81851): halve existing vel, add 0.4 blocks/tick (8.0 m/s)
+		if (len > 0.001f) {
+			mob.vel.x = mob.vel.x * 0.5f + (knockDir.x / len) * 8.0f;
+			mob.vel.z = mob.vel.z * 0.5f + (knockDir.z / len) * 8.0f;
+		}
+		mob.vel.y = std::min(8.0f, mob.vel.y * 0.5f + 8.0f);
+		mob.onGround = false;
+
+		// Player::attack (0x00ba79b1) sprint / Knockback enchant extra push: (-sin(rad)*kb*0.5, 0.1, cos(rad)*kb*0.5) * 20 m/s
+		if (kbBonus >= 1) {
+			float rad = attackerYawDeg * (kPi / 180.0f);
+			mob.vel.x += -std::sin(rad) * static_cast<float>(kbBonus) * 10.0f;
+			mob.vel.y += 2.0f;
+			mob.vel.z += std::cos(rad) * static_cast<float>(kbBonus) * 10.0f;
+		}
 	}
-	mob.vel.y = std::min(8.0f, mob.vel.y * 0.5f + 8.0f);
-	mob.onGround = false;
+
+	if (mob.type == MobType::PigZombie) {
+		mob.hasTarget = true;
+	}
 
 	if (!mob.isHostile()) {
 		// Animal::hurt (Animal.cpp L81-86): inPanicTicksMaybe = 60 (3.0s), reset love
@@ -1206,7 +1234,7 @@ bool MobManager::damageMob(int index,
 		mob.desiredSpeed = 0.0f;
 		playMobHurtOrDeathSound(mob, true);
 		spawnDropsForMob(mob, onDropItem);
-	} else {
+	} else if (!wasInIframes) {
 		playMobHurtOrDeathSound(mob, false);
 	}
 	return true;
@@ -1285,7 +1313,8 @@ int MobManager::raycastMob(const Vec3& rayOrigin, const Vec3& rayDir, float maxD
 	float bestT = maxDist;
 	for (size_t i = 0; i < mobs.size(); ++i) {
 		if (mobs[i].isDying) continue;
-		AABB hitBox = mobs[i].getAABB().expanded(Vec3(0.12f, 0.08f, 0.12f));
+		// MCPE 1.0.2.1 Entity::getPickRadius() = 0.1f
+		AABB hitBox = mobs[i].getAABB().expanded(Vec3(0.1f, 0.1f, 0.1f));
 		float t = rayIntersectsAABB(rayOrigin, rayDir, hitBox, bestT);
 		if (t >= 0.0f && t < bestT) {
 			bestT = t;
@@ -1394,7 +1423,7 @@ void MobManager::update(float dt,
                         float sunFactor,
                         bool isCreative,
                         bool allowCombat,
-                        const std::function<void(int, const Vec3&)>& onDamagePlayer,
+                        const std::function<void(int, const Vec3&, EntityDamageCause, bool)>& onDamagePlayer,
                         const std::function<void(const Vec3&, float)>& onExplosion,
                         const std::function<void(const ItemInstance&, const Vec3&)>& onDropItem,
                         const ItemInstance* playerHeld,
@@ -1402,6 +1431,11 @@ void MobManager::update(float dt,
                         const std::function<void(const Vec3& pos, float hw, float h, int count)>& onHearts) {
 	dt = std::min(std::max(dt, 0.0001f), 0.05f);
 	Random& rng = mobRng();
+	auto nextGaussian = [](Random& r) -> float {
+		float u1 = std::max(1e-6f, r.nextFloat());
+		float u2 = r.nextFloat();
+		return std::sqrt(-2.0f * std::log(u1)) * std::cos(2.0f * kPi * u2);
+	};
 
 	if (peaceful) {
 		mobs.erase(std::remove_if(mobs.begin(), mobs.end(), [](const WorldMobEntity& e) { return e.isHostile(); }), mobs.end());
@@ -1439,7 +1473,10 @@ void MobManager::update(float dt,
 		}
 
 		m.age += dt;
-		if (m.hurtTimer > 0.0f) m.hurtTimer = std::max(0.0f, m.hurtTimer - dt);
+		if (m.hurtTimer > 0.0f) {
+			m.hurtTimer = std::max(0.0f, m.hurtTimer - dt);
+			if (m.hurtTimer <= 0.0f) m.lastHurt = 0;
+		}
 		if (m.lastHurtByPlayerTimer > 0.0f) m.lastHurtByPlayerTimer = std::max(0.0f, m.lastHurtByPlayerTimer - dt);
 		if (m.attackCooldown > 0.0f) m.attackCooldown = std::max(0.0f, m.attackCooldown - dt);
 		if (m.panicTimer > 0.0f) m.panicTimer = std::max(0.0f, m.panicTimer - dt);
@@ -1572,29 +1609,38 @@ void MobManager::update(float dt,
 			playMobHurtOrDeathSound(m, false);
 		}
 
-		// Soft mob-to-mob & mob-to-player separation push (MCPE Mob::pushEntities L184-214)
-		for (size_t j = 0; j < mobs.size(); ++j) {
-			if (i == j || mobs[j].isDying) continue;
-			const WorldMobEntity& other = mobs[j];
-			if (std::abs(other.pos.y - m.pos.y) > 1.2f) continue;
-			float sx = m.pos.x - other.pos.x;
-			float sz = m.pos.z - other.pos.z;
-			float minDist = m.halfWidth() + other.halfWidth();
-			float d2 = sx * sx + sz * sz;
-			if (d2 < minDist * minDist && d2 > 0.0001f) {
-				float d = std::sqrt(d2);
-				float push = (minDist - d) * 6.0f * dt;
-				m.vel.x += (sx / d) * push;
-				m.vel.z += (sz / d) * push;
+		// Soft mob-to-mob & mob-to-player separation push (MCPE 1.0.2.1 Mob::pushEntities 0x00b87711 & Entity::push 0x00b28299)
+		{
+			AABB pushBox = m.getAABB().expanded(Vec3(0.2f, 0.0f, 0.2f));
+			float tickScale = dt * 20.0f;
+			for (size_t j = 0; j < mobs.size(); ++j) {
+				if (i == j || mobs[j].isDying) continue;
+				const WorldMobEntity& other = mobs[j];
+				if (!other.getAABB().intersects(pushBox)) continue;
+				float dx = other.pos.x - m.pos.x;
+				float dz = other.pos.z - m.pos.z;
+				float maxAxis = std::max(std::abs(dx), std::abs(dz));
+				if (maxAxis >= 0.01f) {
+					float d = std::sqrt(maxAxis);
+					float inv = std::min(1.0f, 1.0f / d);
+					float px = (dx / d) * inv * 0.05f * 20.0f * tickScale;
+					float pz = (dz / d) * inv * 0.05f * 20.0f * tickScale;
+					m.vel.x -= px;
+					m.vel.z -= pz;
+				}
 			}
-		}
-		if (std::abs(playerFeet.y - m.pos.y) < 1.5f) {
-			float minPDist = m.halfWidth() + 0.30f;
-			if (distSq < minPDist * minPDist && distSq > 0.0001f) {
-				float d = std::sqrt(distSq);
-				float push = (minPDist - d) * 5.0f * dt;
-				m.vel.x -= (dxP / d) * push;
-				m.vel.z -= (dzP / d) * push;
+			if (playerBB.intersects(pushBox)) {
+				float dx = playerFeet.x - m.pos.x;
+				float dz = playerFeet.z - m.pos.z;
+				float maxAxis = std::max(std::abs(dx), std::abs(dz));
+				if (maxAxis >= 0.01f) {
+					float d = std::sqrt(maxAxis);
+					float inv = std::min(1.0f, 1.0f / d);
+					float px = (dx / d) * inv * 0.05f * 20.0f * tickScale;
+					float pz = (dz / d) * inv * 0.05f * 20.0f * tickScale;
+					m.vel.x -= px;
+					m.vel.z -= pz;
+				}
 			}
 		}
 
@@ -1681,10 +1727,11 @@ void MobManager::update(float dt,
 				outDirZ = dirZ;
 			};
 
-			if (m.type == MobType::Zombie) {
+			if (m.type == MobType::Zombie || m.type == MobType::Spider || m.type == MobType::PigZombie) {
 				followPathToPlayer(m.moveDirX, m.moveDirZ);
+				float chaseSpeed = (m.type == MobType::Spider) ? 3.00f : (m.type == MobType::PigZombie ? 2.50f : 2.30f);
 				if (dist > 0.85f) {
-					desiredSpeed = 2.30f;
+					desiredSpeed = chaseSpeed;
 					targetBodyYaw = dirToMcpeYaw(m.moveDirX, m.moveDirZ);
 				} else {
 					desiredSpeed = 0.0f;
@@ -1695,11 +1742,14 @@ void MobManager::update(float dt,
 					m.attackCooldown = 1.0f;
 					m.attackSwing = 1.0f;
 					if (onDamagePlayer) {
-						onDamagePlayer(4, Vec3(dirX, 0.0f, dirZ));
+						// MCPE 1.0.2.1 base melee damage (difficulty-scaled in GuiContext::applyDamage): Zombie=3, Spider=3, PigZombie=5
+						int baseDmg = (m.type == MobType::PigZombie) ? 5 : 3;
+						onDamagePlayer(baseDmg, Vec3(dirX, 0.0f, dirZ), EntityDamageCause::EntityAttack, true);
 					}
 				}
 			} else if (m.type == MobType::Creeper) {
-				bool shouldSwell = canSeePlayer && ((m.fuseTimer <= 0.0f && dist < 3.0f) || (m.fuseTimer > 0.0f && dist <= 7.0f));
+				// MCPE 1.0.2.1 SwellGoal: start = 2.0f, stop = 6.0f, fuse = 1.5f (30 ticks)
+				bool shouldSwell = canSeePlayer && ((m.fuseTimer <= 0.0f && dist < 2.0f) || (m.fuseTimer > 0.0f && dist <= 6.0f));
 				if (shouldSwell && std::abs(dyP) < 2.5f) {
 					m.moveDirX = 0.0f;
 					m.moveDirZ = 0.0f;
@@ -1712,13 +1762,40 @@ void MobManager::update(float dt,
 					m.fuseTimer += dt;
 					if (m.fuseTimer >= 1.5f) {
 						Vec3 expPos(m.pos.x, m.pos.y + 0.7f, m.pos.z);
-						float fullDist = std::sqrt(distSq + dyP * dyP);
-						if (onDamagePlayer && fullDist < 4.5f) {
-							int expDmg = std::max(1, static_cast<int>((1.0f - fullDist / 4.5f) * 18.0f));
-							onDamagePlayer(expDmg, Vec3(dirX * 2.2f, 0.0f, dirZ * 2.2f));
+						constexpr float R = 3.0f;
+						constexpr float playerRadius = 0.9f;  // Entity::getRadius() = max(0.6, 1.8) * 0.5
+						constexpr float creeperRadius = 0.9f; // Entity::getRadius() = max(0.6, 1.8) * 0.5
+						float dxE = playerFeet.x - expPos.x;
+						float dyE = playerFeet.y - expPos.y;
+						float dzE = playerFeet.z - expPos.z;
+						float fullDist = std::sqrt(dxE * dxE + dyE * dyE + dzE * dzE);
+						float distAdj = std::max(0.0f, fullDist - playerRadius - creeperRadius);
+						float distRatio = distAdj / (2.0f * R);
+						if (onDamagePlayer && distRatio <= 1.0f) {
+							// Explosion::explode (0x00cfc0f1): seenPercent + (impact^2 + impact) * (8*R) + 1
+							int seenHits = 0;
+							int seenTotal = 0;
+							for (int sx = 0; sx <= 1; ++sx) {
+								for (int sy = 0; sy <= 2; ++sy) {
+									for (int sz = 0; sz <= 1; ++sz) {
+										Vec3 samplePos(
+											playerBB.min.x + (playerBB.max.x - playerBB.min.x) * static_cast<float>(sx),
+											playerBB.min.y + (playerBB.max.y - playerBB.min.y) * (static_cast<float>(sy) * 0.5f),
+											playerBB.min.z + (playerBB.max.z - playerBB.min.z) * static_cast<float>(sz));
+										++seenTotal;
+										if (!region.clip(expPos, samplePos, false, true, 16, false).isHit()) {
+											++seenHits;
+										}
+									}
+								}
+							}
+							float seenPercent = (seenTotal > 0) ? (static_cast<float>(seenHits) / static_cast<float>(seenTotal)) : 1.0f;
+							float impact = (1.0f - distRatio) * seenPercent;
+							int expDmg = static_cast<int>((impact * impact + impact) * (8.0f * R) + 1.0f);
+							onDamagePlayer(expDmg, Vec3(dirX * 2.2f, 0.0f, dirZ * 2.2f), EntityDamageCause::EntityExplosion, true);
 						}
 						if (onExplosion) {
-							onExplosion(expPos, 2.4f);
+							onExplosion(expPos, R);
 						}
 						mobs[i] = mobs.back();
 						mobs.pop_back();
@@ -1751,16 +1828,20 @@ void MobManager::update(float dt,
 						WorldArrowEntity arrow;
 						arrow.pos = eyeFrom + (aimVec / aimDist) * 0.45f;
 						Vec3 dirNorm = aimVec / aimDist;
-						float arrowSpeed = 22.0f;
-						float spreadX = (rng.nextFloat() - 0.5f) * 0.06f;
-						float spreadZ = (rng.nextFloat() - 0.5f) * 0.06f;
+						// MCPE 1.0.2.1 Skeleton: power = 1.6 blocks/tick (32.0 blocks/s), uncertainty = 16 - 4 * difficulty
+						float uncertainty = std::max(0.0f, 16.0f - 4.0f * static_cast<float>(difficulty));
+						float spreadScale = 0.0075f * uncertainty;
+						float arrowSpeed = 32.0f;
+						float spreadX = nextGaussian(rng) * spreadScale;
+						float spreadY = nextGaussian(rng) * spreadScale;
+						float spreadZ = nextGaussian(rng) * spreadScale;
 						arrow.vel = Vec3((dirNorm.x + spreadX) * arrowSpeed,
-						                 dirNorm.y * arrowSpeed + aimDist * 0.20f,
+						                 (dirNorm.y + spreadY) * arrowSpeed + aimDist * 0.20f,
 						                 (dirNorm.z + spreadZ) * arrowSpeed);
 						float hVel = std::sqrt(arrow.vel.x * arrow.vel.x + arrow.vel.z * arrow.vel.z);
 						arrow.yaw = std::atan2(arrow.vel.x, arrow.vel.z) * kRadToDeg;
 						arrow.pitch = std::atan2(arrow.vel.y, hVel) * kRadToDeg;
-						arrow.damage = 3;
+						arrow.damage = 1;
 						arrows.push_back(arrow);
 						SoundEngine::playIndividualEvent("bow", arrow.pos.x, arrow.pos.y, arrow.pos.z);
 						m.attackCooldown = 3.0f;
@@ -2052,7 +2133,11 @@ void MobManager::update(float dt,
 				if (arrowBB.intersects(playerBB)) {
 					SoundEngine::playIndividualEvent("bow.hit", nextPos.x, nextPos.y, nextPos.z);
 					if (onDamagePlayer) {
-						onDamagePlayer(a.damage, Vec3(a.vel.x, 0.0f, a.vel.z));
+						// ImpactDamageSubcomponent::doOnHitEffect (0x00b144a1)
+						float speedPerTick = a.vel.length() / 20.0f;
+						float dmgF = (2.0f * speedPerTick + 1.0f) + nextGaussian(rng) * 0.25f + static_cast<float>(difficulty) * 0.11f;
+						int arrowDmg = std::max(1, static_cast<int>(dmgF));
+						onDamagePlayer(arrowDmg, Vec3(a.vel.x, 0.0f, a.vel.z), EntityDamageCause::Projectile, true);
 					}
 					arrows[i] = arrows.back();
 					arrows.pop_back();

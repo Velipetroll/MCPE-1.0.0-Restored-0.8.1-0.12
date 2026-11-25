@@ -1,5 +1,6 @@
 #pragma once
 
+#include "world/entity/EntityDamageSource.h"
 #include "world/item/ItemInstance.h"
 #include "world/phys/AABB.h"
 #include "world/phys/Vec3.h"
@@ -39,6 +40,7 @@ struct WorldMobEntity {
 	int health = 10;
 	int maxHealth = 10;
 	float hurtTimer = 0.0f;
+	int lastHurt = 0;
 	float attackCooldown = 0.0f;
 	float aiTimer = 0.0f;
 	float lookTimer = 0.0f;
@@ -110,6 +112,7 @@ public:
 	static bool isAnimalFood(MobType type, const ItemInstance& item);
 
 	bool peaceful = false; // Difficulty == Peaceful: no hostile mobs
+	int difficulty = 2;    // 0=Peaceful, 1=Easy, 2=Normal, 3=Hard
 
 	void update(float dt,
 	            BlockSource& region,
@@ -118,7 +121,7 @@ public:
 	            float sunFactor,
 	            bool isCreative,
 	            bool allowCombat,
-	            const std::function<void(int dmg, const Vec3& knockDir)>& onDamagePlayer,
+	            const std::function<void(int dmg, const Vec3& knockDir, EntityDamageCause cause, bool isMobSource)>& onDamagePlayer,
 	            const std::function<void(const Vec3& pos, float radius)>& onExplosion,
 	            const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem,
 	            const ItemInstance* playerHeld = nullptr,
@@ -130,7 +133,9 @@ public:
 	bool damageMob(int index,
 	               int damage,
 	               const Vec3& knockDir,
-	               const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem);
+	               const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem,
+	               int kbBonus = 0,
+	               float attackerYawDeg = 0.0f);
 
 	bool shearSheep(int index,
 	                const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem);
