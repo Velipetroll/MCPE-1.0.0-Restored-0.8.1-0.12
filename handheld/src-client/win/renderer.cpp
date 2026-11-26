@@ -7168,9 +7168,35 @@ void renderThreadStuff()
 						t.fuse -= clampedDt;
 						if (t.fuse <= 0.0f) {
 							static Random tntRng;
-							SoundEngine::playIndividualEvent("explode", t.x, t.y + 0.5f, t.z);
-							ParticleSystem::spawnExplosion(t.x, t.y + 0.5f, t.z, 3.8f, &reg);
-							int cx = Math::floor(t.x), cy = Math::floor(t.y + 0.5f), cz = Math::floor(t.z);
+							Vec3 tntPos(t.x, t.y + 0.5f, t.z);
+							constexpr float tntRadius = 4.0f;
+							constexpr float tntSrcRadius = 0.49f; // TNT hitbox 0.98x0.98 -> getRadius() = 0.49f
+							constexpr float playerRadius = 0.9f;  // Player 0.6x1.8 -> getRadius() = 0.9f
+
+							// Apply Explosion::explode (0x00cfc0f1) entity damage & push BEFORE destroying blocks so seenPercent is accurate
+							mobManager.applyExplosionDamage(
+								tntPos, tntRadius, tntSrcRadius, reg,
+								[&](const ItemInstance& dropItem, const Vec3& dropPos) {
+									Vec3 dvel((tntRng.nextFloat() - 0.5f) * 2.4f, 3.0f, (tntRng.nextFloat() - 0.5f) * 2.4f);
+									spawnWorldItem(worldItems, dropItem, dropPos, dvel, 0.25f);
+								});
+
+							float pdx = c.mPos.x - tntPos.x;
+							float pdy = c.mBB.min.y - tntPos.y;
+							float pdz = c.mPos.z - tntPos.z;
+							float pdist = std::sqrt(pdx * pdx + pdy * pdy + pdz * pdz);
+							float distAdj = std::max(0.0f, pdist - playerRadius - tntSrcRadius);
+							float distRatio = distAdj / (2.0f * tntRadius);
+							if (distRatio <= 1.0f) {
+								float seenPercent = MobManager::calcExplosionSeenPercent(reg, tntPos, c.mBB);
+								float impact = (1.0f - distRatio) * seenPercent;
+								int dmg = static_cast<int>((impact * impact + impact) * (8.0f * tntRadius) + 1.0f);
+								damagePlayer(dmg, Vec3(pdx, 0.0f, pdz), EntityDamageCause::BlockExplosion, false);
+							}
+
+							SoundEngine::playIndividualEvent("explode", tntPos.x, tntPos.y, tntPos.z);
+							ParticleSystem::spawnExplosion(tntPos.x, tntPos.y, tntPos.z, 3.8f, &reg);
+							int cx = Math::floor(tntPos.x), cy = Math::floor(tntPos.y), cz = Math::floor(tntPos.z);
 							float radius = 3.8f;
 							int r = 4;
 							for (int dx = -r; dx <= r; ++dx) {
@@ -7193,12 +7219,6 @@ void renderThreadStuff()
 										}
 									}
 								}
-							}
-							float pdx = c.mPos.x - t.x, pdy = c.mPos.y - t.y, pdz = c.mPos.z - t.z;
-							float pdist = std::sqrt(pdx * pdx + pdy * pdy + pdz * pdz);
-							if (pdist < 5.0f) {
-								int dmg = std::max(1, static_cast<int>((1.0f - pdist / 5.0f) * 14.0f));
-								damagePlayer(dmg, Vec3(pdx, 0.0f, pdz), EntityDamageCause::BlockExplosion, false);
 							}
 							updateLightingAndRebuildChunks(reg, BlockPos(cx, cy, cz), rc, chunkBuilder, Vec3(c.mPos.x, c.mPos.y, c.mPos.z));
 							tnts[ti] = tnts.back();

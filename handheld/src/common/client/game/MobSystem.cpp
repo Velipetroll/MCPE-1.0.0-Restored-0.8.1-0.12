@@ -1240,6 +1240,104 @@ bool MobManager::damageMob(int index,
 	return true;
 }
 
+float MobManager::calcExplosionSeenPercent(BlockSource& region, const Vec3& expPos, const AABB& targetBB) {
+	int seenHits = 0;
+	int seenTotal = 0;
+	for (int sx = 0; sx <= 1; ++sx) {
+		for (int sy = 0; sy <= 2; ++sy) {
+			for (int sz = 0; sz <= 1; ++sz) {
+				Vec3 samplePos(
+					targetBB.min.x + (targetBB.max.x - targetBB.min.x) * static_cast<float>(sx),
+					targetBB.min.y + (targetBB.max.y - targetBB.min.y) * (static_cast<float>(sy) * 0.5f),
+					targetBB.min.z + (targetBB.max.z - targetBB.min.z) * static_cast<float>(sz));
+				++seenTotal;
+				if (!region.clip(expPos, samplePos, false, true, 16, false).isHit()) {
+					++seenHits;
+				}
+			}
+		}
+	}
+	return (seenTotal > 0) ? (static_cast<float>(seenHits) / static_cast<float>(seenTotal)) : 1.0f;
+}
+
+void MobManager::applyExplosionDamage(const Vec3& expPos,
+                                      float radius,
+                                      float srcRadius,
+                                      BlockSource& region,
+                                      const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem,
+                                      int ignoreMobIndex) {
+	if (radius <= 0.0f) return;
+	const float diameter = 2.0f * radius;
+	for (size_t j = 0; j < mobs.size(); ++j) {
+		if (static_cast<int>(j) == ignoreMobIndex) continue;
+		WorldMobEntity& mob = mobs[j];
+		if (mob.isDying) continue;
+
+		// MCPE 1.0.2.1 Explosion::explode (0x00cfc0f1) & Entity::getRadius (0x00b25a0f)
+		float mobRadius = std::max(mob.halfWidth() * 2.0f, mob.height()) * 0.5f;
+		float dx = mob.pos.x - expPos.x;
+		float dy = mob.pos.y - expPos.y;
+		float dz = mob.pos.z - expPos.z;
+		float fullDist = std::sqrt(dx * dx + dy * dy + dz * dz);
+		float distAdj = std::max(0.0f, fullDist - mobRadius - srcRadius);
+		float distRatio = distAdj / diameter;
+		if (distRatio > 1.0f) continue;
+
+		float seenPercent = calcExplosionSeenPercent(region, expPos, mob.getAABB());
+		float impact = (1.0f - distRatio) * seenPercent;
+		int expDmg = static_cast<int>((impact * impact + impact) * (8.0f * radius) + 1.0f);
+
+		if (expDmg > 0) {
+			bool wasInIframes = (mob.hurtTimer > 0.0f);
+			int deltaDmg = expDmg;
+			bool applyHit = true;
+			if (wasInIframes) {
+				if (expDmg <= mob.lastHurt) {
+					applyHit = false;
+				} else {
+					deltaDmg = expDmg - mob.lastHurt;
+					mob.lastHurt = expDmg;
+				}
+			} else {
+				mob.lastHurt = expDmg;
+				mob.hurtTimer = 0.50f;
+				mob.walkSpeedVis = 1.5f;
+			}
+
+			if (applyHit) {
+				mob.health = std::max(0, mob.health - deltaDmg);
+				if (!mob.isHostile()) {
+					mob.panicTimer = 3.0f;
+					mob.inLoveTimer = 0.0f;
+					mob.breedProgress = 0.0f;
+					mob.eatTimer = 0.0f;
+					mob.aiTimer = 0.0f;
+				}
+				if (mob.health <= 0) {
+					mob.isDying = true;
+					mob.deathTimer = 0.0f;
+					mob.desiredSpeed = 0.0f;
+					playMobHurtOrDeathSound(mob, true);
+					spawnDropsForMob(mob, onDropItem);
+				} else if (!wasInIframes) {
+					playMobHurtOrDeathSound(mob, false);
+				}
+			}
+		}
+
+		// Explosion::explode push: delta * impact / |delta| (blocks/tick -> * 20 m/s in MobSystem)
+		if (fullDist > 0.0001f && impact > 0.0f) {
+			float invLen = 1.0f / fullDist;
+			mob.vel.x += dx * invLen * impact * 20.0f;
+			mob.vel.y += dy * invLen * impact * 20.0f;
+			mob.vel.z += dz * invLen * impact * 20.0f;
+			if (mob.vel.y > 0.1f) {
+				mob.onGround = false;
+			}
+		}
+	}
+}
+
 bool MobManager::dyeSheep(int index, int woolColor) {
 	if (index < 0 || index >= static_cast<int>(mobs.size())) return false;
 	WorldMobEntity& mob = mobs[static_cast<size_t>(index)];
@@ -1773,27 +1871,12 @@ void MobManager::update(float dt,
 						float distRatio = distAdj / (2.0f * R);
 						if (onDamagePlayer && distRatio <= 1.0f) {
 							// Explosion::explode (0x00cfc0f1): seenPercent + (impact^2 + impact) * (8*R) + 1
-							int seenHits = 0;
-							int seenTotal = 0;
-							for (int sx = 0; sx <= 1; ++sx) {
-								for (int sy = 0; sy <= 2; ++sy) {
-									for (int sz = 0; sz <= 1; ++sz) {
-										Vec3 samplePos(
-											playerBB.min.x + (playerBB.max.x - playerBB.min.x) * static_cast<float>(sx),
-											playerBB.min.y + (playerBB.max.y - playerBB.min.y) * (static_cast<float>(sy) * 0.5f),
-											playerBB.min.z + (playerBB.max.z - playerBB.min.z) * static_cast<float>(sz));
-										++seenTotal;
-										if (!region.clip(expPos, samplePos, false, true, 16, false).isHit()) {
-											++seenHits;
-										}
-									}
-								}
-							}
-							float seenPercent = (seenTotal > 0) ? (static_cast<float>(seenHits) / static_cast<float>(seenTotal)) : 1.0f;
+							float seenPercent = calcExplosionSeenPercent(region, expPos, playerBB);
 							float impact = (1.0f - distRatio) * seenPercent;
 							int expDmg = static_cast<int>((impact * impact + impact) * (8.0f * R) + 1.0f);
 							onDamagePlayer(expDmg, Vec3(dirX * 2.2f, 0.0f, dirZ * 2.2f), EntityDamageCause::EntityExplosion, true);
 						}
+						applyExplosionDamage(expPos, R, creeperRadius, region, onDropItem, static_cast<int>(i));
 						if (onExplosion) {
 							onExplosion(expPos, R);
 						}

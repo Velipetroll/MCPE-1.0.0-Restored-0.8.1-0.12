@@ -137,6 +137,15 @@ public:
 	               int kbBonus = 0,
 	               float attackerYawDeg = 0.0f);
 
+	static float calcExplosionSeenPercent(BlockSource& region, const Vec3& expPos, const AABB& targetBB);
+
+	void applyExplosionDamage(const Vec3& expPos,
+	                          float radius,
+	                          float srcRadius,
+	                          BlockSource& region,
+	                          const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem,
+	                          int ignoreMobIndex = -1);
+
 	bool shearSheep(int index,
 	                const std::function<void(const ItemInstance& item, const Vec3& pos)>& onDropItem);
 
