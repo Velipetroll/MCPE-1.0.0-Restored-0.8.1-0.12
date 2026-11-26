@@ -7020,6 +7020,7 @@ void renderThreadStuff()
 						static Random expRng;
 						SoundEngine::playIndividualEvent("explode", expPos.x, expPos.y, expPos.z);
 						ParticleSystem::spawnExplosion(expPos.x, expPos.y, expPos.z, radius, &c.getRegion());
+						ProjectileTntSystem::pushTntsFromExplosion(expPos, radius, 0.9f);
 						BlockSource& reg = c.getRegion();
 						int r = static_cast<int>(std::ceil(radius));
 						int cx = Math::floor(expPos.x);
@@ -7180,6 +7181,7 @@ void renderThreadStuff()
 									Vec3 dvel((tntRng.nextFloat() - 0.5f) * 2.4f, 3.0f, (tntRng.nextFloat() - 0.5f) * 2.4f);
 									spawnWorldItem(worldItems, dropItem, dropPos, dvel, 0.25f);
 								});
+							ProjectileTntSystem::pushTntsFromExplosion(tntPos, tntRadius, tntSrcRadius, static_cast<int>(ti));
 
 							float pdx = c.mPos.x - tntPos.x;
 							float pdy = c.mBB.min.y - tntPos.y;
@@ -7225,16 +7227,63 @@ void renderThreadStuff()
 							tnts.pop_back();
 							continue;
 						}
-						t.vy -= 18.0f * clampedDt;
-						float ny = t.y + t.vy * clampedDt;
-						if (reg.isSolidBlockingBlock(BlockPos(Math::floor(t.x), Math::floor(ny), Math::floor(t.z)))) {
-							t.vy = 0.0f;
-							t.vx *= 0.7f;
-							t.vz *= 0.7f;
-						} else {
-							t.x += t.vx * clampedDt;
-							t.y = ny;
-							t.z += t.vz * clampedDt;
+						// MCPE 1.0.2.1 PrimedTnt::normalTick (0x00b7d168):
+						// Hitbox 0.98 x 0.98 (halfW = 0.49), gravity -0.04 b/tick^2 (-16 b/s^2),
+						// AABB Y->X->Z clipCollide, air drag 0.98/tick, ground friction 0.7/tick + bounce -0.5*vy
+						t.vy -= 16.0f * clampedDt;
+						float dx = t.vx * clampedDt;
+						float dy = t.vy * clampedDt;
+						float dz = t.vz * clampedDt;
+						float origDx = dx, origDy = dy, origDz = dz;
+						constexpr float tntHalfW = 0.49f;
+						constexpr float tntHeight = 0.98f;
+						AABB tntBB(t.x - tntHalfW, t.y, t.z - tntHalfW,
+						           t.x + tntHalfW, t.y + tntHeight, t.z + tntHalfW);
+						std::vector<AABB>& tntBoxes = reg.fetchCollisionShapes(
+							reg, tntBB.expanded(Vec3(dx, dy, dz)), nullptr, false, nullptr);
+						for (const auto& box : tntBoxes) {
+							dy = box.clipYCollide(tntBB, dy);
+						}
+						tntBB.move(0.0f, dy, 0.0f);
+						for (const auto& box : tntBoxes) {
+							dx = box.clipXCollide(tntBB, dx);
+						}
+						tntBB.move(dx, 0.0f, 0.0f);
+						for (const auto& box : tntBoxes) {
+							dz = box.clipZCollide(tntBB, dz);
+						}
+						tntBB.move(0.0f, 0.0f, dz);
+
+						t.x = (tntBB.min.x + tntBB.max.x) * 0.5f;
+						t.y = tntBB.min.y;
+						t.z = (tntBB.min.z + tntBB.max.z) * 0.5f;
+						t.onGround = (origDy != dy && origDy < 0.0f);
+
+						float airDrag = std::pow(0.98f, clampedDt * 20.0f);
+						t.vx *= airDrag;
+						t.vy *= airDrag;
+						t.vz *= airDrag;
+
+						if (origDx != dx) t.vx = 0.0f;
+						if (origDz != dz) t.vz = 0.0f;
+						if (origDy != dy) {
+							if (origDy < 0.0f) {
+								float bounceVy = -t.vy * 0.5f;
+								t.vy = (bounceVy > 0.2f) ? bounceVy : 0.0f;
+							} else {
+								t.vy = 0.0f;
+							}
+						}
+						if (t.onGround) {
+							float groundFriction = std::pow(0.7f, clampedDt * 20.0f);
+							t.vx *= groundFriction;
+							t.vz *= groundFriction;
+						}
+
+						t.smokeAccum += clampedDt;
+						while (t.smokeAccum >= 0.05f) {
+							t.smokeAccum -= 0.05f;
+							ParticleSystem::spawnSmoke(t.x, t.y + 0.5f, t.z, 0.0f, 0.0f, 0.0f, 100, &reg);
 						}
 						++ti;
 					}
@@ -7967,7 +8016,7 @@ void renderThreadStuff()
 			glLoadMatrixf(&view[0][0]);
 			ParticleSystem::render(c.yaw, c.pitch, &texgroup);
 			ProjectileTntSystem::renderArrows();
-			ProjectileTntSystem::renderTnts();
+			ProjectileTntSystem::renderTnts(c.getRegion(), skyInfo.sunFactor);
 			PaintingSystem::renderPaintings(c.getRegion());
 			MinecartSystem::renderAll(c.getRegion(), minecartAlpha, skyInfo.sunFactor);
 			for (const auto& fb : sFallingBlocks) {
