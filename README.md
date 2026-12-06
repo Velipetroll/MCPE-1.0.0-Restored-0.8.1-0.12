@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="Minecraft Pocket Edition" width="548">
+</p>
+
 # Minecraft Pocket Edition 1.0.2.0 Code Restoration
 
 ![In-game gameplay](docs/images/ingame.png)
@@ -7,6 +11,10 @@ This project aims to restore leaked MCPE 1.0.2.0 code from Minecraft Dungeons to
 ---
 
 ## Screenshots & Gallery
+
+| MCPE 1.0.2.1 JSON-UI Title Screen | The End & Ender Dragon Boss Fight |
+| :---: | :---: |
+| ![MCPE 1.0.2.1 JSON-UI Title Screen](docs/images/newgui.png) | ![The End & Ender Dragon Boss Fight](docs/images/screenshot-end2.png) |
 
 | In-Game View (Post-implementation of 0.8.1-0.12 code) | Main Menu / UI (Post-implementation of 0.8.1-0.12 code) |
 | :---: | :---: |
