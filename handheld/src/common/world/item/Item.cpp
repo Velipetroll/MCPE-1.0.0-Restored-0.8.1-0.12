@@ -8,17 +8,12 @@
 #include "world/item/Item.h"
 
 #include "world/item/ItemCategory.h"
+#include "world/item/ItemEnums.h"
 #include "world/level/block/Block.h"
-// #include "world/item/ItemInstance.h"
 #include "util/StringUtils.h"
-// #include "world/item/MinecartItem.h"
-// #include "world/item/SkullItem.h"
-// #include "world/entity/item/Minecart.h"
-// #include "world/entity/item/MinecartChest.h"
-#include "world/item/ItemCategory.h"
+#include "world/item/MinecartItem.h"
+#include "world/item/SkullItem.h"
 #include "world/item/ItemInstance.h"
-#include "world/level/block/Block.h"
-#include "world/item/Item.h"
 #include "world/level/block/WoodBlock.h"
 #include "world/level/block/WallBlock.h"
 #include "world/level/block/StoneSlabBlock.h"
@@ -26,101 +21,91 @@
 #include "world/level/block/PrismarineBlock.h"
 #include "world/level/block/SeaLanternBlock.h"
 #include "world/level/block/TallGrass.h"
-// #include "world/item/DyePowderItem.h"
+#include "world/item/DyePowderItem.h"
 #include "world/level/block/OldLogBlock.h"
 #include "world/level/block/NewLogBlock.h"
 #include "world/level/block/DirtBlock.h"
 #include "world/level/block/SandBlock.h"
 #include "world/level/block/RepeaterBlock.h"
 #include "world/level/block/SpongeBlock.h"
-// #include "world/entity/player/PlayerInventoryProxy.h"
 #include "world/entity/EntityClassTree.h"
+#include "world/entity/Mob.h"
 #ifdef TAC_RENDER_SERVER_FIX
 #include "client/renderer/texture/TextureAtlas.h"
 #endif
-// #include "world/item/BoatItem.h"
-// #include "world/effect/MobEffect.h"
-// #include "world/level/block/entity/SkullBlockEntity.h"
-// #include "world/item/enchanting/Enchant.h"
+#include "world/item/BoatItem.h"
+#include "world/effect/MobEffect.h"
 #include "nbt/NbtIo.h"
+#include "nbt/ListTag.h"
 #include "util/StringByteOutput.h"
 #include "util/StringByteInput.h"
-// #include "world/item/EnchantedBookItem.h"
-// #include "world/item/ExperiencePotionItem.h"
-// #include "world/item/FireChargeItem.h"
+#include "world/item/EnchantedBookItem.h"
+#include "world/item/ExperiencePotionItem.h"
+#include "world/item/FireChargeItem.h"
 #include "world/level/block/AnvilBlock.h"
-// #include "world/item/alchemy/Potion.h"
-// #include "world/item/CarrotOnAStickItem.h"
+#include "world/item/alchemy/Potion.h"
+#include "world/item/CarrotOnAStickItem.h"
 #include "util/ColorFormat.h"
 #include "Core/Utility/EnumCast.h"
 #include "util/DataIO.h"
 #include "Core/Resource/ResourceHelper.h"
-// #include "resources/ResourcePackManager.h"
 
-// #include "Core/Math/MathUtility.h"
+#include "world/item/BlockItem.h"
+#include "world/item/BedItem.h"
+#include "world/item/CoalItem.h"
+#include "world/item/DoorItem.h"
+#include "world/item/EggItem.h"
+#include "world/item/ArrowItem.h"
+#include "world/item/FlintAndSteelItem.h"
+#include "world/item/SnowballItem.h"
+#include "world/item/BlockPlanterItem.h"
 
-#include "world/item/Item.h"
-// #include "world/item/BedItem.h"
-// #include "world/item/CoalItem.h"
-// #include "world/item/DoorItem.h"
-// #include "world/item/EggItem.h"
-// #include "world/item/ArrowItem.h"
-// #include "world/item/FlintAndSteelItem.h"
-// #include "world/item/SnowballItem.h"
-// #include "world/item/BlockPlanterItem.h"
-// 
-// #include "world/item/AuxDataBlockItem.h"
-// #include "world/item/ClothBlockItem.h"
-// #include "world/item/DyePowderItem.h"
-// #include "world/item/LeafBlockItem.h"
-// #include "world/item/StoneSlabBlockItem.h"
-// 
-// #include "world/item/ArmorItem.h"
-// #include "world/item/BowItem.h"
-// #include "world/item/FishingRodItem.h"
-// #include "world/item/DiggerItem.h"
-// #include "world/item/HatchetItem.h"
-// #include "world/item/HoeItem.h"
-// #include "world/item/HorseArmorItem.h"
-// #include "world/item/PickaxeItem.h"
-// #include "world/item/ShovelItem.h"
-// #include "world/item/ShearsItem.h"
-// #include "world/item/WeaponItem.h"
-// 
-// #include "world/item/MobPlacerItem.h"
-// 
-// #include "world/item/HangingEntityItem.h"
-// #include "world/item/SignItem.h"
-// #include "world/item/BucketItem.h"
-// 
-// #include "world/item/ClockItem.h"
-// #include "world/item/CompassItem.h"
-// 
-// #include "world/item/BottleItem.h"
-// #include "world/item/PotionItem.h"
-// #include "world/item/SplashPotionItem.h"
-// #include "world/item/LingeringPotionItem.h"
-// #include "world/item/WaterlilyBlockItem.h"
-// #include "world/item/SaplingBlockItem.h"
-// #include "world/level/block/WoodSlabBlock.h"
-// #include "world/item/TopSnowBlockItem.h"
-// #include "world/item/RedStoneDustItem.h"
-// #include "world/item/EnderpearlItem.h"
-// #include "world/item/EnderEyeItem.h"
-// #include "world/item/EndCrystalItem.h"
-// #include "world/item/PortfolioBookItem.h"
-// 
+#include "world/item/AuxDataBlockItem.h"
+#include "world/item/ClothBlockItem.h"
+#include "world/item/LeafBlockItem.h"
+#include "world/item/StoneSlabBlockItem.h"
+
+#include "world/item/ArmorItem.h"
+#include "world/item/BowItem.h"
+#include "world/item/FishingRodItem.h"
+#include "world/item/DiggerItem.h"
+#include "world/item/HatchetItem.h"
+#include "world/item/HoeItem.h"
+#include "world/item/HorseArmorItem.h"
+#include "world/item/PickaxeItem.h"
+#include "world/item/ShovelItem.h"
+#include "world/item/ShearsItem.h"
+#include "world/item/WeaponItem.h"
+
+#include "world/item/MobPlacerItem.h"
+
+#include "world/item/HangingEntityItem.h"
+#include "world/item/SignItem.h"
+#include "world/item/BucketItem.h"
+
+#include "world/item/ClockItem.h"
+#include "world/item/CompassItem.h"
+
+#include "world/item/BottleItem.h"
+#include "world/item/PotionItem.h"
+#include "world/item/SplashPotionItem.h"
+#include "world/item/LingeringPotionItem.h"
+#include "world/item/WaterlilyBlockItem.h"
+#include "world/item/SaplingBlockItem.h"
+#include "world/level/block/WoodSlabBlock.h"
+#include "world/item/TopSnowBlockItem.h"
+#include "world/item/RedStoneDustItem.h"
+#include "world/item/EnderpearlItem.h"
+#include "world/item/EnderEyeItem.h"
+#include "world/item/EndCrystalItem.h"
+
 #include "world/item/FoodItemComponent.h"
-// #include "world/item/SeedItemComponent.h"
-// #include "world/item/CameraItemComponent.h"
-// #include "platform/AppPlatform.h"
-// #include "world/item/MapItem.h"
-// #include "world/item/EmptyMapItem.h"
+#include "world/item/SeedItemComponent.h"
+#include "world/item/MapItem.h"
+#include "world/item/EmptyMapItem.h"
 #include "world/item/ChorusFruit.h"
-// #include "world/item/LeadItem.h"
-// #include "world/item/ChalkboardItem.h"
-// #include "world/level/block/entity/ChalkboardBlockEntity.h"
-// #include "world/level/block/MonsterEggBlock.h"
+#include "world/item/LeadItem.h"
+#include "world/level/block/MonsterEggBlock.h"
 // 
 // #include "world/entity/components/BoostableComponent.h"
 
@@ -489,7 +474,7 @@ bool Item::initServer(Json::Value & data)
 		if (mFoodComponent && mUseAnim == UseAnimation::None) {
 			mUseAnim = UseAnimation::Eat;
 		}
-// 		mSeedComponent = registerComponent<SeedItemComponent>(*this, data, "seed");
+		mSeedComponent = registerComponent<SeedItemComponent>(*this, data, "seed");
 // 		mCameraComponent = registerComponent<CameraItemComponent>(*this, data, "camera");
 	}
 
@@ -502,14 +487,14 @@ bool Item::initClient(Json::Value & data, Json::Value & offsetsList)
 		// Icon Texture
 		std::string icon_name = data["icon"].asString("");
 		int icon_varient = itemVarientFromString(data["icon_varient"].asString(""));
-		if (!icon_name.empty()) {
+		if (!icon_name.empty() && mItemTextureAtlas) {
 			// note that this can be null in the event of 3d items
 			mIconTexture = &mItemTextureAtlas->getTextureItem(icon_name)[icon_varient];
 		}
 
 		// Icon Atlas
 		std::string iconAtlasName = data["icon_atlas"].asString("");
-		if (!iconAtlasName.empty()) {
+		if (!iconAtlasName.empty() && mItemTextureAtlas) {
 			// note that this can be null in the event of 3d items
 			mIconAtlas = &mItemTextureAtlas->getTextureItem(iconAtlasName);
 		}
@@ -584,6 +569,10 @@ bool Item::initClient(Json::Value & data, Json::Value & offsetsList)
 #endif
 /*static*/
 void Item::registerItems() {
+	if (Item::mApple != nullptr) {
+		return;
+	}
+	Potion::initPotions();
 	// Set static pointers
 	Item::mApple = &registerItem<Item>("apple", 4);
 	Item::mApple_gold = &registerItem<Item>("golden_apple", 66);
@@ -628,192 +617,183 @@ void Item::registerItems() {
 	Item::mNether_wart = &registerItem<Item>("nether_wart", 116);
 	Item::mSeeds_beetroot = &registerItem<Item>("beetroot_seeds", 202);
 
-// 	Item::mShovel_iron = &registerItem<ShovelItem>("iron_shovel", 0, Tier::IRON);
-// 	Item::mPickAxe_iron = &registerItem<PickaxeItem>("iron_pickaxe", 1, Tier::IRON);
-// 	Item::mHatchet_iron = &registerItem<HatchetItem>("iron_axe", 2, Tier::IRON);
-// 	Item::mFlintAndSteel = &registerItem<FlintAndSteelItem>("flint_and_steel", 3);
-// 
-// 	Item::mBow = &registerItem<BowItem>("bow", 5);
-// 	Item::mArrow = &registerItem<ArrowItem>("arrow", 6);
-// 	Item::mCoal = &registerItem<CoalItem>("coal", 7);
-// 	Item::mDiamond = &registerItem<Item>("diamond", 8);
-// 	Item::mIronIngot = &registerItem<Item>("iron_ingot", 9);
-// 	Item::mGoldIngot = &registerItem<Item>("gold_ingot", 10);
-// 	Item::mSword_iron = &registerItem<WeaponItem>("iron_sword", 11, Tier::IRON);
-// 	Item::mSword_wood = &registerItem<WeaponItem>("wooden_sword", 12, Tier::WOOD);
-// 	Item::mShovel_wood = &registerItem<ShovelItem>("wooden_shovel", 13, Tier::WOOD);
-// 	Item::mPickAxe_wood = &registerItem<PickaxeItem>("wooden_pickaxe", 14, Tier::WOOD);
-// 	Item::mHatchet_wood = &registerItem<HatchetItem>("wooden_axe", 15, Tier::WOOD);
-// 	Item::mSword_stone = &registerItem<WeaponItem>("stone_sword", 16, Tier::STONE);
-// 	Item::mShovel_stone = &registerItem<ShovelItem>("stone_shovel", 17, Tier::STONE);
-// 	Item::mPickAxe_stone = &registerItem<PickaxeItem>("stone_pickaxe", 18, Tier::STONE);
-// 	Item::mHatchet_stone = &registerItem<HatchetItem>("stone_axe", 19, Tier::STONE);
-// 	Item::mSword_diamond = &registerItem<WeaponItem>("diamond_sword", 20, Tier::DIAMOND);
-// 	Item::mShovel_diamond = &registerItem<ShovelItem>("diamond_shovel", 21, Tier::DIAMOND);
-// 	Item::mPickAxe_diamond = &registerItem<PickaxeItem>("diamond_pickaxe", 22, Tier::DIAMOND);
-// 	Item::mHatchet_diamond = &registerItem<HatchetItem>("diamond_axe", 23, Tier::DIAMOND);
-// 	Item::mStick = &registerItem<Item>("stick", 24).setHandEquipped();
+	Item::mShovel_iron = &registerItem<ShovelItem>("iron_shovel", 0, Tier::IRON);
+	Item::mPickAxe_iron = &registerItem<PickaxeItem>("iron_pickaxe", 1, Tier::IRON);
+	Item::mHatchet_iron = &registerItem<HatchetItem>("iron_axe", 2, Tier::IRON);
+	Item::mFlintAndSteel = &registerItem<FlintAndSteelItem>("flint_and_steel", 3);
+
+	Item::mBow = &registerItem<BowItem>("bow", 5);
+	Item::mArrow = &registerItem<ArrowItem>("arrow", 6);
+	Item::mCoal = &registerItem<CoalItem>("coal", 7);
+	Item::mDiamond = &registerItem<Item>("diamond", 8);
+	Item::mIronIngot = &registerItem<Item>("iron_ingot", 9);
+	Item::mGoldIngot = &registerItem<Item>("gold_ingot", 10);
+	Item::mSword_iron = &registerItem<WeaponItem>("iron_sword", 11, Tier::IRON);
+	Item::mSword_wood = &registerItem<WeaponItem>("wooden_sword", 12, Tier::WOOD);
+	Item::mShovel_wood = &registerItem<ShovelItem>("wooden_shovel", 13, Tier::WOOD);
+	Item::mPickAxe_wood = &registerItem<PickaxeItem>("wooden_pickaxe", 14, Tier::WOOD);
+	Item::mHatchet_wood = &registerItem<HatchetItem>("wooden_axe", 15, Tier::WOOD);
+	Item::mSword_stone = &registerItem<WeaponItem>("stone_sword", 16, Tier::STONE);
+	Item::mShovel_stone = &registerItem<ShovelItem>("stone_shovel", 17, Tier::STONE);
+	Item::mPickAxe_stone = &registerItem<PickaxeItem>("stone_pickaxe", 18, Tier::STONE);
+	Item::mHatchet_stone = &registerItem<HatchetItem>("stone_axe", 19, Tier::STONE);
+	Item::mSword_diamond = &registerItem<WeaponItem>("diamond_sword", 20, Tier::DIAMOND);
+	Item::mShovel_diamond = &registerItem<ShovelItem>("diamond_shovel", 21, Tier::DIAMOND);
+	Item::mPickAxe_diamond = &registerItem<PickaxeItem>("diamond_pickaxe", 22, Tier::DIAMOND);
+	Item::mHatchet_diamond = &registerItem<HatchetItem>("diamond_axe", 23, Tier::DIAMOND);
+	Item::mStick = &registerItem<Item>("stick", 24).setHandEquipped();
 	Item::mBowl = &registerItem<Item>("bowl", 25);
-// 
-// 	Item::mSword_gold = &registerItem<WeaponItem>("golden_sword", 27, Tier::GOLD);
-// 	Item::mShovel_gold = &registerItem<ShovelItem>("golden_shovel", 28, Tier::GOLD);
-// 	Item::mPickAxe_gold = &registerItem<PickaxeItem>("golden_pickaxe", 29, Tier::GOLD);
-// 	Item::mHatchet_gold = &registerItem<HatchetItem>("golden_axe", 30, Tier::GOLD);
-// 	Item::mString = &registerItem<BlockPlanterItem>("string", 31, Block::mTripwire);
-// 	Item::mFeather = &registerItem<Item>("feather", 32);
-// 	Item::mSulphur = &registerItem<Item>("gunpowder", 33);
-// 	Item::mHoe_wood = &registerItem<HoeItem>("wooden_hoe", 34, Tier::WOOD);
-// 	Item::mHoe_stone = &registerItem<HoeItem>("stone_hoe", 35, Tier::STONE);
-// 	Item::mHoe_iron = &registerItem<HoeItem>("iron_hoe", 36, Tier::IRON);
-// 	Item::mHoe_diamond = &registerItem<HoeItem>("diamond_hoe", 37, Tier::DIAMOND);
-// 	Item::mHoe_gold = &registerItem<HoeItem>("golden_hoe", 38, Tier::GOLD);
-// 	Item::mWheat = &registerItem<Item>("wheat", 40);
-// 
-// 	Item::mHelmet_cloth = &registerItem<ArmorItem>("leather_helmet", 42, ArmorItem::CLOTH, 0, ArmorSlot::Head);
-// 	Item::mChestplate_cloth = &registerItem<ArmorItem>("leather_chestplate", 43, ArmorItem::CLOTH, 0, ArmorSlot::Torso);
-// 	Item::mLeggings_cloth = &registerItem<ArmorItem>("leather_leggings", 44, ArmorItem::CLOTH, 0, ArmorSlot::Legs);
-// 	Item::mBoots_cloth = &registerItem<ArmorItem>("leather_boots", 45, ArmorItem::CLOTH, 0, ArmorSlot::Feet);
-// 
-// 	Item::mHelmet_chain = &registerItem<ArmorItem>("chainmail_helmet", 46, ArmorItem::CHAIN, 1, ArmorSlot::Head);
-// 	Item::mChestplate_chain = &registerItem<ArmorItem>("chainmail_chestplate", 47, ArmorItem::CHAIN, 1, ArmorSlot::Torso);
-// 	Item::mLeggings_chain = &registerItem<ArmorItem>("chainmail_leggings", 48, ArmorItem::CHAIN, 1, ArmorSlot::Legs);
-// 	Item::mBoots_chain = &registerItem<ArmorItem>("chainmail_boots", 49, ArmorItem::CHAIN, 1, ArmorSlot::Feet);
-// 
-// 	Item::mHelmet_iron = &registerItem<ArmorItem>("iron_helmet", 50, ArmorItem::IRON, 2, ArmorSlot::Head);
-// 	Item::mChestplate_iron = &registerItem<ArmorItem>("iron_chestplate", 51, ArmorItem::IRON, 2, ArmorSlot::Torso);
-// 	Item::mLeggings_iron = &registerItem<ArmorItem>("iron_leggings", 52, ArmorItem::IRON, 2, ArmorSlot::Legs);
-// 	Item::mBoots_iron = &registerItem<ArmorItem>("iron_boots", 53, ArmorItem::IRON, 2, ArmorSlot::Feet);
-// 
-// 	Item::mHelmet_diamond = &registerItem<ArmorItem>("diamond_helmet", 54, ArmorItem::DIAMOND, 3, ArmorSlot::Head);
-// 	Item::mChestplate_diamond = &registerItem<ArmorItem>("diamond_chestplate", 55, ArmorItem::DIAMOND, 3, ArmorSlot::Torso);
-// 	Item::mLeggings_diamond = &registerItem<ArmorItem>("diamond_leggings", 56, ArmorItem::DIAMOND, 3, ArmorSlot::Legs);
-// 	Item::mBoots_diamond = &registerItem<ArmorItem>("diamond_boots", 57, ArmorItem::DIAMOND, 3, ArmorSlot::Feet);
-// 
-// 	Item::mHelmet_gold = &registerItem<ArmorItem>("golden_helmet", 58, ArmorItem::GOLD, 4, ArmorSlot::Head);
-// 	Item::mChestplate_gold = &registerItem<ArmorItem>("golden_chestplate", 59, ArmorItem::GOLD, 4, ArmorSlot::Torso);
-// 	Item::mLeggings_gold = &registerItem<ArmorItem>("golden_leggings", 60, ArmorItem::GOLD, 4, ArmorSlot::Legs);
-// 	Item::mBoots_gold = &registerItem<ArmorItem>("golden_boots", 61, ArmorItem::GOLD, 4, ArmorSlot::Feet);
-// 
-// 	Item::mFlint = &registerItem<Item>("flint", 62);
-// 	Item::mPainting = &registerItem<HangingEntityItem>("painting", 65, EntityType::Painting);
-// 
-// 	Item::mSign = &registerItem<SignItem>("sign", 67);
-// 	Item::mDoor_wood = &registerItem<DoorItem>("wooden_door", 68, Material::getMaterial(MaterialType::Wood), DoorBlock::OAK);
-// 	Item::mBucket = &registerItem<BucketItem>("bucket", 69); //Parity: Java has different buckets. Getting lava_bucket by name, for instance, will be an issue.
-// 
-// 	Item::mMinecart = &registerItem<MinecartItem>("minecart", 72, MinecartType::Rideable);
-// 
-// 	Item::mSaddle = &registerItem<Item>("saddle", 73).setMaxStackSize(1);;
-// 	Item::mDoor_iron = &registerItem<DoorItem>("iron_door", 74, Material::getMaterial(MaterialType::Metal), DoorBlock::IRON);
-// 	Item::mRedStone = &registerItem<RedStoneDustItem>("redstone", 75);
-// 	Item::mSnowBall = &registerItem<SnowballItem>("snowball", 76);
-// 
-// 	Item::mBoat = &registerItem<BoatItem>("boat", 77);
-// 
-// 	Item::mLeather = &registerItem<Item>("leather", 78);
-// 	//Item::milk = &registerItem<BucketItem>( 79, -1).setIcon(13,
-// 	// 4).setCategory(ItemCategory::FoodArmor).setDescriptionId("milk").setCraftingRemainingItem>( Item.bucket_empty);
-// 	Item::mBrick = &registerItem<Item>("brick", 80);
+
+	Item::mSword_gold = &registerItem<WeaponItem>("golden_sword", 27, Tier::GOLD);
+	Item::mShovel_gold = &registerItem<ShovelItem>("golden_shovel", 28, Tier::GOLD);
+	Item::mPickAxe_gold = &registerItem<PickaxeItem>("golden_pickaxe", 29, Tier::GOLD);
+	Item::mHatchet_gold = &registerItem<HatchetItem>("golden_axe", 30, Tier::GOLD);
+	Item::mString = &registerItem<BlockPlanterItem>("string", 31, Block::mTripwire);
+	Item::mFeather = &registerItem<Item>("feather", 32);
+	Item::mSulphur = &registerItem<Item>("gunpowder", 33);
+	Item::mHoe_wood = &registerItem<HoeItem>("wooden_hoe", 34, Tier::WOOD);
+	Item::mHoe_stone = &registerItem<HoeItem>("stone_hoe", 35, Tier::STONE);
+	Item::mHoe_iron = &registerItem<HoeItem>("iron_hoe", 36, Tier::IRON);
+	Item::mHoe_diamond = &registerItem<HoeItem>("diamond_hoe", 37, Tier::DIAMOND);
+	Item::mHoe_gold = &registerItem<HoeItem>("golden_hoe", 38, Tier::GOLD);
+	Item::mWheat = &registerItem<Item>("wheat", 40);
+
+	Item::mHelmet_cloth = &registerItem<ArmorItem>("leather_helmet", 42, ArmorItem::CLOTH, 0, ArmorSlot::Head);
+	Item::mChestplate_cloth = &registerItem<ArmorItem>("leather_chestplate", 43, ArmorItem::CLOTH, 0, ArmorSlot::Torso);
+	Item::mLeggings_cloth = &registerItem<ArmorItem>("leather_leggings", 44, ArmorItem::CLOTH, 0, ArmorSlot::Legs);
+	Item::mBoots_cloth = &registerItem<ArmorItem>("leather_boots", 45, ArmorItem::CLOTH, 0, ArmorSlot::Feet);
+
+	Item::mHelmet_chain = &registerItem<ArmorItem>("chainmail_helmet", 46, ArmorItem::CHAIN, 1, ArmorSlot::Head);
+	Item::mChestplate_chain = &registerItem<ArmorItem>("chainmail_chestplate", 47, ArmorItem::CHAIN, 1, ArmorSlot::Torso);
+	Item::mLeggings_chain = &registerItem<ArmorItem>("chainmail_leggings", 48, ArmorItem::CHAIN, 1, ArmorSlot::Legs);
+	Item::mBoots_chain = &registerItem<ArmorItem>("chainmail_boots", 49, ArmorItem::CHAIN, 1, ArmorSlot::Feet);
+
+	Item::mHelmet_iron = &registerItem<ArmorItem>("iron_helmet", 50, ArmorItem::IRON, 2, ArmorSlot::Head);
+	Item::mChestplate_iron = &registerItem<ArmorItem>("iron_chestplate", 51, ArmorItem::IRON, 2, ArmorSlot::Torso);
+	Item::mLeggings_iron = &registerItem<ArmorItem>("iron_leggings", 52, ArmorItem::IRON, 2, ArmorSlot::Legs);
+	Item::mBoots_iron = &registerItem<ArmorItem>("iron_boots", 53, ArmorItem::IRON, 2, ArmorSlot::Feet);
+
+	Item::mHelmet_diamond = &registerItem<ArmorItem>("diamond_helmet", 54, ArmorItem::DIAMOND, 3, ArmorSlot::Head);
+	Item::mChestplate_diamond = &registerItem<ArmorItem>("diamond_chestplate", 55, ArmorItem::DIAMOND, 3, ArmorSlot::Torso);
+	Item::mLeggings_diamond = &registerItem<ArmorItem>("diamond_leggings", 56, ArmorItem::DIAMOND, 3, ArmorSlot::Legs);
+	Item::mBoots_diamond = &registerItem<ArmorItem>("diamond_boots", 57, ArmorItem::DIAMOND, 3, ArmorSlot::Feet);
+
+	Item::mHelmet_gold = &registerItem<ArmorItem>("golden_helmet", 58, ArmorItem::GOLD, 4, ArmorSlot::Head);
+	Item::mChestplate_gold = &registerItem<ArmorItem>("golden_chestplate", 59, ArmorItem::GOLD, 4, ArmorSlot::Torso);
+	Item::mLeggings_gold = &registerItem<ArmorItem>("golden_leggings", 60, ArmorItem::GOLD, 4, ArmorSlot::Legs);
+	Item::mBoots_gold = &registerItem<ArmorItem>("golden_boots", 61, ArmorItem::GOLD, 4, ArmorSlot::Feet);
+
+	Item::mFlint = &registerItem<Item>("flint", 62);
+	Item::mPainting = &registerItem<HangingEntityItem>("painting", 65, EntityType::Painting);
+
+	Item::mSign = &registerItem<SignItem>("sign", 67);
+	Item::mDoor_wood = &registerItem<DoorItem>("wooden_door", 68, Material::getMaterial(MaterialType::Wood), DoorBlock::OAK);
+	Item::mBucket = &registerItem<BucketItem>("bucket", 69); //Parity: Java has different buckets. Getting lava_bucket by name, for instance, will be an issue.
+
+	Item::mMinecart = &registerItem<MinecartItem>("minecart", 72, MinecartType::Rideable);
+
+	Item::mSaddle = &registerItem<Item>("saddle", 73).setMaxStackSize(1);
+	Item::mDoor_iron = &registerItem<DoorItem>("iron_door", 74, Material::getMaterial(MaterialType::Metal), DoorBlock::IRON);
+	Item::mRedStone = &registerItem<RedStoneDustItem>("redstone", 75);
+	Item::mSnowBall = &registerItem<SnowballItem>("snowball", 76);
+
+	Item::mBoat = &registerItem<BoatItem>("boat", 77);
+
+	Item::mLeather = &registerItem<Item>("leather", 78);
+	//Item::milk = &registerItem<BucketItem>( 79, -1).setIcon(13,
+	// 4).setCategory(ItemCategory::FoodArmor).setDescriptionId("milk").setCraftingRemainingItem>( Item.bucket_empty);
+	Item::mBrick = &registerItem<Item>("brick", 80);
 	Item::mClay = &registerItem<Item>("clay_ball", 81);
-// 	Item::mReeds = &registerItem<BlockPlanterItem>("reeds", 82, Block::mReeds);
-// 	Item::mPaper = &registerItem<Item>("paper", 83);
-// 	Item::mBook = &registerItem<Item>("book", 84);
-// 	Item::mSlimeBall = &registerItem<Item>("slime_ball", 85);
-// 	Item::mChestMinecart = &registerItem<MinecartItem>("chest_minecart", 86, MinecartType::Chest);
-// 	//Item::mMinecart_furnace = &registerItem<MinecartItem>( 87, Minecart::FURNACE).setIcon(7,
-// 	// 10).setCategory(ItemCategory::Mechanisms).setDescriptionId("minecartFurnace");
-// 	Item::mEgg = &registerItem<EggItem>("egg", 88);
-// 	// Compass is currently not implemented, uses a lot of textures so lets wait with that
-// 	Item::mCompass = &registerItem<CompassItem>("compass", 89);
-// 	Item::mFishingRod = &registerItem<FishingRodItem>("fishing_rod", 90);
-// 
-// 	// The clock is the same as the compass, uses a lot of textures
-// 	Item::mClock = &registerItem<ClockItem>("clock", 91);
-// 	Item::mYellowDust = &registerItem<Item>("glowstone_dust", 92);
-// 
-// 	Item::mDye_powder = &registerItem<DyePowderItem>("dye", 95);
-// 	Item::mBone = &registerItem<Item>("bone", 96).setHandEquipped();
-// 	Item::mSugar = &registerItem<Item>("sugar", 97);
-// 	Item::mCake = &registerItem<BlockPlanterItem>("cake", 98, Block::mCake).setMaxStackSize(1);
-// 	Item::mBed = &registerItem<BedItem>("bed", 99).setMaxStackSize(1);
-// 	Item::mRepeater = &registerItem<BlockPlanterItem>("repeater", 100, Block::mUnpoweredRepeater);
-// 	//Item::mDiode = &registerItem<BlockPlanterItem>( 100, Block::diode_off).setIcon(6,
-// 	// 5).setCategory(ItemCategory::Mechanisms).setDescriptionId("repeater");
-// 	Item::mFilledMap = &registerItem<MapItem>();
-// 	Item::mShears = &registerItem<ShearsItem>("shears", 103);
-// 
-// 	Item::mEnderpearl = &registerItem<EnderpearlItem>("ender_pearl", 112);
-// 	Item::mBlazeRod = &registerItem<Item>("blaze_rod", 113);
-// 	Item::mGhast_tear = &registerItem<Item>("ghast_tear", 114);
-// 	Item::mGold_nugget = &registerItem<Item>("gold_nugget", 115);
-// 
-// 	Item::mPotion = &registerItem<PotionItem>("potion", 117);
-// 	Item::mGlass_bottle = &registerItem<BottleItem>("glass_bottle", 118);
-// 
-// 
-// 	Item::mFermented_spider_eye = &registerItem<Item>("fermented_spider_eye", 120);
-// 
-// 	Item::mBlazePowder = &registerItem<Item>("blaze_powder", 121);
-// 	Item::mMagma_cream = &registerItem<Item>("magma_cream", 122);
-// 	Item::mBrewing_stand = &registerItem<BlockPlanterItem>("brewing_stand", 123, Block::mBrewingStand);
-// 	Item::mCauldron = &registerItem<BlockPlanterItem>("cauldron", 124, Block::mCauldron);
-// 	Item::mEnderEye = &registerItem<EnderEyeItem>("ender_eye", 125);
-// 	Item::mSpeckled_melon = &registerItem<Item>("speckled_melon", 126);
-// 
-// 	Item::mMobPlacer = &registerItem<MonsterPlacerItem>("spawn_egg", 127);
-// 	Item::mExperiencePotionItem = &registerItem<ExperiencePotionItem>("experience_bottle", 128);
-// 
-// 	Item::mFireCharge = &registerItem<FireChargeItem>("fireball", 129);
-// 
-// 	Item::mEmerald = &registerItem<Item>("emerald", 132);
-// 	Item::mItemFrame = &registerItem<BlockPlanterItem>("frame", 133, Block::mItemFrame);
-// 	Item::mFlowerPot = &registerItem<BlockPlanterItem>("flower_pot", 134, Block::mFlowerPot);
-// 	Item::mEmptyMap = &registerItem<EmptyMapItem>();
-// 	Item::mSkull = &registerItem<SkullItem>("skull", 141);
-// 	Item::mCarrotOnAStick = &registerItem<CarrotOnAStickItem>("carrotOnAStick", 142);
-// 	Item::mNetherStar = &registerItem<Item>("netherStar", 143);
-// 	Item::mEnchanted_book = &registerItem<EnchantedBookItem>("enchanted_book", 147);
-// 	Item::mComparator = &registerItem<BlockPlanterItem>("comparator", 148, Block::mUnpoweredComparator);
-// 	Item::mNetherbrick = &registerItem<Item>("netherbrick", 149);
-// 	Item::mNetherQuartz = &registerItem<Item>("quartz", 150);
-// 	Item::mTNTMinecart = &registerItem<MinecartItem>("tnt_minecart", 151, MinecartType::TNT);
-// 	Item::mHopperMinecart = &registerItem<MinecartItem>("hopper_minecart", 152, MinecartType::Hopper);
-// 
-// 	Item::mHopper = &registerItem<BlockPlanterItem>("hopper", 154, Block::mHopper, true);
-// 
-// 	Item::mRabbitFoot = &registerItem<Item>("rabbit_foot", 158);
-// 	Item::mRabbitHide = &registerItem<Item>("rabbit_hide", 159);
-// 
-// 	Item::mLeatherHorseArmor = &registerItem<HorseArmorItem>("horsearmorleather", 160, 0, HorseArmorItem::HorseArmorTier::TIER_LEATHER).setMaxStackSize(1);
-// 	Item::mIronHorseArmor = &registerItem<HorseArmorItem>("horsearmoriron", 161, 1, HorseArmorItem::HorseArmorTier::TIER_IRON).setMaxStackSize(1);
-// 	Item::mGoldHorseArmor = &registerItem<HorseArmorItem>("horsearmorgold", 162, 2, HorseArmorItem::HorseArmorTier::TIER_GOLD).setMaxStackSize(1);
-// 	Item::mDiamondHorseArmor = &registerItem<HorseArmorItem>("horsearmordiamond", 163, 3, HorseArmorItem::HorseArmorTier::TIER_DIAMOND).setMaxStackSize(1);
-// 	//Item::mLead = &registerItem<LeadItem>("leash", 164)
-// 
-// 	//Item::mRecord_01 = &registerItem<RecordingItem>( 2000, "13")
-// 	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
-// 	//Item::mRecord_02 = &registerItem<RecordingItem>( 2001, "cat")
-// 	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
-// 	// Not implemented, using egg icon for now
-// 
-// 	Item::mLead = &registerItem<LeadItem>("lead", 164);
-// 	Item::mNameTag = &registerItem<Item>("nameTag", 165);
-// 
-// 	Item::mEndCrystal = &registerItem<EndCrystalItem>("end_crystal", 170);
-// 	Item::mDoor_spruce = &registerItem<DoorItem>("spruce_door", 171, Material::getMaterial(MaterialType::Wood), DoorBlock::SPRUCE);
-// 	Item::mDoor_birch = &registerItem<DoorItem>("birch_door", 172, Material::getMaterial(MaterialType::Wood), DoorBlock::BIRCH);
-// 	Item::mDoor_jungle = &registerItem<DoorItem>("jungle_door", 173, Material::getMaterial(MaterialType::Wood), DoorBlock::JUNGLE);
-// 	Item::mDoor_acacia = &registerItem<DoorItem>("acacia_door", 174, Material::getMaterial(MaterialType::Wood), DoorBlock::ACACIA);
-// 	Item::mDoor_darkoak = &registerItem<DoorItem>("dark_oak_door", 175, Material::getMaterial(MaterialType::Wood), DoorBlock::DARKOAK);
+	Item::mReeds = &registerItem<BlockPlanterItem>("reeds", 82, Block::mReeds);
+	Item::mPaper = &registerItem<Item>("paper", 83);
+	Item::mBook = &registerItem<Item>("book", 84);
+	Item::mSlimeBall = &registerItem<Item>("slime_ball", 85);
+	Item::mChestMinecart = &registerItem<MinecartItem>("chest_minecart", 86, MinecartType::Chest);
+	//Item::mMinecart_furnace = &registerItem<MinecartItem>( 87, Minecart::FURNACE).setIcon(7,
+	// 10).setCategory(ItemCategory::Mechanisms).setDescriptionId("minecartFurnace");
+	Item::mEgg = &registerItem<EggItem>("egg", 88);
+	Item::mCompass = &registerItem<CompassItem>("compass", 89);
+	Item::mFishingRod = &registerItem<FishingRodItem>("fishing_rod", 90);
+
+	Item::mClock = &registerItem<ClockItem>("clock", 91);
+	Item::mYellowDust = &registerItem<Item>("glowstone_dust", 92);
+
+	Item::mDye_powder = &registerItem<DyePowderItem>("dye", 95);
+	Item::mBone = &registerItem<Item>("bone", 96).setHandEquipped();
+	Item::mSugar = &registerItem<Item>("sugar", 97);
+	Item::mCake = &registerItem<BlockPlanterItem>("cake", 98, Block::mCake).setMaxStackSize(1);
+	Item::mBed = &registerItem<BedItem>("bed", 99).setMaxStackSize(1);
+	Item::mRepeater = &registerItem<BlockPlanterItem>("repeater", 100, Block::mUnpoweredRepeater, true);
+	//Item::mDiode = &registerItem<BlockPlanterItem>( 100, Block::diode_off).setIcon(6,
+	// 5).setCategory(ItemCategory::Mechanisms).setDescriptionId("repeater");
+	Item::mFilledMap = &registerItem<MapItem>();
+	Item::mShears = &registerItem<ShearsItem>("shears", 103);
+
+	Item::mEnderpearl = &registerItem<EnderpearlItem>("ender_pearl", 112);
+	Item::mBlazeRod = &registerItem<Item>("blaze_rod", 113);
+	Item::mGhast_tear = &registerItem<Item>("ghast_tear", 114);
+	Item::mGold_nugget = &registerItem<Item>("gold_nugget", 115);
+
+	Item::mPotion = &registerItem<PotionItem>("potion", 117);
+	Item::mGlass_bottle = &registerItem<BottleItem>("glass_bottle", 118);
+
+
+	Item::mFermented_spider_eye = &registerItem<Item>("fermented_spider_eye", 120);
+
+	Item::mBlazePowder = &registerItem<Item>("blaze_powder", 121);
+	Item::mMagma_cream = &registerItem<Item>("magma_cream", 122);
+	Item::mBrewing_stand = &registerItem<BlockPlanterItem>("brewing_stand", 123, Block::mBrewingStand);
+	Item::mCauldron = &registerItem<BlockPlanterItem>("cauldron", 124, Block::mCauldron);
+	Item::mEnderEye = &registerItem<EnderEyeItem>("ender_eye", 125);
+	Item::mSpeckled_melon = &registerItem<Item>("speckled_melon", 126);
+
+	Item::mMobPlacer = &registerItem<MonsterPlacerItem>("spawn_egg", 127);
+	Item::mExperiencePotionItem = &registerItem<ExperiencePotionItem>("experience_bottle", 128);
+
+	Item::mFireCharge = &registerItem<FireChargeItem>("fireball", 129);
+
+	Item::mEmerald = &registerItem<Item>("emerald", 132);
+	Item::mItemFrame = &registerItem<BlockPlanterItem>("frame", 133, Block::mItemFrame, true);
+	Item::mFlowerPot = &registerItem<BlockPlanterItem>("flower_pot", 134, Block::mFlowerPot);
+	Item::mEmptyMap = &registerItem<EmptyMapItem>();
+	Item::mSkull = &registerItem<SkullItem>("skull", 141);
+	Item::mCarrotOnAStick = &registerItem<CarrotOnAStickItem>("carrotOnAStick", 142);
+	Item::mNetherStar = &registerItem<Item>("netherStar", 143).setExplodable(false).setIsGlint(true).setShouldDespawn(false);
+	Item::mEnchanted_book = &registerItem<EnchantedBookItem>("enchanted_book", 147);
+	Item::mComparator = &registerItem<BlockPlanterItem>("comparator", 148, Block::mUnpoweredComparator, true);
+	Item::mNetherbrick = &registerItem<Item>("netherbrick", 149);
+	Item::mNetherQuartz = &registerItem<Item>("quartz", 150);
+	Item::mTNTMinecart = &registerItem<MinecartItem>("tnt_minecart", 151, MinecartType::TNT);
+	Item::mHopperMinecart = &registerItem<MinecartItem>("hopper_minecart", 152, MinecartType::Hopper);
+
+	Item::mHopper = &registerItem<BlockPlanterItem>("hopper", 154, Block::mHopper, true);
+
+	Item::mRabbitFoot = &registerItem<Item>("rabbit_foot", 158);
+	Item::mRabbitHide = &registerItem<Item>("rabbit_hide", 159);
+
+	Item::mLeatherHorseArmor = &registerItem<HorseArmorItem>("horsearmorleather", 160, 0, HorseArmorItem::HorseArmorTier::TIER_LEATHER).setMaxStackSize(1);
+	Item::mIronHorseArmor = &registerItem<HorseArmorItem>("horsearmoriron", 161, 1, HorseArmorItem::HorseArmorTier::TIER_IRON).setMaxStackSize(1);
+	Item::mGoldHorseArmor = &registerItem<HorseArmorItem>("horsearmorgold", 162, 2, HorseArmorItem::HorseArmorTier::TIER_GOLD).setMaxStackSize(1);
+	Item::mDiamondHorseArmor = &registerItem<HorseArmorItem>("horsearmordiamond", 163, 3, HorseArmorItem::HorseArmorTier::TIER_DIAMOND).setMaxStackSize(1);
+
+	Item::mLead = &registerItem<LeadItem>("lead", 164);
+	Item::mNameTag = &registerItem<Item>("nameTag", 165);
+
+	Item::mEndCrystal = &registerItem<EndCrystalItem>("end_crystal", 170);
+	Item::mDoor_spruce = &registerItem<DoorItem>("spruce_door", 171, Material::getMaterial(MaterialType::Wood), DoorBlock::SPRUCE);
+	Item::mDoor_birch = &registerItem<DoorItem>("birch_door", 172, Material::getMaterial(MaterialType::Wood), DoorBlock::BIRCH);
+	Item::mDoor_jungle = &registerItem<DoorItem>("jungle_door", 173, Material::getMaterial(MaterialType::Wood), DoorBlock::JUNGLE);
+	Item::mDoor_acacia = &registerItem<DoorItem>("acacia_door", 174, Material::getMaterial(MaterialType::Wood), DoorBlock::ACACIA);
+	Item::mDoor_darkoak = &registerItem<DoorItem>("dark_oak_door", 175, Material::getMaterial(MaterialType::Wood), DoorBlock::DARKOAK);
 	Item::mChorusFruit = &registerItem<ChorusFruit>("chorus_fruit", 176);
 	Item::mChorusFruitPopped = &registerItem<Item>("chorus_fruit_popped", 177);
-// 
-// 	Item::mDragon_breath = &registerItem<Item>("dragon_breath", 181);
-// 	Item::mSplash_potion = &registerItem<SplashPotionItem>("splash_potion", 182);
-// 	
-// 	Item::mLingering_potion = &registerItem<LingeringPotionItem>("lingering_potion", 185);
-// 	
-// 	Item::mElytra = &registerItem<ArmorItem>("elytra", 188, ArmorItem::ELYTRA, ArmorItem::TIER_ELYTRA, ArmorSlot::Torso);
+
+	Item::mDragon_breath = &registerItem<Item>("dragon_breath", 181);
+	Item::mSplash_potion = &registerItem<SplashPotionItem>("splash_potion", 182);
+
+	Item::mLingering_potion = &registerItem<LingeringPotionItem>("lingering_potion", 185);
+
+	Item::mElytra = &registerItem<ArmorItem>("elytra", 188, ArmorItem::ELYTRA, ArmorItem::TIER_ELYTRA, ArmorSlot::Torso);
 
 	Item::mPrismarineShard = &registerItem<Item>("prismarine_shard", 153);
 	Item::mPrismarineCrystals = &registerItem<Item>("prismarine_crystals", 166);
@@ -880,241 +860,266 @@ void Item::initServerData() {
 
 void Item::initClientData() {
 
-// 	int wood(0), stone(1), iron(2), gold(3), diamond(4);
-// 
-// 	Item::mShovel_iron->setIcon("shovel", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mPickAxe_iron->setIcon("pickaxe", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHatchet_iron->setIcon("axe", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mFlintAndSteel->setIcon("flint_and_steel").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mBow->setIcon("bow_standby").setCategory(CreativeItemCategory::Tools);
-// 	Item::mArrow->setIcon("arrow").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mCoal->setIcon("coal").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mDiamond->setIcon("diamond").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mIronIngot->setIcon("iron_ingot").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mGoldIngot->setIcon("gold_ingot").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSword_iron->setIcon("sword", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mSword_wood->setIcon("sword", wood).setCategory(CreativeItemCategory::Tools);
-// 	Item::mShovel_wood->setIcon("shovel", wood).setCategory(CreativeItemCategory::Tools);
-// 	Item::mPickAxe_wood->setIcon("pickaxe", wood).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHatchet_wood->setIcon("axe", wood).setCategory(CreativeItemCategory::Tools);
-// 	Item::mSword_stone->setIcon("sword", stone).setCategory(CreativeItemCategory::Tools);
-// 	Item::mShovel_stone->setIcon("shovel", stone).setCategory(CreativeItemCategory::Tools);
-// 	Item::mPickAxe_stone->setIcon("pickaxe", stone).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHatchet_stone->setIcon("axe", stone).setCategory(CreativeItemCategory::Tools);
-// 	Item::mSword_diamond->setIcon("sword", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mShovel_diamond->setIcon("shovel", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mPickAxe_diamond->setIcon("pickaxe", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHatchet_diamond->setIcon("axe", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mStick->setIcon("stick").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mBowl->setIcon("bowl").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mSword_gold->setIcon("sword", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mShovel_gold->setIcon("shovel", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mPickAxe_gold->setIcon("pickaxe", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHatchet_gold->setIcon("axe", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mString->setIcon("string").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mFeather->setIcon("feather").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSulphur->setIcon("gunpowder").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mHoe_wood->setIcon("hoe", wood).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHoe_stone->setIcon("hoe", stone).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHoe_iron->setIcon("hoe", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHoe_diamond->setIcon("hoe", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mHoe_gold->setIcon("hoe", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mWheat->setIcon("wheat").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	int cloth(0), chain(1);
-// 
-// 	Item::mHelmet_cloth->setIcon("helmet", cloth).setCategory(CreativeItemCategory::Tools);
-// 	Item::mChestplate_cloth->setIcon("chestplate", cloth).setCategory(CreativeItemCategory::Tools);
-// 	Item::mLeggings_cloth->setIcon("leggings", cloth).setCategory(CreativeItemCategory::Tools);
-// 	Item::mBoots_cloth->setIcon("boots", cloth).setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mHelmet_chain->setIcon("helmet", chain).setCategory(CreativeItemCategory::Tools);
-// 	Item::mChestplate_chain->setIcon("chestplate", chain).setCategory(CreativeItemCategory::Tools);
-// 	Item::mLeggings_chain->setIcon("leggings", chain).setCategory(CreativeItemCategory::Tools);
-// 	Item::mBoots_chain->setIcon("boots", chain).setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mHelmet_iron->setIcon("helmet", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mChestplate_iron->setIcon("chestplate", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mLeggings_iron->setIcon("leggings", iron).setCategory(CreativeItemCategory::Tools);
-// 	Item::mBoots_iron->setIcon("boots", iron).setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mHelmet_diamond->setIcon("helmet", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mChestplate_diamond->setIcon("chestplate", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mLeggings_diamond->setIcon("leggings", diamond).setCategory(CreativeItemCategory::Tools);
-// 	Item::mBoots_diamond->setIcon("boots", diamond).setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mHelmet_gold->setIcon("helmet", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mChestplate_gold->setIcon("chestplate", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mLeggings_gold->setIcon("leggings", gold).setCategory(CreativeItemCategory::Tools);
-// 	Item::mBoots_gold->setIcon("boots", gold).setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mFlint->setIcon("flint").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mPainting->setIcon("painting").setCategory(CreativeItemCategory::Decorations);
-// 
-// 	Item::mSign->setIcon("sign").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_wood->setIcon("wooden_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mBucket->setIcon("bucket").setCategory(CreativeItemCategory::Tools); //Parity: Java has different buckets. Getting lava_bucket by name, for instance, will be an issue.
-// 
-// 	Item::mMinecart->setIcon("minecart_normal").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mSaddle->setIcon("saddle").setCategory(CreativeItemCategory::Tools);
-// 	Item::mDoor_iron->setIcon("iron_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mRedStone->setIcon("redstone_dust").setCategory(CreativeItemCategory::Tools);
-// 	Item::mSnowBall->setIcon("snowball").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mBoat->setIcon("boat").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mLeather->setIcon("leather").setCategory(CreativeItemCategory::Miscellaneous);
-// 	//Item::milk = &registerItem<BucketItem>( 79, -1).setIcon(13,
-// 	// 4).setCategory(ItemCategory::FoodArmor).setDescriptionId("milk").setCraftingRemainingItem>( Item.bucket_empty);
-// 	Item::mBrick->setIcon("brick").setCategory(CreativeItemCategory::Miscellaneous);
+	int wood(0), stone(1), iron(2), gold(3), diamond(4);
+
+	Item::mShovel_iron->setIcon("shovel", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mPickAxe_iron->setIcon("pickaxe", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mHatchet_iron->setIcon("axe", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mFlintAndSteel->setIcon("flint_and_steel").setCategory(CreativeItemCategory::Tools);
+
+	Item::mBow->setIcon("bow_standby").setCategory(CreativeItemCategory::Tools);
+	Item::mArrow->setIcon("arrow").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mCoal->setIcon("coal").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mDiamond->setIcon("diamond").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mIronIngot->setIcon("iron_ingot").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mGoldIngot->setIcon("gold_ingot").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSword_iron->setIcon("sword", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mSword_wood->setIcon("sword", wood).setCategory(CreativeItemCategory::Tools);
+	Item::mShovel_wood->setIcon("shovel", wood).setCategory(CreativeItemCategory::Tools);
+	Item::mPickAxe_wood->setIcon("pickaxe", wood).setCategory(CreativeItemCategory::Tools);
+	Item::mHatchet_wood->setIcon("axe", wood).setCategory(CreativeItemCategory::Tools);
+	Item::mSword_stone->setIcon("sword", stone).setCategory(CreativeItemCategory::Tools);
+	Item::mShovel_stone->setIcon("shovel", stone).setCategory(CreativeItemCategory::Tools);
+	Item::mPickAxe_stone->setIcon("pickaxe", stone).setCategory(CreativeItemCategory::Tools);
+	Item::mHatchet_stone->setIcon("axe", stone).setCategory(CreativeItemCategory::Tools);
+	Item::mSword_diamond->setIcon("sword", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mShovel_diamond->setIcon("shovel", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mPickAxe_diamond->setIcon("pickaxe", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mHatchet_diamond->setIcon("axe", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mStick->setIcon("stick").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mBowl->setIcon("bowl").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mSword_gold->setIcon("sword", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mShovel_gold->setIcon("shovel", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mPickAxe_gold->setIcon("pickaxe", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mHatchet_gold->setIcon("axe", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mString->setIcon("string").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mFeather->setIcon("feather").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSulphur->setIcon("gunpowder").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mHoe_wood->setIcon("hoe", wood).setCategory(CreativeItemCategory::Tools);
+	Item::mHoe_stone->setIcon("hoe", stone).setCategory(CreativeItemCategory::Tools);
+	Item::mHoe_iron->setIcon("hoe", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mHoe_diamond->setIcon("hoe", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mHoe_gold->setIcon("hoe", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mWheat->setIcon("wheat").setCategory(CreativeItemCategory::Miscellaneous);
+
+	int cloth(0), chain(1);
+
+	Item::mHelmet_cloth->setIcon("helmet", cloth).setCategory(CreativeItemCategory::Tools);
+	Item::mChestplate_cloth->setIcon("chestplate", cloth).setCategory(CreativeItemCategory::Tools);
+	Item::mLeggings_cloth->setIcon("leggings", cloth).setCategory(CreativeItemCategory::Tools);
+	Item::mBoots_cloth->setIcon("boots", cloth).setCategory(CreativeItemCategory::Tools);
+
+	Item::mHelmet_chain->setIcon("helmet", chain).setCategory(CreativeItemCategory::Tools);
+	Item::mChestplate_chain->setIcon("chestplate", chain).setCategory(CreativeItemCategory::Tools);
+	Item::mLeggings_chain->setIcon("leggings", chain).setCategory(CreativeItemCategory::Tools);
+	Item::mBoots_chain->setIcon("boots", chain).setCategory(CreativeItemCategory::Tools);
+
+	Item::mHelmet_iron->setIcon("helmet", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mChestplate_iron->setIcon("chestplate", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mLeggings_iron->setIcon("leggings", iron).setCategory(CreativeItemCategory::Tools);
+	Item::mBoots_iron->setIcon("boots", iron).setCategory(CreativeItemCategory::Tools);
+
+	Item::mHelmet_diamond->setIcon("helmet", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mChestplate_diamond->setIcon("chestplate", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mLeggings_diamond->setIcon("leggings", diamond).setCategory(CreativeItemCategory::Tools);
+	Item::mBoots_diamond->setIcon("boots", diamond).setCategory(CreativeItemCategory::Tools);
+
+	Item::mHelmet_gold->setIcon("helmet", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mChestplate_gold->setIcon("chestplate", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mLeggings_gold->setIcon("leggings", gold).setCategory(CreativeItemCategory::Tools);
+	Item::mBoots_gold->setIcon("boots", gold).setCategory(CreativeItemCategory::Tools);
+
+	Item::mFlint->setIcon("flint").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mPainting->setIcon("painting").setCategory(CreativeItemCategory::Decorations);
+
+	Item::mSign->setIcon("sign").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_wood->setIcon("wooden_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mBucket->setIcon("bucket").setCategory(CreativeItemCategory::Tools); //Parity: Java has different buckets. Getting lava_bucket by name, for instance, will be an issue.
+
+	Item::mMinecart->setIcon("minecart_normal").setCategory(CreativeItemCategory::Tools);
+
+	Item::mSaddle->setIcon("saddle").setCategory(CreativeItemCategory::Tools);
+	Item::mDoor_iron->setIcon("iron_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mRedStone->setIcon("redstone_dust").setCategory(CreativeItemCategory::Tools);
+	Item::mSnowBall->setIcon("snowball").setCategory(CreativeItemCategory::Tools);
+
+	Item::mBoat->setIcon("boat").setCategory(CreativeItemCategory::Tools);
+
+	Item::mLeather->setIcon("leather").setCategory(CreativeItemCategory::Miscellaneous);
+	//Item::milk = &registerItem<BucketItem>( 79, -1).setIcon(13,
+	// 4).setCategory(ItemCategory::FoodArmor).setDescriptionId("milk").setCraftingRemainingItem>( Item.bucket_empty);
+	Item::mBrick->setIcon("brick").setCategory(CreativeItemCategory::Miscellaneous);
 	Item::mClay->setIcon("clay_ball").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mReeds->setIcon("reeds").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mPaper->setIcon("paper").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mBook->setIcon("book_normal").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSlimeBall->setIcon("slimeball").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mChestMinecart->setIcon("minecart_chest").setCategory(CreativeItemCategory::Tools);
-// 	//Item::mMinecart_furnace = &registerItem<MinecartItem>( 87, Minecart::FURNACE).setIcon(7,
-// 	// 10).setCategory(ItemCategory::Mechanisms).setDescriptionId("minecartFurnace");
-// 	Item::mEgg->setIcon("egg").setCategory(CreativeItemCategory::Miscellaneous);
-// 	// Compass is currently not implemented, uses a lot of textures so lets wait with that
-// 	Item::mCompass->setIcon("compass_item").setCategory(CreativeItemCategory::Tools);
-// 	Item::mFishingRod->setIcon("fishing_rod").setCategory(CreativeItemCategory::Tools);
-// 
-// 	// The clock is the same as the compass, uses a lot of textures
-// 	Item::mClock->setIcon("clock_item").setCategory(CreativeItemCategory::Tools);
-// 	Item::mYellowDust->setIcon("glowstone_dust").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mDye_powder->setIcon("dye_powder").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mBone->setIcon("bone").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSugar->setIcon("sugar").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mCake->setIcon("cake").setMaxStackSize(1).setCategory(CreativeItemCategory::Decorations);
-// 	Item::mBed->setIcon("bed").setMaxStackSize(1).setCategory(CreativeItemCategory::Decorations);
-// 	Item::mRepeater->setIcon("repeater").setCategory(CreativeItemCategory::Tools);
-// 	//Item::mDiode = &registerItem<BlockPlanterItem>( 100, Block::diode_off).setIcon(6,
-// 	// 5).setCategory(ItemCategory::Mechanisms).setDescriptionId("repeater");
-// 	Item::mFilledMap->setIcon("map_filled").setCategory(CreativeItemCategory::None);
-// 	Item::mShears->setIcon("shears").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mEnderpearl->setIcon("ender_pearl").setCategory(CreativeItemCategory::Tools);
-// 	Item::mBlazeRod->setIcon("blaze_rod").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mGhast_tear->setIcon("ghast_tear").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mGold_nugget->setIcon("gold_nugget").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mPotion->setIcon("potion_overlay").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mGlass_bottle->setIcon("potion_bottle_empty").setCategory(CreativeItemCategory::Miscellaneous);
-// 	
-// 	Item::mFermented_spider_eye->setIcon("spider_eye_fermented").setCategory(CreativeItemCategory::Miscellaneous);	//.setPotionBrewingFormula(PotionBrewing.MOD_SPIDEREYE));
-// 
-// 	Item::mBlazePowder->setIcon("blaze_powder").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mMagma_cream->setIcon("magma_cream").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mBrewing_stand->setIcon("brewing_stand").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mCauldron->setIcon("cauldron").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mEnderEye->setIcon("ender_eye").setCategory(CreativeItemCategory::Tools);
-// 	Item::mSpeckled_melon->setIcon("melon_speckled").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mMobPlacer->setIcon("spawn_egg").setCategory(CreativeItemCategory::Tools);
-// 	Item::mExperiencePotionItem->setIcon("experience_bottle").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mFireCharge->setIcon("fireball").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mEmerald->setIcon("emerald").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mItemFrame->setIcon("item_frame").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mFlowerPot->setIcon("flower_pot").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mEmptyMap->setIcon("map_empty").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSkull->setIcon("skull_skeleton").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mCarrotOnAStick->setIcon("carrot_on_a_stick").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mNetherStar->setIcon("nether_star").setCategory(CreativeItemCategory::Miscellaneous).setExplodable(false).setIsGlint(true).setShouldDespawn(false);
-// 	Item::mEnchanted_book->setIcon("book_enchanted").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mComparator->setIcon("comparator").setCategory(CreativeItemCategory::Tools);
-// 	Item::mNetherbrick->setIcon("netherbrick").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mNetherQuartz->setIcon("quartz").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mTNTMinecart->setIcon("minecart_tnt").setCategory(CreativeItemCategory::Tools);
-// 	Item::mHopperMinecart->setIcon("minecart_hopper").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mHopper->setIcon("hopper").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mRabbitFoot->setIcon("rabbit_foot").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mRabbitHide->setIcon("rabbit_hide").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mLeatherHorseArmor->setIcon("leather_horse_armor").setCategory(CreativeItemCategory::Tools);
-// 	Item::mIronHorseArmor->setIcon("iron_horse_armor").setCategory(CreativeItemCategory::Tools);
-// 	Item::mGoldHorseArmor->setIcon("gold_horse_armor").setCategory(CreativeItemCategory::Tools);
-// 	Item::mDiamondHorseArmor->setIcon("diamond_horse_armor").setCategory(CreativeItemCategory::Tools);
-// 
-// 	//Item::mRecord_01 = &registerItem<RecordingItem>( 2000, "13").setIcon(0,
-// 	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
-// 	//Item::mRecord_02 = &registerItem<RecordingItem>( 2001, "cat").setIcon(1,
-// 	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
-// 	// Not implemented, using egg icon for now
-// 
-// 	Item::mLead->setIcon("lead").setCategory(CreativeItemCategory::Tools);
-// 	Item::mNameTag->setIcon("name_tag").setCategory(CreativeItemCategory::Tools);
-// 	Item::mEndCrystal->setIcon("end_crystal").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_spruce->setIcon("spruce_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_birch->setIcon("birch_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_jungle->setIcon("jungle_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_acacia->setIcon("acacia_door").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mDoor_darkoak->setIcon("dark_oak_door").setCategory(CreativeItemCategory::Decorations);
-// 
-// 	Item::mChorusFruit->setIcon("chorus_fruit").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mChorusFruitPopped->setIcon("chorus_fruit_popped").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mDragon_breath->setIcon("dragon_breath").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mSplash_potion->setIcon("potion_bottle_splash").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mLingering_potion->setIcon("potion_bottle_lingering").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mPrismarineShard->setIcon("prismarine_shard").setCategory(CreativeItemCategory::Miscellaneous);
-// 	Item::mPrismarineCrystals->setIcon("prismarine_crystals").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	Item::mElytra->setIcon("elytra").setCategory(CreativeItemCategory::Tools);
-// 
-// 	Item::mShulkerShell->setIcon("shulker_shell").setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// #ifdef MCPE_EDU
-// 	// EDU Items
-// 	Item::mChalkboard->setIcon("chalkboard").setCategory(CreativeItemCategory::Decorations);
-// 	Item::mPortfolioBook->setIcon("book_portfolio").setCategory(CreativeItemCategory::Tools);
-// #endif
-// 
-// 	// ------------------------------------------------------------------------------
-// 	// Load Items from Json
-// 	// ------------------------------------------------------------------------------
-// 	Json::Value list;
-// 	Json::Reader reader;
-// 	std::string nameId;
-// 	std::string fileContent;
-// 
-// 	JSON_SCOPE("items_client.json");
-// 	if (Resource::load(ResourceLocation("items_client.json"), fileContent)) {
-// 		if (reader.parse(fileContent, list)) {
-// 			Json::Value root = list["items"];
-// 			JSON_SCOPE("items");
-// 
-// 			if (!root.isNull()) {
-// 				Json::Value offsetsRoot;
-// 				if (Resource::load(ResourceLocation("items_offsets_client.json"), fileContent)) {
-// 					reader.parse(fileContent, offsetsRoot);
-// 				}
-// 				Json::Value offsetsList = offsetsRoot["render_offsets"];
-// 
-// 				for (int itemIndex = 0; itemIndex < MAX_ITEMS; ++itemIndex) {
-// 					if (mItems[itemIndex]) {
-// 						Item* item = mItems[itemIndex];
-// 						Json::Value itemJson = root[item->getRawNameId()];
-// 						if (!itemJson.isNull() && itemJson.isObject()) {
-// 							JSON_SCOPE(item->getRawNameId());
-// 							item->initClient(itemJson, offsetsList);
-// 						}
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+	Item::mReeds->setIcon("reeds").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mPaper->setIcon("paper").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mBook->setIcon("book_normal").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSlimeBall->setIcon("slimeball").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mChestMinecart->setIcon("minecart_chest").setCategory(CreativeItemCategory::Tools);
+	//Item::mMinecart_furnace = &registerItem<MinecartItem>( 87, Minecart::FURNACE).setIcon(7,
+	// 10).setCategory(ItemCategory::Mechanisms).setDescriptionId("minecartFurnace");
+	Item::mEgg->setIcon("egg").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mCompass->setIcon("compass_item").setCategory(CreativeItemCategory::Tools);
+	Item::mFishingRod->setIcon("fishing_rod").setCategory(CreativeItemCategory::Tools);
+
+	Item::mClock->setIcon("clock_item").setCategory(CreativeItemCategory::Tools);
+	Item::mYellowDust->setIcon("glowstone_dust").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mDye_powder->setIcon("dye_powder").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mBone->setIcon("bone").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSugar->setIcon("sugar").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mCake->setIcon("cake").setMaxStackSize(1).setCategory(CreativeItemCategory::Decorations);
+	Item::mBed->setIcon("bed").setMaxStackSize(1).setCategory(CreativeItemCategory::Decorations);
+	Item::mRepeater->setIcon("repeater").setCategory(CreativeItemCategory::Tools);
+	//Item::mDiode = &registerItem<BlockPlanterItem>( 100, Block::diode_off).setIcon(6,
+	// 5).setCategory(ItemCategory::Mechanisms).setDescriptionId("repeater");
+	Item::mFilledMap->setIcon("map_filled").setCategory(CreativeItemCategory::None);
+	Item::mShears->setIcon("shears").setCategory(CreativeItemCategory::Tools);
+
+	Item::mEnderpearl->setIcon("ender_pearl").setCategory(CreativeItemCategory::Tools);
+	Item::mBlazeRod->setIcon("blaze_rod").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mGhast_tear->setIcon("ghast_tear").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mGold_nugget->setIcon("gold_nugget").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mPotion->setIcon("potion_overlay").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mGlass_bottle->setIcon("potion_bottle_empty").setCategory(CreativeItemCategory::Miscellaneous);
+	
+	Item::mFermented_spider_eye->setIcon("spider_eye_fermented").setCategory(CreativeItemCategory::Miscellaneous);	//.setPotionBrewingFormula(PotionBrewing.MOD_SPIDEREYE));
+
+	Item::mBlazePowder->setIcon("blaze_powder").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mMagma_cream->setIcon("magma_cream").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mBrewing_stand->setIcon("brewing_stand").setCategory(CreativeItemCategory::Decorations);
+	Item::mCauldron->setIcon("cauldron").setCategory(CreativeItemCategory::Decorations);
+	Item::mEnderEye->setIcon("ender_eye").setCategory(CreativeItemCategory::Tools);
+	Item::mSpeckled_melon->setIcon("melon_speckled").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mMobPlacer->setIcon("spawn_egg").setCategory(CreativeItemCategory::Tools);
+	Item::mExperiencePotionItem->setIcon("experience_bottle").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mFireCharge->setIcon("fireball").setCategory(CreativeItemCategory::Tools);
+
+	Item::mEmerald->setIcon("emerald").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mItemFrame->setIcon("item_frame").setCategory(CreativeItemCategory::Decorations);
+	Item::mFlowerPot->setIcon("flower_pot").setCategory(CreativeItemCategory::Decorations);
+	Item::mEmptyMap->setIcon("map_empty").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSkull->setIcon("skull_skeleton").setCategory(CreativeItemCategory::Decorations);
+	Item::mCarrotOnAStick->setIcon("carrot_on_a_stick").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mNetherStar->setIcon("nether_star").setCategory(CreativeItemCategory::Miscellaneous).setExplodable(false).setIsGlint(true).setShouldDespawn(false);
+	Item::mEnchanted_book->setIcon("book_enchanted").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mComparator->setIcon("comparator").setCategory(CreativeItemCategory::Tools);
+	Item::mNetherbrick->setIcon("netherbrick").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mNetherQuartz->setIcon("quartz").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mTNTMinecart->setIcon("minecart_tnt").setCategory(CreativeItemCategory::Tools);
+	Item::mHopperMinecart->setIcon("minecart_hopper").setCategory(CreativeItemCategory::Tools);
+
+	Item::mHopper->setIcon("hopper").setCategory(CreativeItemCategory::Tools);
+
+	Item::mRabbitFoot->setIcon("rabbit_foot").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mRabbitHide->setIcon("rabbit_hide").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mLeatherHorseArmor->setIcon("leather_horse_armor").setCategory(CreativeItemCategory::Tools);
+	Item::mIronHorseArmor->setIcon("iron_horse_armor").setCategory(CreativeItemCategory::Tools);
+	Item::mGoldHorseArmor->setIcon("gold_horse_armor").setCategory(CreativeItemCategory::Tools);
+	Item::mDiamondHorseArmor->setIcon("diamond_horse_armor").setCategory(CreativeItemCategory::Tools);
+
+	//Item::mRecord_01 = &registerItem<RecordingItem>( 2000, "13").setIcon(0,
+	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
+	//Item::mRecord_02 = &registerItem<RecordingItem>( 2001, "cat").setIcon(1,
+	// 15).setCategory(ItemCategory::Decorations).setNameID("record");
+	// Not implemented, using egg icon for now
+
+	Item::mLead->setIcon("lead").setCategory(CreativeItemCategory::Tools);
+	Item::mNameTag->setIcon("name_tag").setCategory(CreativeItemCategory::Tools);
+	Item::mEndCrystal->setIcon("end_crystal").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_spruce->setIcon("spruce_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_birch->setIcon("birch_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_jungle->setIcon("jungle_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_acacia->setIcon("acacia_door").setCategory(CreativeItemCategory::Decorations);
+	Item::mDoor_darkoak->setIcon("dark_oak_door").setCategory(CreativeItemCategory::Decorations);
+
+	Item::mChorusFruit->setIcon("chorus_fruit").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mChorusFruitPopped->setIcon("chorus_fruit_popped").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mDragon_breath->setIcon("dragon_breath").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mSplash_potion->setIcon("potion_bottle_splash").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mLingering_potion->setIcon("potion_bottle_lingering").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mPrismarineShard->setIcon("prismarine_shard").setCategory(CreativeItemCategory::Miscellaneous);
+	Item::mPrismarineCrystals->setIcon("prismarine_crystals").setCategory(CreativeItemCategory::Miscellaneous);
+
+	Item::mElytra->setIcon("elytra").setCategory(CreativeItemCategory::Tools);
+
+	Item::mShulkerShell->setIcon("shulker_shell").setCategory(CreativeItemCategory::Miscellaneous);
+
+#ifdef MCPE_EDU
+	// EDU Items
+	Item::mChalkboard->setIcon("chalkboard").setCategory(CreativeItemCategory::Decorations);
+	Item::mPortfolioBook->setIcon("book_portfolio").setCategory(CreativeItemCategory::Tools);
+#endif
+
+	// ------------------------------------------------------------------------------
+	// Load Items from Json
+	// ------------------------------------------------------------------------------
+	auto loadClientJson = [](const char* filename, const char* const* fallbacks, size_t fallbackCount, std::string& outContent) -> bool {
+		if (Resource::load(ResourceLocation(filename), outContent)) {
+			return true;
+		}
+		for (size_t i = 0; i < fallbackCount; ++i) {
+			std::ifstream ifs(fallbacks[i]);
+			if (ifs.is_open()) {
+				std::stringstream ss;
+				ss << ifs.rdbuf();
+				outContent = ss.str();
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const char* clientJsonFallbacks[] = {
+		"./resource_packs/vanilla/items_client.json",
+		"./assets/resource_packs/vanilla/items_client.json",
+		"../assets/resource_packs/vanilla/items_client.json"
+	};
+	const char* offsetsJsonFallbacks[] = {
+		"./resource_packs/vanilla/items_offsets_client.json",
+		"./assets/resource_packs/vanilla/items_offsets_client.json",
+		"../assets/resource_packs/vanilla/items_offsets_client.json"
+	};
+
+	Json::Value list;
+	Json::Reader reader;
+	std::string fileContent;
+
+	JSON_SCOPE("items_client.json");
+	if (loadClientJson("items_client.json", clientJsonFallbacks, 3, fileContent)) {
+		if (reader.parse(fileContent, list)) {
+			Json::Value root = list["items"];
+			JSON_SCOPE("items");
+
+			if (!root.isNull()) {
+				Json::Value offsetsRoot;
+				std::string offsetsContent;
+				if (loadClientJson("items_offsets_client.json", offsetsJsonFallbacks, 3, offsetsContent)) {
+					reader.parse(offsetsContent, offsetsRoot);
+				}
+				Json::Value offsetsList = offsetsRoot["render_offsets"];
+
+				for (int itemIndex = 0; itemIndex < MAX_ITEMS; ++itemIndex) {
+					if (mItems[itemIndex]) {
+						Item* item = mItems[itemIndex];
+						Json::Value itemJson = root[item->getRawNameId()];
+						if (!itemJson.isNull() && itemJson.isObject()) {
+							JSON_SCOPE(item->getRawNameId());
+							item->initClient(itemJson, offsetsList);
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 void Item::addCreativeItem(short item, short auxValue) {
@@ -1122,10 +1127,12 @@ void Item::addCreativeItem(short item, short auxValue) {
 }
 
 void Item::addCreativeItem(const Block* block, short auxValue) {
+	if (!block) return;
 	addCreativeItem(ItemInstance(block->mID, 1, auxValue));
 }
 
 void Item::addCreativeItem(Item* item, short auxValue) {
+	if (!item) return;
 	addCreativeItem(ItemInstance(item->getId(), 1, auxValue));
 }
 
@@ -1134,660 +1141,676 @@ void Item::addCreativeItem(const ItemInstance& itemInstance) {
 }
 
 void Item::addBlockItems() {
+	if (Block::mStone && Item::mItems[Block::mStone->mID] != nullptr) {
+		return;
+	}
 
 	//
 	// Special case for certain items since they can have different icons
 	// @note: Make sure those different items are handled in ItemInHandRenderer::renderItem
 	//
-// 	registerItem<AuxDataBlockItem>("stone", Block::mStone->mID - 256, Block::mStone).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("dirt", Block::mDirt->mID - 256, Block::mDirt).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("sand", Block::mSand->mID - 256, Block::mSand).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("stained_hardened_clay", Block::mStainedClay->mID - 256, Block::mStainedClay).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<ClothBlockItem>("wool", Block::mWool->mID - 256, Block::mWool).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<ClothBlockItem>("carpet", Block::mWoolCarpet->mID - 256, Block::mWoolCarpet).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("log", Block::mLog->mID - 256, Block::mLog).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("fence", Block::mFence->mID - 256, Block::mFence).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("stonebrick", Block::mStoneBrick->mID - 256, Block::mStoneBrick).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<StoneSlabBlockItem>("double_stone_slab", Block::mStoneSlab->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<StoneSlabBlockItem>("double_stone_slab2", Block::mStoneSlab2->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<SaplingBlockItem>("sapling", Block::mSapling->mID - 256).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<LeafBlockItem>("leaves", Block::mLeaves->mID - 256, Block::mLeaves).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<LeafBlockItem>("leaves2", Block::mLeaves2->mID - 256, Block::mLeaves2).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("sandstone", Block::mSandStone->mID - 256, Block::mSandStone).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("red_sandstone", Block::mRedSandstone->mID - 256, Block::mRedSandstone).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<WoodSlabBlock::Item>("wooden_slab", Block::mWoodenSlab->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("yellow_flower", Block::mYellowFlower->mID - 256, Block::mYellowFlower).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("red_flower", Block::mRedFlower->mID - 256, Block::mRedFlower).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("double_plant", Block::mDoublePlant->mID - 256, Block::mDoublePlant).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<WaterLilyBlockItem>("waterlily", Block::mWaterlily->mID - 256).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<AuxDataBlockItem>("sponge", Block::mSponge->mID - 256, Block::mSponge).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<TopSnowBlockItem>("snow_layer", Block::mTopSnow->mID - 256).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<AuxDataBlockItem>("planks", Block::mWoodPlanks->mID - 256, Block::mWoodPlanks).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("quartz_block", Block::mQuartzBlock->mID - 256, Block::mQuartzBlock).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("purpur_block", Block::mPurpurBlock->mID - 256, Block::mPurpurBlock).setCategory(CreativeItemCategory::BuildingBlocks);
-// 
-// 	registerItem<AuxDataBlockItem>("cobblestone_wall", Block::mCobblestoneWall->mID - 256, Block::mCobblestoneWall).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<AuxDataBlockItem>("tallgrass", Block::mTallgrass->mID - 256, Block::mTallgrass).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("brown_mushroom_block", Block::mBrownMushroomBlock->mID - 256, Block::mBrownMushroomBlock).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("red_mushroom_block", Block::mRedMushroomBlock->mID - 256, Block::mRedMushroomBlock).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("log2", Block::mLog2->mID - 256, Block::mLog2).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<AuxDataBlockItem>("end_portal_frame", Block::mEndPortalFrame->mID - 256, Block::mEndPortalFrame).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("anvil", Block::mAnvil->mID - 256, Block::mAnvil).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<AuxDataBlockItem>("monster_egg", Block::mMonsterStoneEgg->mID - 256, Block::mMonsterStoneEgg).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<BlockItem>("brewingStandBlock", Block::mBrewingStand->mID - 256).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<BlockItem>("beacon", Block::mBeacon->mID - 256).setCategory(CreativeItemCategory::Miscellaneous);
-// 
-// 	registerItem<AuxDataBlockItem>("prismarine", Block::mPrismarine->mID - 256, Block::mPrismarine).setCategory(CreativeItemCategory::BuildingBlocks);
-// 	registerItem<BlockItem>("seaLantern", Block::mSeaLantern->mID - 256).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	registerItem<AuxDataBlockItem>("stained_glass", Block::mStainedGlass->mID - 256, Block::mStainedGlass).setCategory(CreativeItemCategory::Decorations);
-// 	registerItem<AuxDataBlockItem>("stained_glass_pane", Block::mStainedGlassPane->mID - 256, Block::mStainedGlassPane).setCategory(CreativeItemCategory::Decorations);
-// 
-// 	// Start at 1 as we don't want to add the air block as an item.
-// 	for (int i = 1; i < 256; i++) {
-// 		if (Block::mBlocks[i] != nullptr && Block::mBlocks[i]->getDescriptionId() != "") {
-// 			if (Item::mItems[i] == nullptr) {
-// 				registerItem<BlockItem>(Block::mBlocks[i]->getDescriptionId(), i - 256).setRequiresWorldBuilder(Block::mBlocks[i]->hasProperty(BlockProperty::RequiresWorldBuilder)).mCreativeCategory = Block::mBlocks[i]->getCreativeCategory();
-// 			}
-// 		}
-// 	}
+	if (Block::mStone) registerItem<AuxDataBlockItem>("stone", Block::mStone->mID - 256, Block::mStone).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mDirt) registerItem<AuxDataBlockItem>("dirt", Block::mDirt->mID - 256, Block::mDirt).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mSand) registerItem<AuxDataBlockItem>("sand", Block::mSand->mID - 256, Block::mSand).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mStainedClay) registerItem<AuxDataBlockItem>("stained_hardened_clay", Block::mStainedClay->mID - 256, Block::mStainedClay).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mWool) registerItem<ClothBlockItem>("wool", Block::mWool->mID - 256, Block::mWool).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mWoolCarpet) registerItem<ClothBlockItem>("carpet", Block::mWoolCarpet->mID - 256, Block::mWoolCarpet).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mLog) registerItem<AuxDataBlockItem>("log", Block::mLog->mID - 256, Block::mLog).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mFence) registerItem<AuxDataBlockItem>("fence", Block::mFence->mID - 256, Block::mFence).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mStoneBrick) registerItem<AuxDataBlockItem>("stonebrick", Block::mStoneBrick->mID - 256, Block::mStoneBrick).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mStoneSlab) registerItem<StoneSlabBlockItem>("double_stone_slab", Block::mStoneSlab->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mStoneSlab2) registerItem<StoneSlabBlockItem>("double_stone_slab2", Block::mStoneSlab2->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mSapling) registerItem<SaplingBlockItem>("sapling", Block::mSapling->mID - 256).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mLeaves) registerItem<LeafBlockItem>("leaves", Block::mLeaves->mID - 256, Block::mLeaves).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mLeaves2) registerItem<LeafBlockItem>("leaves2", Block::mLeaves2->mID - 256, Block::mLeaves2).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mSandStone) registerItem<AuxDataBlockItem>("sandstone", Block::mSandStone->mID - 256, Block::mSandStone).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mRedSandstone) registerItem<AuxDataBlockItem>("red_sandstone", Block::mRedSandstone->mID - 256, Block::mRedSandstone).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mWoodenSlab) registerItem<WoodSlabBlock::Item>("wooden_slab", Block::mWoodenSlab->mID - 256).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mYellowFlower) registerItem<AuxDataBlockItem>("yellow_flower", Block::mYellowFlower->mID - 256, Block::mYellowFlower).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mRedFlower) registerItem<AuxDataBlockItem>("red_flower", Block::mRedFlower->mID - 256, Block::mRedFlower).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mDoublePlant) registerItem<AuxDataBlockItem>("double_plant", Block::mDoublePlant->mID - 256, Block::mDoublePlant).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mWaterlily) registerItem<WaterLilyBlockItem>("waterlily", Block::mWaterlily->mID - 256).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mSponge) registerItem<AuxDataBlockItem>("sponge", Block::mSponge->mID - 256, Block::mSponge).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mTopSnow) registerItem<TopSnowBlockItem>("snow_layer", Block::mTopSnow->mID - 256).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mWoodPlanks) registerItem<AuxDataBlockItem>("planks", Block::mWoodPlanks->mID - 256, Block::mWoodPlanks).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mQuartzBlock) registerItem<AuxDataBlockItem>("quartz_block", Block::mQuartzBlock->mID - 256, Block::mQuartzBlock).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mPurpurBlock) registerItem<AuxDataBlockItem>("purpur_block", Block::mPurpurBlock->mID - 256, Block::mPurpurBlock).setCategory(CreativeItemCategory::BuildingBlocks);
+
+	if (Block::mCobblestoneWall) registerItem<AuxDataBlockItem>("cobblestone_wall", Block::mCobblestoneWall->mID - 256, Block::mCobblestoneWall).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mTallgrass) registerItem<AuxDataBlockItem>("tallgrass", Block::mTallgrass->mID - 256, Block::mTallgrass).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mBrownMushroomBlock) registerItem<AuxDataBlockItem>("brown_mushroom_block", Block::mBrownMushroomBlock->mID - 256, Block::mBrownMushroomBlock).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mRedMushroomBlock) registerItem<AuxDataBlockItem>("red_mushroom_block", Block::mRedMushroomBlock->mID - 256, Block::mRedMushroomBlock).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mLog2) registerItem<AuxDataBlockItem>("log2", Block::mLog2->mID - 256, Block::mLog2).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mEndPortalFrame) registerItem<AuxDataBlockItem>("end_portal_frame", Block::mEndPortalFrame->mID - 256, Block::mEndPortalFrame).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mAnvil) registerItem<AuxDataBlockItem>("anvil", Block::mAnvil->mID - 256, Block::mAnvil).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mMonsterStoneEgg) registerItem<AuxDataBlockItem>("monster_egg", Block::mMonsterStoneEgg->mID - 256, Block::mMonsterStoneEgg).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mBrewingStand) registerItem<BlockItem>("brewingStandBlock", Block::mBrewingStand->mID - 256).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mBeacon) registerItem<BlockItem>("beacon", Block::mBeacon->mID - 256).setCategory(CreativeItemCategory::Miscellaneous);
+
+	if (Block::mPrismarine) registerItem<AuxDataBlockItem>("prismarine", Block::mPrismarine->mID - 256, Block::mPrismarine).setCategory(CreativeItemCategory::BuildingBlocks);
+	if (Block::mSeaLantern) registerItem<BlockItem>("seaLantern", Block::mSeaLantern->mID - 256).setCategory(CreativeItemCategory::Decorations);
+
+	if (Block::mStainedGlass) registerItem<AuxDataBlockItem>("stained_glass", Block::mStainedGlass->mID - 256, Block::mStainedGlass).setCategory(CreativeItemCategory::Decorations);
+	if (Block::mStainedGlassPane) registerItem<AuxDataBlockItem>("stained_glass_pane", Block::mStainedGlassPane->mID - 256, Block::mStainedGlassPane).setCategory(CreativeItemCategory::Decorations);
+
+	// Start at 1 as we don't want to add the air block as an item.
+	for (int i = 1; i < 256; i++) {
+		if (Block::mBlocks[i] != nullptr && Block::mBlocks[i]->getDescriptionId() != "") {
+			if (Item::mItems[i] == nullptr) {
+				registerItem<BlockItem>(Block::mBlocks[i]->getDescriptionId(), i - 256).setRequiresWorldBuilder(Block::mBlocks[i]->hasProperty(BlockProperty::RequiresWorldBuilder)).mCreativeCategory = Block::mBlocks[i]->getCreativeCategory();
+			}
+		}
+	}
 }
 
 void Item::initCreativeItems() {
-// 	mCreativeList.clear();
-// 
-// 	addCreativeItem(Block::mBeacon);
-// 
-// 	addCreativeItem(Block::mRail);
-// 	addCreativeItem(Block::mGoldenRail);
-// 	addCreativeItem(Block::mDetectorRail);
-// 	addCreativeItem(Block::mActivatorRail);
-// 
-// 	addCreativeItem(Block::mCobblestone);
-// 	addCreativeItem(Block::mStoneBrick, 0);
-// 	addCreativeItem(Block::mStoneBrick, 1);
-// 	addCreativeItem(Block::mStoneBrick, 2);
-// 	addCreativeItem(Block::mStoneBrick, 3);
-// 	addCreativeItem(Block::mMossyCobblestone);
-// 	addCreativeItem(Block::mWoodPlanks);
-// 	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Spruce);
-// 	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Birch);
-// 	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Jungle);
-// 	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Acacia);
-// 	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Big_Oak);
-// 	addCreativeItem(Block::mBrick);
-// 
-// 	for(auto a : range(7)) {
-// 		addCreativeItem(Block::mStone, (short) a);
-// 	}
-// 
-// 	addCreativeItem(Block::mDirt);
-// 	addCreativeItem(Block::mPodzol);
-// 	addCreativeItem(Block::mGrass);
-// 	addCreativeItem(Block::mMycelium);
-// 	addCreativeItem(Block::mClay);
-// 	addCreativeItem(Block::mHardenedClay);
-// 
-// 	for(auto a : range(16)) {
-// 		addCreativeItem(Block::mStainedClay, (short) a);
-// 	}
-// 	addCreativeItem(Block::mSandStone, 0);
-// 	addCreativeItem(Block::mSandStone, 1);
-// 	addCreativeItem(Block::mSandStone, 2);
-// 	addCreativeItem(Block::mRedSandstone, 0);
-// 	addCreativeItem(Block::mRedSandstone, 1);
-// 	addCreativeItem(Block::mRedSandstone, 2);
-// 	addCreativeItem(Block::mSand, enum_cast(SandBlock::SandType::Normal));
-// 	addCreativeItem(Block::mSand, enum_cast(SandBlock::SandType::Red));
-// 	addCreativeItem(Block::mGravel);
-// 	addCreativeItem(Block::mCobblestoneWall);
-// 	addCreativeItem(Block::mCobblestoneWall, WallBlock::TYPE_MOSSY);
-// 
-// 	//add all tree trunks
-// 	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Oak));
-// 	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Spruce));
-// 	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Birch));
-// 	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Jungle));
-// 	addCreativeItem(Block::mLog2, NewLogBlock::ACACIA_TRUNK);
-// 	addCreativeItem(Block::mLog2, NewLogBlock::BIG_OAK_TRUNK);
-// 
-// 	addCreativeItem(Block::mNetherBrick);
-// 	addCreativeItem(Block::mNetherrack);
-// 	addCreativeItem(Block::mSoulSand);
-// 	addCreativeItem(Block::mBedrock);
-// 	addCreativeItem(Block::mStoneStairs);
-// 	addCreativeItem(Block::mOakStairs);
-// 	addCreativeItem(Block::mSpruceStairs);
-// 	addCreativeItem(Block::mBirchStairs);
-// 	addCreativeItem(Block::mJungleStairs);
-// 	addCreativeItem(Block::mAcaciaStairs);
-// 	addCreativeItem(Block::mDarkOakStairs);
-// 	addCreativeItem(Block::mBrickStairs);
-// 	addCreativeItem(Block::mSandstoneStairs);
-// 	addCreativeItem(Block::mRedSandstoneStairs);
-// 	addCreativeItem(Block::mStoneBrickStairs);
-// 	addCreativeItem(Block::mNetherBrickStairs);
-// 	addCreativeItem(Block::mQuartzStairs);
-// 	addCreativeItem(Block::mPurpurStairs);
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Stone));
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Cobblestone));
-// 
-// 	addCreativeItem(Block::mWaterlily);
-// 
-// 	//add all wood slabs
-// 	for(auto i : range((int)WoodBlockType::_count)) {
-// 		addCreativeItem(Block::mWoodenSlab, (short) i);
-// 	}
-// 
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Brick));
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Sandstone));
-// 	addCreativeItem(Block::mStoneSlab2, enum_cast(StoneSlabBlock2::StoneSlabType::RedSandstone));
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::StoneBrick));
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Netherbrick));
-// 	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Quartz));
-// 	addCreativeItem(Block::mStoneSlab2, enum_cast(StoneSlabBlock2::StoneSlabType::Purpur));
-// 
-// 	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Default));
-// 	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Lines));
-// 	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Chiseled));
-// 
-// 	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::Prismarine));
-// 	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::PrismarineBricks));
-// 	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::PrismarineDark));
-// 	addCreativeItem(Block::mSeaLantern);
-// 
-// 	addCreativeItem(Block::mPurpurBlock, enum_cast(QuartzBlockBlock::Type::Default));
-// 	addCreativeItem(Block::mPurpurBlock, enum_cast(QuartzBlockBlock::Type::Lines));
-// 
-// 	addCreativeItem(Block::mChorusPlantBlock);
-// 	addCreativeItem(Block::mChorusFlowerBlock);
-// 
-// 	// Materials
-// // 	addCreativeItem(Item::mCoal, CoalItem::STONE_COAL);
-// // 	addCreativeItem(Item::mCoal, CoalItem::CHAR_COAL);
-// 	addCreativeItem(Item::mDiamond);
-// 	addCreativeItem(Item::mIronIngot);
-// 	addCreativeItem(Item::mGoldIngot);
-// 	addCreativeItem(Item::mEmerald);
-// 	addCreativeItem(Item::mStick);
-// 	addCreativeItem(Item::mBowl);
-// 	addCreativeItem(Item::mString);
-// 	addCreativeItem(Item::mFeather);
-// 	addCreativeItem(Item::mFlint);
-// 	addCreativeItem(Item::mLeather);
-// 	addCreativeItem(Item::mRabbitHide);
-// 	addCreativeItem(Item::mClay);
-// 	addCreativeItem(Item::mSugar);
-// 
-// 	// Bricks
-// 	addCreativeItem(Item::mBrick);
-// 	addCreativeItem(Item::mNetherbrick);
-// 
-// 	// Ores
-// 	addCreativeItem(Block::mCoalOre);
-// 	addCreativeItem(Block::mIronOre);
-// 	addCreativeItem(Block::mGoldOre);
-// 	addCreativeItem(Block::mDiamondOre);
-// 	addCreativeItem(Block::mLapisOre);
-// 	addCreativeItem(Block::mRedStoneOre);
-// 	addCreativeItem(Block::mEmeraldOre);
-// 	addCreativeItem(Block::mQuartzOre);
-// 
-// 	addCreativeItem(Block::mGoldBlock);
-// 	addCreativeItem(Block::mIronBlock);
-// 	addCreativeItem(Block::mDiamondBlock);
-// 	addCreativeItem(Block::mLapisBlock);
-// 	addCreativeItem(Block::mCoalBlock);
-// 	addCreativeItem(Block::mEmeraldBlock);
-// 	addCreativeItem(Block::mRedstoneBlock);
-// 	addCreativeItem(Item::mNetherQuartz);
-// 
-// 	addCreativeItem(Block::mObsidian);
-// 	addCreativeItem(Block::mIce);
-// 	addCreativeItem(Block::mPackedIce);
-// 	addCreativeItem(Block::mSnow);
-// 	addCreativeItem(Block::mTopSnow);
-// 	addCreativeItem(Block::mGlass);
-// 	addCreativeItem(Block::mGlowStone);
-// 	addCreativeItem(Block::mVine);
-// 
-// 	addCreativeItem(Block::mLadder);
-// 
-// 	addCreativeItem(Block::mSponge, enum_cast(SpongeBlock::SpongeType::Dry));
-// 	addCreativeItem(Block::mSponge, enum_cast(SpongeBlock::SpongeType::Wet));
-// 	addCreativeItem(Block::mTorch);
-// 	addCreativeItem(Block::mGlassPane);
-// 
-// 	addCreativeItem(Item::mBucket, 0);
-// 	addCreativeItem(Item::mBucket, 1);	// got milk
-// 	addCreativeItem(Item::mBucket, Block::mFlowingWater->mID);
-// 	addCreativeItem(Item::mBucket, Block::mFlowingLava->mID);
-// 	addCreativeItem(Item::mPaper);
-// 	addCreativeItem(Item::mBook);
-// 	addCreativeItem(Item::mArrow);
-// 	addCreativeItem(Item::mBone);
-// 
-// 	addCreativeItem(Item::mDoor_wood);
-// 	addCreativeItem(Item::mDoor_spruce);
-// 	addCreativeItem(Item::mDoor_birch);
-// 	addCreativeItem(Item::mDoor_jungle);
-// 	addCreativeItem(Item::mDoor_acacia);
-// 	addCreativeItem(Item::mDoor_darkoak);
-// 	addCreativeItem(Item::mDoor_iron);
-// 	
-// 	addCreativeItem(Item::mEmptyMap);
-// 
-// 	addCreativeItem(Block::mTrapdoor);
-// 	addCreativeItem(Block::mIronTrapdoor);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Oak);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Spruce);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Birch);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Jungle);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Acacia);
-// 	addCreativeItem(Block::mFence, (int)WoodBlockType::Big_Oak);
-// 	addCreativeItem(Block::mNetherFence);
-// 	addCreativeItem(Block::mFenceGateOak);
-// 	addCreativeItem(Block::mSpuceFenceGate);
-// 	addCreativeItem(Block::mBirchFenceGate);
-// 	addCreativeItem(Block::mJungleFenceGate);
-// 	addCreativeItem(Block::mAcaciaFenceGate);
-// 	addCreativeItem(Block::mDarkOakFenceGate);
-// 	addCreativeItem(Block::mIronFence);
-// 
-// 	addCreativeItem(Item::mBed);
-// 	addCreativeItem(Block::mBookshelf);
-// 	addCreativeItem(Item::mSign);
-// 	addCreativeItem(Item::mPainting);
-// 	addCreativeItem(Item::mItemFrame);
-// 	addCreativeItem(Block::mWorkBench);
-// 	addCreativeItem(Block::mStonecutterBench);
-// 	addCreativeItem(Block::mChest);
-// 	addCreativeItem(Block::mTrappedChest);
-// 	addCreativeItem(Block::mFurnace);
-// 	addCreativeItem(Item::mBrewing_stand);
-// 	addCreativeItem(Item::mCauldron);
-// 	addCreativeItem(Block::mNote);
-// 	addCreativeItem(Block::mTNT);
-// 	addCreativeItem(Block::mEndBrick);
-// 	addCreativeItem(Block::mEndStone);
-// 	addCreativeItem(Block::mEndRod);
-// 	addCreativeItem(Block::mEndPortalFrame);
-// 	//TODO Patole: Add Ender Pearl for real
-// 	//addCreativeItem(Item::mEnderpearl);
-// 
-// 	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::Undamaged));
-// 	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::SlightlyDamaged));
-// 	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::VeryDamaged));
-// 
-// 	// We do not add the ones with the eyes because it causes a lot of confusion with our players
-// 	//addCreativeItem(Block::end_portal_frame, 1, 4);
-// 
-// 	addCreativeItem(Block::mYellowFlower);
-// 
-// 	for(auto a : range(9)) {
-// 		addCreativeItem(Block::mRedFlower, (short) a);
-// 	}
-// 
-// 	for(auto a : range(6)) {
-// 		addCreativeItem(Block::mDoublePlant, (short) a);
-// 	}
-// 
-// 	addCreativeItem(Block::mBrownMushroom);
-// 	addCreativeItem(Block::mRedMushroom);
-// 
-// 	addCreativeItem(Block::mBrownMushroomBlock, 14);
-// 	addCreativeItem(Block::mRedMushroomBlock, 14);
-// 	addCreativeItem(Block::mBrownMushroomBlock);
-// 	addCreativeItem(Block::mBrownMushroomBlock, 15);
-// 
-// 	addCreativeItem(Block::mCactus);
-// 	addCreativeItem(Block::mMelon);
-// 	addCreativeItem(Block::mPumpkin);
-// 	addCreativeItem(Block::mLitPumpkin);
-// 	addCreativeItem(Block::mWeb);
-// 	addCreativeItem(Block::mHayBlock);
-// 	addCreativeItem(Item::mReeds);
-// 	addCreativeItem(Item::mWheat);
-// 	addCreativeItem(Block::mTallgrass, enum_cast(TallGrassType::Tall));
-// 	addCreativeItem(Block::mTallgrass, enum_cast(TallGrassType::Fern));
-// 	addCreativeItem(Block::mDeadBush);
-// 
-// 	for(auto i : range(6)) {
-// 		addCreativeItem(Block::mSapling, (short) i);
-// 	}
-// 
-// 	//add all old leaves
-// 	for(auto i : range(4)) {
-// 		addCreativeItem(Block::mLeaves, (short) i);
-// 	}
-// 
-// 	//add all old leaves
-// 	for(auto i : range(2)) {
-// 		addCreativeItem(Block::mLeaves2, (short) i);
-// 	}
-// 
-// 	//add all tipped arrows to creative menu
-// 	//We start at 5 to avoid creating tipped arrows for water bottle, awkward, etc.
-// 	for (int i = 5; i < Potion::getPotionCount(); ++i) {
-// 		addCreativeItem(Item::mArrow, (short)(i + 1));
-// 	}
-// 
-// 	addCreativeItem(Item::mSeeds_wheat);
-// 	addCreativeItem(Item::mSeeds_pumpkin);
-// 	addCreativeItem(Item::mSeeds_melon);
-// 	addCreativeItem(Item::mSeeds_beetroot);
-// 	addCreativeItem(Item::mEgg);
-// 
-// 	// Food
-// 	addCreativeItem(Item::mApple);
-// 	addCreativeItem(Item::mApple_gold);
-// 	addCreativeItem(Item::mApple_enchanted);
-// 
-// 	addCreativeItem(Item::mFish_raw_cod);
-// 	addCreativeItem(Item::mFish_raw_salmon);
-// 	addCreativeItem(Item::mFish_raw_clownfish);
-// 	addCreativeItem(Item::mFish_raw_pufferfish);
-// 	addCreativeItem(Item::mFish_cooked_cod);
-// 	addCreativeItem(Item::mFish_cooked_salmon);
-// 
-// 	addCreativeItem(Item::mRotten_flesh);
-// 	addCreativeItem(Item::mMushroomStew);
-// 	addCreativeItem(Item::mBread);
-// 	addCreativeItem(Item::mPorkChop_raw);
-// 	addCreativeItem(Item::mPorkChop_cooked);
-// 	addCreativeItem(Item::mChicken_raw);
-// 	addCreativeItem(Item::mChicken_cooked);
-// 	addCreativeItem(Item::mMutton_raw);
-// 	addCreativeItem(Item::mMutton_cooked);
-// 	addCreativeItem(Item::mBeef_raw);
-// 	addCreativeItem(Item::mBeef_cooked);
-// 	addCreativeItem(Item::mMelon);
-// 	addCreativeItem(Item::mCarrot);
-// 	addCreativeItem(Item::mPotato);
-// 	addCreativeItem(Item::mPotatoBaked);
-// 	addCreativeItem(Item::mPoisonous_potato);
-// 	addCreativeItem(Item::mBeetroot);
-// 	addCreativeItem(Item::mBeetrootSoup);
-// 	addCreativeItem(Item::mCake);
-// 	addCreativeItem(Item::mCookie);
-// 	addCreativeItem(Item::mPumpkinPie);
-// 	addCreativeItem(Item::mRabbitRaw);
-// 	addCreativeItem(Item::mRabbitCooked);
-// 	addCreativeItem(Item::mRabbitStew);
-// 	addCreativeItem(Item::mChorusFruit);
-// 	addCreativeItem(Item::mChorusFruitPopped);
-// 
-// 	addCreativeItem(Item::mNetherStar);
-// 
-// 	addCreativeItem(Item::mLead);
-// 	addCreativeItem(Item::mNameTag);
-// 
-// 	// Brewing/Nether Items
-// 	addCreativeItem(Item::mMagma_cream);
-// 	addCreativeItem(Item::mBlazeRod);
-// 	addCreativeItem(Item::mGold_nugget);
-// 	addCreativeItem(Item::mGoldenCarrot);
-// 	addCreativeItem(Item::mSpeckled_melon);
-// 	addCreativeItem(Item::mRabbitFoot);
-// 	addCreativeItem(Item::mGhast_tear);
-// 	addCreativeItem(Item::mSlimeBall);
-// 	addCreativeItem(Item::mBlazePowder);
-// 	addCreativeItem(Item::mNether_wart);
-// 	addCreativeItem(Item::mSulphur);
-// 	addCreativeItem(Item::mRedStone);
-// 	addCreativeItem(Item::mYellowDust);
-// 	addCreativeItem(Item::mSpider_eye);
-// 	addCreativeItem(Item::mFermented_spider_eye);
-// 	addCreativeItem(Item::mDragon_breath);
-// 
-// 	// skulls
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::SKELETON));
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::WITHER));
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::ZOMBIE));
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::CHAR));
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::CREEPER));
-// 	addCreativeItem(Item::mSkull, enum_cast(SkullBlockEntity::SkullType::DRAGON));
-// 
-// 	addCreativeItem(Item::mBow);
-// 	addCreativeItem(Item::mFishingRod);
-// 	addCreativeItem(Item::mFlintAndSteel);
-// 	addCreativeItem(Item::mShears);
-// 	addCreativeItem(Item::mClock);
-// 	addCreativeItem(Item::mCompass);
-// 	addCreativeItem(Item::mCarrotOnAStick);
-// 	addCreativeItem(Item::mMinecart);
-// 	addCreativeItem(Item::mChestMinecart);
-// 	addCreativeItem(Item::mHopperMinecart);
-// 	addCreativeItem(Item::mTNTMinecart);
-// 
-// 	addCreativeItem(Item::mBoat);
-// 	addCreativeItem(Item::mBoat, 1);
-// 	addCreativeItem(Item::mBoat, 2);
-// 	addCreativeItem(Item::mBoat, 3);
-// 	addCreativeItem(Item::mBoat, 4);
-// 	addCreativeItem(Item::mBoat, 5);
-// 
-// 	addCreativeItem(Item::mSaddle);
-// 	addCreativeItem(Item::mLeatherHorseArmor);
-// 	addCreativeItem(Item::mIronHorseArmor);
-// 	addCreativeItem(Item::mGoldHorseArmor);
-// 	addCreativeItem(Item::mDiamondHorseArmor);
-// 
-// 	addCreativeItem(Item::mFlowerPot);
-// 
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Villager));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Chicken));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Cow));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Pig));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Sheep));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Wolf));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::PolarBear));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Ocelot));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::MushroomCow));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Bat));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Rabbit));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Horse));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Donkey));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Mule));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::SkeletonHorse));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::ZombieHorse));
-// 
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Creeper));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::EnderMan));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Silverfish));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Skeleton));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::WitherSkeleton));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Stray));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Slime));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Spider));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Zombie));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::PigZombie));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Husk)); 
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Squid));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::CaveSpider));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Witch));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Guardian));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::ElderGuardian));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Endermite));
-// 	
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::LavaSlime));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Ghast));
-// 	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Blaze));
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Shulker));
-// 
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::Stone);
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::Cobblestone);
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::StoneBrick);
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::MossyStoneBrick);
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::CrackedStoneBrick);
-// 	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::ChiseledStoneBrick);
-// 
-// #ifdef MCPE_EDU
-// 	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Npc));
-// #endif//MCPE_EDU
-// 
-// 	addCreativeItem(Item::mExperiencePotionItem);
-// 
-// 	addCreativeItem(Item::mFireCharge);
-// 
-// 	addCreativeItem(Item::mSword_wood);
-// 	addCreativeItem(Item::mHoe_wood);
-// 	addCreativeItem(Item::mShovel_wood);
-// 	addCreativeItem(Item::mPickAxe_wood);
-// 	addCreativeItem(Item::mHatchet_wood);
-// 
-// 	addCreativeItem(Item::mSword_stone);
-// 	addCreativeItem(Item::mHoe_stone);
-// 	addCreativeItem(Item::mShovel_stone);
-// 	addCreativeItem(Item::mPickAxe_stone);
-// 	addCreativeItem(Item::mHatchet_stone);
-// 
-// 	addCreativeItem(Item::mSword_iron);
-// 	addCreativeItem(Item::mHoe_iron);
-// 	addCreativeItem(Item::mShovel_iron);
-// 	addCreativeItem(Item::mPickAxe_iron);
-// 	addCreativeItem(Item::mHatchet_iron);
-// 
-// 	addCreativeItem(Item::mSword_diamond);
-// 	addCreativeItem(Item::mHoe_diamond);
-// 	addCreativeItem(Item::mShovel_diamond);
-// 	addCreativeItem(Item::mPickAxe_diamond);
-// 	addCreativeItem(Item::mHatchet_diamond);
-// 
-// 	addCreativeItem(Item::mSword_gold);
-// 	addCreativeItem(Item::mHoe_gold);
-// 	addCreativeItem(Item::mShovel_gold);
-// 	addCreativeItem(Item::mPickAxe_gold);
-// 	addCreativeItem(Item::mHatchet_gold);
-// 
-// 	addCreativeItem(Item::mHelmet_cloth);
-// 	addCreativeItem(Item::mChestplate_cloth);
-// 	addCreativeItem(Item::mLeggings_cloth);
-// 	addCreativeItem(Item::mBoots_cloth);
-// 
-// 	addCreativeItem(Item::mHelmet_chain);
-// 	addCreativeItem(Item::mChestplate_chain);
-// 	addCreativeItem(Item::mLeggings_chain);
-// 	addCreativeItem(Item::mBoots_chain);
-// 
-// 	addCreativeItem(Item::mHelmet_iron);
-// 	addCreativeItem(Item::mChestplate_iron);
-// 	addCreativeItem(Item::mLeggings_iron);
-// 	addCreativeItem(Item::mBoots_iron);
-// 
-// 	addCreativeItem(Item::mHelmet_diamond);
-// 	addCreativeItem(Item::mChestplate_diamond);
-// 	addCreativeItem(Item::mLeggings_diamond);
-// 	addCreativeItem(Item::mBoots_diamond);
-// 
-// 	addCreativeItem(Item::mHelmet_gold);
-// 	addCreativeItem(Item::mChestplate_gold);
-// 	addCreativeItem(Item::mLeggings_gold);
-// 	addCreativeItem(Item::mBoots_gold);
-// 
-// 	addCreativeItem(Item::mElytra);
-// 
-// 	addCreativeItem(Item::mShulkerShell);
-// 
-// 	// Redstone
-// 	addCreativeItem(Block::mLever);
-// 	addCreativeItem(Block::mUnlitRedStoneLamp);
-// 	addCreativeItem(Block::mLitRedStoneTorch);
-// 	addCreativeItem(Block::mWoodPressurePlate);
-// 	addCreativeItem(Block::mStonePressurePlate);
-// 	addCreativeItem(Block::mLightWeightedPressurePlate);
-// 	addCreativeItem(Block::mHeavyWeightedPressurePlate);
-// 	addCreativeItem(Block::mWoodButton, Facing::EAST);
-// 	addCreativeItem(Block::mStoneButton, Facing::EAST);
-// 	addCreativeItem(Block::mDaylightDetector);
-// 	addCreativeItem(Block::mTripwireHook);
-// 	addCreativeItem(Item::mRepeater);
-// 	addCreativeItem(Item::mComparator);
-// 	addCreativeItem(Block::mDispenser, Facing::SOUTH);
-// 	addCreativeItem(Block::mDropper, Facing::SOUTH);
-// 	addCreativeItem(Block::mPiston, Facing::UP);
-// 	addCreativeItem(Block::mStickyPiston, Facing::UP);
-// 	addCreativeItem(Block::mObserver);
-// 
-// 	addCreativeItem(Block::mDragonEgg);
-// 
-// 	addCreativeItem(Item::mHopper);
-// 
-// 	addCreativeItem(Item::mSnowBall);
-// 	addCreativeItem(Item::mEnderpearl);
-// 	addCreativeItem(Item::mEnderEye);
-// 	addCreativeItem(Item::mEndCrystal);
-// 
-// 	addCreativeItem(Item::mPrismarineShard);
-// 	addCreativeItem(Item::mPrismarineCrystals);
-// 
-// 	addCreativeItem(Block::mMobSpawner);
-// 	addCreativeItem(Block::mEnchantingTable);
-// 
-// 	addCreativeItem(Block::mSlimeBlock);
-// 	addCreativeItem(Block::mEnderChest);
-// 
-// #ifdef MCPE_EDU
-// 	addCreativeItem(Block::mAllow);
-// 	addCreativeItem(Block::mDeny);
-// 	addCreativeItem(Block::mBorder);
-// 	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::OnebyOne));
-// 	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::TwobyOne));
-// 	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::ThreebyTwo));
-// 
-// 	addCreativeItem(Item::mCamera);
-// 	addCreativeItem(Item::mPortfolioBook);
-// #endif//MCPE_EDU
-// 
-// 	for (int i = 0; i < Enchant::Type::_num_enchants; ++i) {
-// 		for (int j = Enchant::mEnchants[i]->getMinLevel(); j <= Enchant::mEnchants[i]->getMaxLevel(); ++j) {
-// 			addCreativeItem(EnchantUtils::generateEnchantedBook(EnchantmentInstance(i, j)));
-// 		}
-// 	}
-// 
-// 	static const int rainbow[] = {
-// 		0, 8, 7, 15, 12, 14, 1, 4, 5, 13, 9, 3, 11, 10, 2, 6
-// 	};
-// 
-// 	for (auto&& color : rainbow) {
-// 		addCreativeItem(Block::mWool, (short) color);
-// 	}
-// 
-// 	for (auto&& color : rainbow) {
-// 		addCreativeItem(Block::mWoolCarpet, (short) color);
-// 	}
-// 
-// 	for (auto&& color : rainbow) {
-// 		addCreativeItem(Item::mDye_powder, (short) color);
-// 	}
-// 
-// 	addCreativeItem(Item::mGlass_bottle);
-// 
-// 	for(unsigned i = 0; Potion::getPotion(i); ++i) {
-// 		addCreativeItem(Item::mPotion, Potion::getPotion(i)->getPotionId());
-// 	}
-// 
-// 	for(unsigned i = 0; Potion::getPotion(i); ++i) {
-// 		addCreativeItem(Item::mSplash_potion, Potion::getPotion(i)->getPotionId());
-// 	}
-// 
-// 	for (unsigned i = 0; Potion::getPotion(i); ++i) {
-// 		addCreativeItem(Item::mLingering_potion, Potion::getPotion(i)->getPotionId());
-// 	}
-// 
-// 	//for (auto&& color : rainbow) {
-// 	//	addCreativeItem(Block::mStainedGlass, (short)color);
-// 	//}
-// 
-// 	//for (auto&& color : rainbow) {
-// 	//	addCreativeItem(Block::mStainedGlassPane, (short)color);
-// 	//}
+	mCreativeList.clear();
+
+	addCreativeItem(Block::mBeacon);
+
+	addCreativeItem(Block::mRail);
+	addCreativeItem(Block::mGoldenRail);
+	addCreativeItem(Block::mDetectorRail);
+	addCreativeItem(Block::mActivatorRail);
+
+	addCreativeItem(Block::mCobblestone);
+	addCreativeItem(Block::mStoneBrick, 0);
+	addCreativeItem(Block::mStoneBrick, 1);
+	addCreativeItem(Block::mStoneBrick, 2);
+	addCreativeItem(Block::mStoneBrick, 3);
+	addCreativeItem(Block::mMossyCobblestone);
+	addCreativeItem(Block::mWoodPlanks);
+	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Spruce);
+	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Birch);
+	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Jungle);
+	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Acacia);
+	addCreativeItem(Block::mWoodPlanks, (int)WoodBlockType::Big_Oak);
+	addCreativeItem(Block::mBrick);
+
+	for(auto a : range(7)) {
+		addCreativeItem(Block::mStone, (short) a);
+	}
+
+	addCreativeItem(Block::mDirt);
+	addCreativeItem(Block::mPodzol);
+	addCreativeItem(Block::mGrass);
+	addCreativeItem(Block::mMycelium);
+	addCreativeItem(Block::mClay);
+	addCreativeItem(Block::mHardenedClay);
+
+	for(auto a : range(16)) {
+		addCreativeItem(Block::mStainedClay, (short) a);
+	}
+	addCreativeItem(Block::mSandStone, 0);
+	addCreativeItem(Block::mSandStone, 1);
+	addCreativeItem(Block::mSandStone, 2);
+	addCreativeItem(Block::mRedSandstone, 0);
+	addCreativeItem(Block::mRedSandstone, 1);
+	addCreativeItem(Block::mRedSandstone, 2);
+	addCreativeItem(Block::mSand, enum_cast(SandBlock::SandType::Normal));
+	addCreativeItem(Block::mSand, enum_cast(SandBlock::SandType::Red));
+	addCreativeItem(Block::mGravel);
+	addCreativeItem(Block::mCobblestoneWall);
+	addCreativeItem(Block::mCobblestoneWall, WallBlock::TYPE_MOSSY);
+
+	//add all tree trunks
+	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Oak));
+	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Spruce));
+	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Birch));
+	addCreativeItem(Block::mLog, enum_cast(OldLogBlock::LogType::Jungle));
+	addCreativeItem(Block::mLog2, NewLogBlock::ACACIA_TRUNK);
+	addCreativeItem(Block::mLog2, NewLogBlock::BIG_OAK_TRUNK);
+
+	addCreativeItem(Block::mNetherBrick);
+	addCreativeItem(Block::mNetherrack);
+	addCreativeItem(Block::mSoulSand);
+	addCreativeItem(Block::mBedrock);
+	addCreativeItem(Block::mStoneStairs);
+	addCreativeItem(Block::mOakStairs);
+	addCreativeItem(Block::mSpruceStairs);
+	addCreativeItem(Block::mBirchStairs);
+	addCreativeItem(Block::mJungleStairs);
+	addCreativeItem(Block::mAcaciaStairs);
+	addCreativeItem(Block::mDarkOakStairs);
+	addCreativeItem(Block::mBrickStairs);
+	addCreativeItem(Block::mSandstoneStairs);
+	addCreativeItem(Block::mRedSandstoneStairs);
+	addCreativeItem(Block::mStoneBrickStairs);
+	addCreativeItem(Block::mNetherBrickStairs);
+	addCreativeItem(Block::mQuartzStairs);
+	addCreativeItem(Block::mPurpurStairs);
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Stone));
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Cobblestone));
+
+	addCreativeItem(Block::mWaterlily);
+
+	//add all wood slabs
+	for(auto i : range((int)WoodBlockType::_count)) {
+		addCreativeItem(Block::mWoodenSlab, (short) i);
+	}
+
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Brick));
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Sandstone));
+	addCreativeItem(Block::mStoneSlab2, enum_cast(StoneSlabBlock2::StoneSlabType::RedSandstone));
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::StoneBrick));
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Netherbrick));
+	addCreativeItem(Block::mStoneSlab, enum_cast(StoneSlabBlock::StoneSlabType::Quartz));
+	addCreativeItem(Block::mStoneSlab2, enum_cast(StoneSlabBlock2::StoneSlabType::Purpur));
+
+	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Default));
+	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Lines));
+	addCreativeItem(Block::mQuartzBlock, enum_cast(QuartzBlockBlock::Type::Chiseled));
+
+	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::Prismarine));
+	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::PrismarineBricks));
+	addCreativeItem(Block::mPrismarine, enum_cast(PrismarineBlock::PrismarineType::PrismarineDark));
+	addCreativeItem(Block::mSeaLantern);
+
+	addCreativeItem(Block::mPurpurBlock, enum_cast(QuartzBlockBlock::Type::Default));
+	addCreativeItem(Block::mPurpurBlock, enum_cast(QuartzBlockBlock::Type::Lines));
+
+	addCreativeItem(Block::mChorusPlantBlock);
+	addCreativeItem(Block::mChorusFlowerBlock);
+
+	// Materials
+	addCreativeItem(Item::mCoal, CoalItem::STONE_COAL);
+	addCreativeItem(Item::mCoal, CoalItem::CHAR_COAL);
+	addCreativeItem(Item::mDiamond);
+	addCreativeItem(Item::mIronIngot);
+	addCreativeItem(Item::mGoldIngot);
+	addCreativeItem(Item::mEmerald);
+	addCreativeItem(Item::mStick);
+	addCreativeItem(Item::mBowl);
+	addCreativeItem(Item::mString);
+	addCreativeItem(Item::mFeather);
+	addCreativeItem(Item::mFlint);
+	addCreativeItem(Item::mLeather);
+	addCreativeItem(Item::mRabbitHide);
+	addCreativeItem(Item::mClay);
+	addCreativeItem(Item::mSugar);
+
+	// Bricks
+	addCreativeItem(Item::mBrick);
+	addCreativeItem(Item::mNetherbrick);
+
+	// Ores
+	addCreativeItem(Block::mCoalOre);
+	addCreativeItem(Block::mIronOre);
+	addCreativeItem(Block::mGoldOre);
+	addCreativeItem(Block::mDiamondOre);
+	addCreativeItem(Block::mLapisOre);
+	addCreativeItem(Block::mRedStoneOre);
+	addCreativeItem(Block::mEmeraldOre);
+	addCreativeItem(Block::mQuartzOre);
+
+	addCreativeItem(Block::mGoldBlock);
+	addCreativeItem(Block::mIronBlock);
+	addCreativeItem(Block::mDiamondBlock);
+	addCreativeItem(Block::mLapisBlock);
+	addCreativeItem(Block::mCoalBlock);
+	addCreativeItem(Block::mEmeraldBlock);
+	addCreativeItem(Block::mRedstoneBlock);
+	addCreativeItem(Item::mNetherQuartz);
+
+	addCreativeItem(Block::mObsidian);
+	addCreativeItem(Block::mIce);
+	addCreativeItem(Block::mPackedIce);
+	addCreativeItem(Block::mSnow);
+	addCreativeItem(Block::mTopSnow);
+	addCreativeItem(Block::mGlass);
+	addCreativeItem(Block::mGlowStone);
+	addCreativeItem(Block::mVine);
+
+	addCreativeItem(Block::mLadder);
+
+	addCreativeItem(Block::mSponge, enum_cast(SpongeBlock::SpongeType::Dry));
+	addCreativeItem(Block::mSponge, enum_cast(SpongeBlock::SpongeType::Wet));
+	addCreativeItem(Block::mTorch);
+	addCreativeItem(Block::mGlassPane);
+
+	addCreativeItem(Item::mBucket, 0);
+	addCreativeItem(Item::mBucket, 1);	// got milk
+	if (Block::mFlowingWater) addCreativeItem(Item::mBucket, Block::mFlowingWater->mID);
+	if (Block::mFlowingLava) addCreativeItem(Item::mBucket, Block::mFlowingLava->mID);
+	addCreativeItem(Item::mPaper);
+	addCreativeItem(Item::mBook);
+	addCreativeItem(Item::mArrow);
+	addCreativeItem(Item::mBone);
+
+	addCreativeItem(Item::mDoor_wood);
+	addCreativeItem(Item::mDoor_spruce);
+	addCreativeItem(Item::mDoor_birch);
+	addCreativeItem(Item::mDoor_jungle);
+	addCreativeItem(Item::mDoor_acacia);
+	addCreativeItem(Item::mDoor_darkoak);
+	addCreativeItem(Item::mDoor_iron);
+	
+	addCreativeItem(Item::mEmptyMap);
+
+	addCreativeItem(Block::mTrapdoor);
+	addCreativeItem(Block::mIronTrapdoor);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Oak);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Spruce);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Birch);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Jungle);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Acacia);
+	addCreativeItem(Block::mFence, (int)WoodBlockType::Big_Oak);
+	addCreativeItem(Block::mNetherFence);
+	addCreativeItem(Block::mFenceGateOak);
+	addCreativeItem(Block::mSpuceFenceGate);
+	addCreativeItem(Block::mBirchFenceGate);
+	addCreativeItem(Block::mJungleFenceGate);
+	addCreativeItem(Block::mAcaciaFenceGate);
+	addCreativeItem(Block::mDarkOakFenceGate);
+	addCreativeItem(Block::mIronFence);
+
+	addCreativeItem(Item::mBed);
+	addCreativeItem(Block::mBookshelf);
+	addCreativeItem(Item::mSign);
+	addCreativeItem(Item::mPainting);
+	addCreativeItem(Item::mItemFrame);
+	addCreativeItem(Block::mWorkBench);
+	addCreativeItem(Block::mStonecutterBench);
+	addCreativeItem(Block::mChest);
+	addCreativeItem(Block::mTrappedChest);
+	addCreativeItem(Block::mFurnace);
+	addCreativeItem(Item::mBrewing_stand);
+	addCreativeItem(Item::mCauldron);
+	addCreativeItem(Block::mNote);
+	addCreativeItem(Block::mTNT);
+	addCreativeItem(Block::mEndBrick);
+	addCreativeItem(Block::mEndStone);
+	addCreativeItem(Block::mEndRod);
+	addCreativeItem(Block::mEndPortalFrame);
+
+	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::Undamaged));
+	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::SlightlyDamaged));
+	addCreativeItem(Block::mAnvil, enum_cast(AnvilType::VeryDamaged));
+
+	addCreativeItem(Block::mYellowFlower);
+
+	for(auto a : range(9)) {
+		addCreativeItem(Block::mRedFlower, (short) a);
+	}
+
+	for(auto a : range(6)) {
+		addCreativeItem(Block::mDoublePlant, (short) a);
+	}
+
+	addCreativeItem(Block::mBrownMushroom);
+	addCreativeItem(Block::mRedMushroom);
+
+	addCreativeItem(Block::mBrownMushroomBlock, 14);
+	addCreativeItem(Block::mRedMushroomBlock, 14);
+	addCreativeItem(Block::mBrownMushroomBlock);
+	addCreativeItem(Block::mBrownMushroomBlock, 15);
+
+	addCreativeItem(Block::mCactus);
+	addCreativeItem(Block::mMelon);
+	addCreativeItem(Block::mPumpkin);
+	addCreativeItem(Block::mLitPumpkin);
+	addCreativeItem(Block::mWeb);
+	addCreativeItem(Block::mHayBlock);
+	addCreativeItem(Item::mReeds);
+	addCreativeItem(Item::mWheat);
+	addCreativeItem(Block::mTallgrass, enum_cast(TallGrassType::Tall));
+	addCreativeItem(Block::mTallgrass, enum_cast(TallGrassType::Fern));
+	addCreativeItem(Block::mDeadBush);
+
+	for(auto i : range(6)) {
+		addCreativeItem(Block::mSapling, (short) i);
+	}
+
+	//add all old leaves
+	for(auto i : range(4)) {
+		addCreativeItem(Block::mLeaves, (short) i);
+	}
+
+	//add all new leaves
+	for(auto i : range(2)) {
+		addCreativeItem(Block::mLeaves2, (short) i);
+	}
+
+	//add all tipped arrows to creative menu
+	//We start at 5 to avoid creating tipped arrows for water bottle, awkward, etc.
+	for (int i = 5; i < Potion::getPotionCount(); ++i) {
+		addCreativeItem(Item::mArrow, (short)(i + 1));
+	}
+
+	addCreativeItem(Item::mSeeds_wheat);
+	addCreativeItem(Item::mSeeds_pumpkin);
+	addCreativeItem(Item::mSeeds_melon);
+	addCreativeItem(Item::mSeeds_beetroot);
+	addCreativeItem(Item::mEgg);
+
+	// Food
+	addCreativeItem(Item::mApple);
+	addCreativeItem(Item::mApple_gold);
+	addCreativeItem(Item::mApple_enchanted);
+
+	addCreativeItem(Item::mFish_raw_cod);
+	addCreativeItem(Item::mFish_raw_salmon);
+	addCreativeItem(Item::mFish_raw_clownfish);
+	addCreativeItem(Item::mFish_raw_pufferfish);
+	addCreativeItem(Item::mFish_cooked_cod);
+	addCreativeItem(Item::mFish_cooked_salmon);
+
+	addCreativeItem(Item::mRotten_flesh);
+	addCreativeItem(Item::mMushroomStew);
+	addCreativeItem(Item::mBread);
+	addCreativeItem(Item::mPorkChop_raw);
+	addCreativeItem(Item::mPorkChop_cooked);
+	addCreativeItem(Item::mChicken_raw);
+	addCreativeItem(Item::mChicken_cooked);
+	addCreativeItem(Item::mMutton_raw);
+	addCreativeItem(Item::mMutton_cooked);
+	addCreativeItem(Item::mBeef_raw);
+	addCreativeItem(Item::mBeef_cooked);
+	addCreativeItem(Item::mMelon);
+	addCreativeItem(Item::mCarrot);
+	addCreativeItem(Item::mPotato);
+	addCreativeItem(Item::mPotatoBaked);
+	addCreativeItem(Item::mPoisonous_potato);
+	addCreativeItem(Item::mBeetroot);
+	addCreativeItem(Item::mBeetrootSoup);
+	addCreativeItem(Item::mCake);
+	addCreativeItem(Item::mCookie);
+	addCreativeItem(Item::mPumpkinPie);
+	addCreativeItem(Item::mRabbitRaw);
+	addCreativeItem(Item::mRabbitCooked);
+	addCreativeItem(Item::mRabbitStew);
+	addCreativeItem(Item::mChorusFruit);
+	addCreativeItem(Item::mChorusFruitPopped);
+
+	addCreativeItem(Item::mNetherStar);
+
+	addCreativeItem(Item::mLead);
+	addCreativeItem(Item::mNameTag);
+
+	// Brewing/Nether Items
+	addCreativeItem(Item::mMagma_cream);
+	addCreativeItem(Item::mBlazeRod);
+	addCreativeItem(Item::mGold_nugget);
+	addCreativeItem(Item::mGoldenCarrot);
+	addCreativeItem(Item::mSpeckled_melon);
+	addCreativeItem(Item::mRabbitFoot);
+	addCreativeItem(Item::mGhast_tear);
+	addCreativeItem(Item::mSlimeBall);
+	addCreativeItem(Item::mBlazePowder);
+	addCreativeItem(Item::mNether_wart);
+	addCreativeItem(Item::mSulphur);
+	addCreativeItem(Item::mRedStone);
+	addCreativeItem(Item::mYellowDust);
+	addCreativeItem(Item::mSpider_eye);
+	addCreativeItem(Item::mFermented_spider_eye);
+	addCreativeItem(Item::mDragon_breath);
+
+	// skulls
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::SKELETON));
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::WITHER));
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::ZOMBIE));
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::CHAR));
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::CREEPER));
+	addCreativeItem(Item::mSkull, enum_cast(SkullType::DRAGON));
+
+	addCreativeItem(Item::mBow);
+	addCreativeItem(Item::mFishingRod);
+	addCreativeItem(Item::mFlintAndSteel);
+	addCreativeItem(Item::mShears);
+	addCreativeItem(Item::mClock);
+	addCreativeItem(Item::mCompass);
+	addCreativeItem(Item::mCarrotOnAStick);
+	addCreativeItem(Item::mMinecart);
+	addCreativeItem(Item::mChestMinecart);
+	addCreativeItem(Item::mHopperMinecart);
+	addCreativeItem(Item::mTNTMinecart);
+
+	addCreativeItem(Item::mBoat);
+	addCreativeItem(Item::mBoat, 1);
+	addCreativeItem(Item::mBoat, 2);
+	addCreativeItem(Item::mBoat, 3);
+	addCreativeItem(Item::mBoat, 4);
+	addCreativeItem(Item::mBoat, 5);
+
+	addCreativeItem(Item::mSaddle);
+	addCreativeItem(Item::mLeatherHorseArmor);
+	addCreativeItem(Item::mIronHorseArmor);
+	addCreativeItem(Item::mGoldHorseArmor);
+	addCreativeItem(Item::mDiamondHorseArmor);
+
+	addCreativeItem(Item::mFlowerPot);
+
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Villager));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Chicken));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Cow));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Pig));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Sheep));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Wolf));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::PolarBear));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Ocelot));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::MushroomCow));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Bat));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Rabbit));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Horse));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Donkey));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Mule));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::SkeletonHorse));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::ZombieHorse));
+
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Creeper));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::EnderMan));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Silverfish));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Skeleton));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::WitherSkeleton));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Stray));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Slime));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Spider));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Zombie));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::PigZombie));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Husk)); 
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Squid));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::CaveSpider));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Witch));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Guardian));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::ElderGuardian));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Endermite));
+	
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::LavaSlime));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Ghast));
+	addCreativeItem(Item::mMobPlacer, (short) EntityClassTree::getEntityTypeIdLegacy(EntityType::Blaze));
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Shulker));
+
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::Stone);
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::Cobblestone);
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::StoneBrick);
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::MossyStoneBrick);
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::CrackedStoneBrick);
+	addCreativeItem(Block::mMonsterStoneEgg, (short)MonsterEggBlock::HostBlockType::ChiseledStoneBrick);
+
+#ifdef MCPE_EDU
+	addCreativeItem(Item::mMobPlacer, (short)EntityClassTree::getEntityTypeIdLegacy(EntityType::Npc));
+#endif//MCPE_EDU
+
+	addCreativeItem(Item::mExperiencePotionItem);
+
+	addCreativeItem(Item::mFireCharge);
+
+	addCreativeItem(Item::mSword_wood);
+	addCreativeItem(Item::mHoe_wood);
+	addCreativeItem(Item::mShovel_wood);
+	addCreativeItem(Item::mPickAxe_wood);
+	addCreativeItem(Item::mHatchet_wood);
+
+	addCreativeItem(Item::mSword_stone);
+	addCreativeItem(Item::mHoe_stone);
+	addCreativeItem(Item::mShovel_stone);
+	addCreativeItem(Item::mPickAxe_stone);
+	addCreativeItem(Item::mHatchet_stone);
+
+	addCreativeItem(Item::mSword_iron);
+	addCreativeItem(Item::mHoe_iron);
+	addCreativeItem(Item::mShovel_iron);
+	addCreativeItem(Item::mPickAxe_iron);
+	addCreativeItem(Item::mHatchet_iron);
+
+	addCreativeItem(Item::mSword_diamond);
+	addCreativeItem(Item::mHoe_diamond);
+	addCreativeItem(Item::mShovel_diamond);
+	addCreativeItem(Item::mPickAxe_diamond);
+	addCreativeItem(Item::mHatchet_diamond);
+
+	addCreativeItem(Item::mSword_gold);
+	addCreativeItem(Item::mHoe_gold);
+	addCreativeItem(Item::mShovel_gold);
+	addCreativeItem(Item::mPickAxe_gold);
+	addCreativeItem(Item::mHatchet_gold);
+
+	addCreativeItem(Item::mHelmet_cloth);
+	addCreativeItem(Item::mChestplate_cloth);
+	addCreativeItem(Item::mLeggings_cloth);
+	addCreativeItem(Item::mBoots_cloth);
+
+	addCreativeItem(Item::mHelmet_chain);
+	addCreativeItem(Item::mChestplate_chain);
+	addCreativeItem(Item::mLeggings_chain);
+	addCreativeItem(Item::mBoots_chain);
+
+	addCreativeItem(Item::mHelmet_iron);
+	addCreativeItem(Item::mChestplate_iron);
+	addCreativeItem(Item::mLeggings_iron);
+	addCreativeItem(Item::mBoots_iron);
+
+	addCreativeItem(Item::mHelmet_diamond);
+	addCreativeItem(Item::mChestplate_diamond);
+	addCreativeItem(Item::mLeggings_diamond);
+	addCreativeItem(Item::mBoots_diamond);
+
+	addCreativeItem(Item::mHelmet_gold);
+	addCreativeItem(Item::mChestplate_gold);
+	addCreativeItem(Item::mLeggings_gold);
+	addCreativeItem(Item::mBoots_gold);
+
+	addCreativeItem(Item::mElytra);
+
+	addCreativeItem(Item::mShulkerShell);
+
+	// Redstone
+	addCreativeItem(Block::mLever);
+	addCreativeItem(Block::mUnlitRedStoneLamp);
+	addCreativeItem(Block::mLitRedStoneTorch);
+	addCreativeItem(Block::mWoodPressurePlate);
+	addCreativeItem(Block::mStonePressurePlate);
+	addCreativeItem(Block::mLightWeightedPressurePlate);
+	addCreativeItem(Block::mHeavyWeightedPressurePlate);
+	addCreativeItem(Block::mWoodButton, Facing::EAST);
+	addCreativeItem(Block::mStoneButton, Facing::EAST);
+	addCreativeItem(Block::mDaylightDetector);
+	addCreativeItem(Block::mTripwireHook);
+	addCreativeItem(Item::mRepeater);
+	addCreativeItem(Item::mComparator);
+	addCreativeItem(Block::mDispenser, Facing::SOUTH);
+	addCreativeItem(Block::mDropper, Facing::SOUTH);
+	addCreativeItem(Block::mPiston, Facing::UP);
+	addCreativeItem(Block::mStickyPiston, Facing::UP);
+	addCreativeItem(Block::mObserver);
+
+	addCreativeItem(Block::mDragonEgg);
+
+	addCreativeItem(Item::mHopper);
+
+	addCreativeItem(Item::mSnowBall);
+	addCreativeItem(Item::mEnderpearl);
+	addCreativeItem(Item::mEnderEye);
+	addCreativeItem(Item::mEndCrystal);
+
+	addCreativeItem(Item::mPrismarineShard);
+	addCreativeItem(Item::mPrismarineCrystals);
+
+	addCreativeItem(Block::mMobSpawner);
+	addCreativeItem(Block::mEnchantingTable);
+
+	addCreativeItem(Block::mSlimeBlock);
+	addCreativeItem(Block::mEnderChest);
+
+#ifdef MCPE_EDU
+	addCreativeItem(Block::mAllow);
+	addCreativeItem(Block::mDeny);
+	addCreativeItem(Block::mBorder);
+	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::OnebyOne));
+	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::TwobyOne));
+	addCreativeItem(Item::mChalkboard, enum_cast(ChalkboardSize::ThreebyTwo));
+
+	addCreativeItem(Item::mCamera);
+	addCreativeItem(Item::mPortfolioBook);
+#endif//MCPE_EDU
+
+	if (Item::mEnchanted_book) {
+		static const int kEnchantMaxLevels[27] = {
+			4, 4, 4, 4, 4, 3, 3, 3, 1, // 0..8: Protection..Aqua Affinity
+			5, 5, 5, 2, 2, 3,          // 9..14: Sharpness..Looting
+			5, 1, 3, 3,                // 15..18: Efficiency..Fortune
+			5, 2, 1, 1,                // 19..22: Power..Infinity
+			3, 3, 2, 1                 // 23..26: Luck of the Sea, Lure, Frost Walker, Mending
+		};
+		for (int id = 0; id < 27; ++id) {
+			for (int lvl = 1; lvl <= kEnchantMaxLevels[id]; ++lvl) {
+				ItemInstance book(Item::mEnchanted_book, 1, 0);
+				auto ud = make_unique<CompoundTag>("tag");
+				auto enchList = make_unique<ListTag>(ItemInstance::TAG_ENCHANTS);
+				auto et = make_unique<CompoundTag>();
+				et->putShort("id", static_cast<short>(id));
+				et->putShort("lvl", static_cast<short>(lvl));
+				enchList->add(std::move(et));
+				ud->put(ItemInstance::TAG_ENCHANTS, std::move(enchList));
+				book.setUserData(std::move(ud));
+				addCreativeItem(book);
+			}
+		}
+	}
+
+	static const int rainbow[] = {
+		0, 8, 7, 15, 12, 14, 1, 4, 5, 13, 9, 3, 11, 10, 2, 6
+	};
+
+	for (auto&& color : rainbow) {
+		addCreativeItem(Block::mWool, (short) color);
+	}
+
+	for (auto&& color : rainbow) {
+		addCreativeItem(Block::mWoolCarpet, (short) color);
+	}
+
+	for (auto&& color : rainbow) {
+		addCreativeItem(Item::mDye_powder, (short) color);
+	}
+
+	addCreativeItem(Item::mGlass_bottle);
+
+	for(unsigned i = 0; Potion::getPotion(i); ++i) {
+		addCreativeItem(Item::mPotion, Potion::getPotion(i)->getPotionId());
+	}
+
+	for(unsigned i = 0; Potion::getPotion(i); ++i) {
+		addCreativeItem(Item::mSplash_potion, Potion::getPotion(i)->getPotionId());
+	}
+
+	for (unsigned i = 0; Potion::getPotion(i); ++i) {
+		addCreativeItem(Item::mLingering_potion, Potion::getPotion(i)->getPotionId());
+	}
+
+	//for (auto&& color : rainbow) {
+	//	addCreativeItem(Block::mStainedGlass, (short)color);
+	//}
+
+	//for (auto&& color : rainbow) {
+	//	addCreativeItem(Block::mStainedGlassPane, (short)color);
+	//}
 }
 
 /*static*/
@@ -1895,8 +1918,8 @@ const TextureUVCoordinateSet& Item::getIcon(int auxValue, int frame, bool inInve
 		return (*mIconAtlas)[clampedValue];
 	}
 
-	DEBUG_ASSERT(mIconTexture,"Item doesn't have an icon atlas so it must have a single icon texture. If not we got bad data baby, bad data.");
-	return *mIconTexture;
+	static const TextureUVCoordinateSet kEmptyUV;
+	return mIconTexture ? *mIconTexture : kEmptyUV;
 }
 
 Item& Item::setIcon(TextureUVCoordinateSet const& icon) {
@@ -1906,7 +1929,9 @@ Item& Item::setIcon(TextureUVCoordinateSet const& icon) {
 
 Item& Item::setIcon(const std::string& name, int id) {
 #ifdef TAC_RENDER_SERVER_FIX
-	mIconTexture = &mItemTextureAtlas->getTextureItem(name)[id];
+	if (mItemTextureAtlas) {
+		mIconTexture = &mItemTextureAtlas->getTextureItem(name)[id];
+	}
 #endif
 	return *this;
 }
@@ -1934,6 +1959,9 @@ ItemInstance& Item::use(ItemInstance& itemInstance, Player& player) {
 bool Item::useOn(ItemInstance& instance, Entity& entity, int x, int y, int z, FacingID face, float clickX, float clickY, float clickZ) {
 	bool ret = false;
 	if (mFoodComponent && mFoodComponent->useOn(instance, entity, BlockPos(x, y, z), face, Vec3(clickX, clickY, clickZ))) {
+		ret = true;
+	}
+	if (!ret && mSeedComponent && mSeedComponent->useOn(instance, entity, BlockPos(x, y, z), face, Vec3(clickX, clickY, clickZ))) {
 		ret = true;
 	}
 	return ret;
@@ -1988,7 +2016,9 @@ int Item::getAttackDamage() {
 
 void Item::hurtEnemy(ItemInstance* itemInstance, Mob* mob, Mob* attacker) {
 	//unless overrided, all tools take 2 damage on durability( not on proper uses )
-// 	itemInstance->hurtAndBreak(2, attacker);
+	if (itemInstance) {
+		itemInstance->hurtAndBreak(2, attacker);
+	}
 }
 
 bool Item::interactEnemy(ItemInstance* itemInstance, Mob* mob, Player* player) {
@@ -2137,16 +2167,24 @@ Item& Item::setMaxDamage(int maxDamage) {
 }
 #ifdef TAC_RENDER_SERVER_FIX
 TextureUVCoordinateSet Item::getTextureUVCoordinateSet(const std::string& name, int id) {
+	if (!mItemTextureAtlas) {
+		return TextureUVCoordinateSet();
+	}
 	return mItemTextureAtlas->getTextureItem(name)[id];
 }
 
 const TextureAtlasItem& Item::getTextureItem(const std::string& name) {
+	static const TextureAtlasItem kEmptyAtlasItem;
+	if (!mItemTextureAtlas) {
+		return kEmptyAtlasItem;
+	}
 	return mItemTextureAtlas->getTextureItem(name);
 }
 #endif
 int Item::getEnchantSlot(void) const {
-// 	return (mId == Item::mBook->getId() || mId == Item::mEnchanted_book->getId()) ? Enchant::Slot::All : Enchant::Slot::NONE;
-	return 0;
+	bool isBook = (Item::mBook && mId == Item::mBook->getId()) ||
+	              (Item::mEnchanted_book && mId == Item::mEnchanted_book->getId());
+	return isBook ? EnchantSlot::All : EnchantSlot::NONE;
 }
 
 // an already enchanted book cannot be randomly enchanted using an enchanting table
@@ -2172,24 +2210,32 @@ Item* Item::lookupByName(const std::string& name, bool caseInsensitive) {
 	if (itr != mItemLookupMap.end()) {
 		return itr->second.get();
 	}
-	
+
+	if (testName.rfind("minecraft:", 0) == 0) {
+		std::string bare = testName.substr(10);
+		auto tryFind = [&](const std::string& key) -> Item* {
+			auto it = mItemLookupMap.find(key);
+			return (it != mItemLookupMap.end()) ? it->second.get() : nullptr;
+		};
+		if (Item* r = tryFind(bare)) return r;
+		if (Item* r = tryFind("item." + bare)) return r;
+		if (Item* r = tryFind("tile." + bare)) return r;
+		if (const Block* blk = Block::lookupByName(bare, caseInsensitive)) {
+			return Item::mItems[blk->mID];
+		}
+	}
+
 	// See if we need to pre pend "item." (happens with text coming from console commands)
-	if (testName.find("item.") == -1) {
-		testName = "item." + testName;
-		itr = mItemLookupMap.find(testName);
+	if (testName.find("item.") == std::string::npos) {
+		std::string withItem = "item." + testName;
+		itr = mItemLookupMap.find(withItem);
 		if (itr != mItemLookupMap.end()) {
 			return itr->second.get();
 		}
 	}
 
-	//TODO adors
-	//hack for updating to new format
-	if (name.find("minecraft:") == 0) {
-		testName = name.substr(std::string("minecraft:").length());
-		itr = mItemLookupMap.find(testName);
-		if (itr != mItemLookupMap.end()) {
-			return itr->second.get();
-		}
+	if (const Block* blk = Block::lookupByName(testName, caseInsensitive)) {
+		return Item::mItems[blk->mID];
 	}
 
 	return nullptr;

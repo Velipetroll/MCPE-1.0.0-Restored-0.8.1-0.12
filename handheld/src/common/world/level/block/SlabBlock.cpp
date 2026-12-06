@@ -10,8 +10,8 @@
 #include "world/Facing.h"
 #include "world/level/BlockSource.h"
 #include "world/item/ItemInstance.h"
-//#include "world/redstone/circuit/CircuitSystem.h"
-//#include "world/redstone/circuit/components/PoweredBlockComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/PoweredBlockComponent.h"
 #include "world/level/Level.h"
 
 SlabBlock::SlabBlock(const std::string& nameId, int id, bool _fullsize, const Material& mat)

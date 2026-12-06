@@ -408,7 +408,7 @@ void TextureAtlas::onAppResumed() {
 // 	return glm::fastSqrt((a * a + b * b + c * c + d * d) / 4.f);
 // }
 
- void readTexture(glm::u8vec4& color, const glm::vec2& uv, const TextureData& textureData, const uint32_t textureDataStride, const glm::ivec2& maxDimensions) {
+ void readTexture(glm::u8vec4& color, const glm::vec2& uv, const TextureData& textureData, const uint32_t textureDataStride, const glm::ivec2& maxDimensions, bool wrap) {
  	uint32_t width = textureData.getWidth();
  	uint32_t height = textureData.getHeight();
  
@@ -416,10 +416,19 @@ void TextureAtlas::onAppResumed() {
  		height = width;
  	}
  
- 	glm::ivec2 pixelOffset(static_cast<uint32_t>(uv.x * width), static_cast<uint32_t>(uv.y * height));
+ 	glm::ivec2 pixelOffset(
+ 		static_cast<int32_t>(std::floor(uv.x * static_cast<float>(width))),
+ 		static_cast<int32_t>(std::floor(uv.y * static_cast<float>(height))));
  
- 	// clamping the uv's just like dx/ogl
- 	pixelOffset = glm::clamp(pixelOffset, glm::ivec2(0, 0), maxDimensions);
+ 	if (wrap && width > 0 && height > 0) {
+ 		int32_t iw = static_cast<int32_t>(width);
+ 		int32_t ih = static_cast<int32_t>(height);
+ 		pixelOffset.x = ((pixelOffset.x % iw) + iw) % iw;
+ 		pixelOffset.y = ((pixelOffset.y % ih) + ih) % ih;
+ 	} else {
+ 		// clamping the uv's just like dx/ogl
+ 		pixelOffset = glm::clamp(pixelOffset, glm::ivec2(0, 0), maxDimensions);
+ 	}
  
  	const uint32_t readPixelIndex = width * pixelOffset.y + pixelOffset.x;
  	const uint32_t readBufferIndex = readPixelIndex * textureDataStride;
@@ -518,7 +527,7 @@ void TextureAtlas::onAppResumed() {
  			if (blurRadius <= 1) {
  
  				// finally read from the raw bytes into our buffer, this assumes RGBA8_UNORM for dest
- 				readTexture(atlasColor, uv, textureData, readStride, maxDimensions);
+ 				readTexture(atlasColor, uv, textureData, readStride, maxDimensions, quad);
  
  				atlasColorFloat = glm::vec4(atlasColor.r * toFloat, atlasColor.g * toFloat, atlasColor.b * toFloat, atlasColor.a * toFloat);
  			}
@@ -531,7 +540,7 @@ void TextureAtlas::onAppResumed() {
  					for (int32_t j = 0; j < blurRadius; ++j) {
  						blurUV = uv + inverseReadTextureDimensions * glm::vec2(j, i);
  
- 						readTexture(filterTextureColor, blurUV, textureData, readStride, maxDimensions);
+ 						readTexture(filterTextureColor, blurUV, textureData, readStride, maxDimensions, quad);
  						filterColor += glm::vec4(filterTextureColor) * toFloat;
  					}
  				}

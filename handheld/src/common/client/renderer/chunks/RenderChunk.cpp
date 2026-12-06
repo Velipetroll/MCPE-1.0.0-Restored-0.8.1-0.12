@@ -72,6 +72,7 @@ void RenderChunk::endTerrainPass() {
 	mce::Mesh::sLastTerrainVAO = 0;
 	glBindVertexArray(0);
 	glActiveTexture(GL_TEXTURE0);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
  mce::TexturePtr RenderChunk::endPortalTexture;
  mce::TexturePtr RenderChunk::endPortalColorTexture;
@@ -106,8 +107,26 @@ void RenderChunk::_initLayers(mce::MaterialPtr* materials, const std::string& po
  	foliageTexture = textures.getTexture(DynamicTexture::SeasonFoliageTexture);
  	brightnessTexture = textures.getTexture(DynamicTexture::BrightnessTexture);
 #endif
- 	endPortalTexture = textures.getTexture(ResourceLocation("textures/entity/end_portal"));
- 	endPortalColorTexture = textures.getTexture(ResourceLocation("textures/environment/end_portal_colors"));
+ 	const ResourceLocation endPortalLoc("textures/entity/end_portal");
+ 	const ResourceLocation endPortalColorsLoc("textures/environment/end_portal_colors");
+ 	textures.getTexturePair(endPortalLoc);
+ 	textures.getTexturePair(endPortalColorsLoc);
+ 	endPortalTexture = textures.getTexture(endPortalLoc);
+ 	endPortalColorTexture = textures.getTexture(endPortalColorsLoc);
+
+ 	auto applyEndPortalSampler = [](mce::TexturePtr& ptr) {
+ 		mce::Texture* tex = ptr.get();
+ 		if (tex && tex->texid != 0 && tex->texid != static_cast<unsigned int>(-1)) {
+ 			glBindTexture(GL_TEXTURE_2D, tex->texid);
+ 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+ 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+ 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+ 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+ 		}
+ 	};
+ 	applyEndPortalSampler(endPortalTexture);
+ 	applyEndPortalSampler(endPortalColorTexture);
+ 	glBindTexture(GL_TEXTURE_2D, 0);
  
  	_initLayers(sMaterialMap, Util::EMPTY_STRING);
  	_initLayers(sFogMaterialMap, "_fog");

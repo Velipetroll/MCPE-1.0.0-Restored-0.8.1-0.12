@@ -1,6 +1,5 @@
 #include "AddExternalServerScreen.h"
-#include "SelectWorldScreen.h"
-#include "PlayScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "GuiContext.h"
 #include "Options.h"
@@ -171,22 +170,12 @@ void AddExternalServerScreen::charTyped(unsigned int codepoint) {
 void AddExternalServerScreen::buttonClicked(Button* button) {
 	if (!context || !button) return;
 	if (button->id == 1 || button->id == 2) {
-		bool touch = context->options && context->options->useTouchUI;
-		if (touch) {
-			context->setScreen(new PlayScreen(true));
-		} else {
-			context->setScreen(new SelectWorldScreen());
-		}
+		ScreenFactory::openPlay(context, true);
 	}
 }
 
 bool AddExternalServerScreen::handleBackEvent(bool /*isDown*/) {
 	if (!context) return false;
-	bool touch = context->options && context->options->useTouchUI;
-	if (touch) {
-		context->setScreen(new PlayScreen(true));
-	} else {
-		context->setScreen(new SelectWorldScreen());
-	}
+	ScreenFactory::openPlay(context, true);
 	return true;
 }

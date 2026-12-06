@@ -40,3 +40,30 @@ bool MobEffectInstance::tick(Mob* mob) {
 	--mDuration;
 	return mDuration > 0;
 }
+
+int MobEffectInstance::getSplashDuration() const {
+	return static_cast<int>(static_cast<float>(mDuration) * 0.75f);
+}
+
+int MobEffectInstance::getLingerDuration() const {
+	return static_cast<int>(static_cast<double>(mDuration) * 0.25);
+}
+
+int MobEffectInstance::getArrowDuration() const {
+	return static_cast<int>(static_cast<float>(mDuration) * 0.125f);
+}
+
+MobEffectInstance MobEffectInstance::getSplashEffect() const {
+	int dur = (mId == 6 || mId == 7) ? mDuration : getSplashDuration();
+	return MobEffectInstance(mId, dur, mAmplifier, mAmbient, mEffectVisible);
+}
+
+MobEffectInstance MobEffectInstance::getLingerEffect() const {
+	int dur = (mId == 6 || mId == 7) ? mDuration : getLingerDuration();
+	return MobEffectInstance(mId, dur, mAmplifier, mAmbient, mEffectVisible);
+}
+
+MobEffectInstance MobEffectInstance::getArrowEffect() const {
+	int dur = (mId == 6 || mId == 7) ? mDuration : getArrowDuration();
+	return MobEffectInstance(mId, dur, mAmplifier, mAmbient, mEffectVisible);
+}

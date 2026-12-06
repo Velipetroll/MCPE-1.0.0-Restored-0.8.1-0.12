@@ -1125,10 +1125,10 @@ bool Entity::isInWater() const {
 //	}
 //}
 //
-//void Entity::makeStuckInWeb() {
-//	mIsStuckInWeb = true;
-//	mFallDistance = 0;
-//}
+void Entity::makeStuckInWeb() {
+	mIsStuckInWeb = true;
+	mFallDistance = 0;
+}
 //
 ///*public virtual*/
 bool Entity::isUnderLiquid(MaterialType type) const {

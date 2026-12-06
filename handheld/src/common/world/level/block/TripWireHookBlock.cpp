@@ -11,10 +11,10 @@
 #include "world/level/BlockSource.h"
 #include "world/level/material/Material.h"
 #include "world/redstone/Redstone.h"
-// #include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 #include "world/level/block/ButtonBlock.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 
 TripWireHookBlock::TripWireHookBlock(const std::string& nameId, int id) 
 	: Block(nameId, id, Material::getMaterial(MaterialType::Decoration)) {
@@ -196,9 +196,9 @@ void TripWireHookBlock::calculateState(BlockSource &region, const BlockPos& pos,
 		getBlockState(BlockState::Direction).set(fb.data, dirOpposite);
 		region.setBlockAndData( neighborPos, fb, Block::UPDATE_ALL);
 
-// 		if (!region.getLevel().isClientSide()) {
-// 			region.getDimension().getCircuitSystem().setStrength(neighborPos, powered ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
-// 		}
+		if (!region.getLevel().isClientSide()) {
+			region.getDimension().getCircuitSystem().setStrength(neighborPos, powered ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
+		}
 
 		playSound(region, neighborPos, attached, powered, wasAttached, wasPowered);
 	}
@@ -210,9 +210,9 @@ void TripWireHookBlock::calculateState(BlockSource &region, const BlockPos& pos,
 		fb.data = newData;
 		region.setBlockAndData(pos, fb, Block::UPDATE_ALL);
 
-// 		if (!region.getLevel().isClientSide()) {
-// 			region.getDimension().getCircuitSystem().setStrength(pos, powered ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
-// 		}
+		if (!region.getLevel().isClientSide()) {
+			region.getDimension().getCircuitSystem().setStrength(pos, powered ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
+		}
 	}
 
 	if (wasAttached != attached) {
@@ -314,15 +314,14 @@ void TripWireHookBlock::onLoaded(BlockSource& region, const BlockPos& pos) const
  	region.setBlockAndData(pos,fb,  Block::UPDATE_ALL);
 
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, facing);
-// 		if (producer) {
-// 			producer->setStrength(Redstone::SIGNAL_NONE);
-// 			producer->allowAttachments(true);
-// 			producer->setAllowPowerUp(true);
-// 
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, facing);
+		if (producer) {
+			producer->setStrength(Redstone::SIGNAL_NONE);
+			producer->allowAttachments(true);
+			producer->setAllowPowerUp(true);
+		}
+	}
 }
 
 void TripWireHookBlock::onRemove(BlockSource& region, const BlockPos& pos) const  {

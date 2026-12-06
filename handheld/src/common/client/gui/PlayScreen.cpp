@@ -1,9 +1,5 @@
 #include "PlayScreen.h"
-#include "ProgressScreen.h"
-#include "StartMenuScreen.h"
-#include "CreateWorldScreen.h"
-#include "DeleteWorldScreen.h"
-#include "AddExternalServerScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "WorldPersistence.h"
 #include "GuiContext.h"
@@ -239,7 +235,7 @@ void PlayScreen::mouseReleased(int x, int y, int button) {
 					mDragging = false;
 					mPressedIndex = -1;
 					mPressedDelete = false;
-					context->setScreen(new DeleteWorldScreen(mWorlds[idx].name, mWorlds[idx].path));
+					ScreenFactory::openDeleteWorld(context, mWorlds[idx].name, mWorlds[idx].path);
 					return;
 				}
 			} else if (!mEditMode) {
@@ -252,7 +248,7 @@ void PlayScreen::mouseReleased(int x, int y, int button) {
 				context->activeWorldSeed = sel.seed;
 				context->isCreative = sel.isCreative;
 				context->worldOpenRequested = true;
-				context->setScreen(new ProgressScreen());
+				ScreenFactory::openProgress(context);
 				return;
 			}
 		}
@@ -266,19 +262,19 @@ void PlayScreen::mouseReleased(int x, int y, int button) {
 void PlayScreen::buttonClicked(Button* button) {
 	if (!context || !button) return;
 	if (button->id == 1) {
-		context->setScreen(new StartMenuScreen());
+		ScreenFactory::openStartMenu(context);
 	} else if (button->id == 2) {
-		context->setScreen(new CreateWorldScreen());
+		ScreenFactory::openCreateWorld(context);
 	} else if (button->id == 3) {
 		mEditMode = !mEditMode;
 		if (mEditButton) mEditButton->msg = mEditMode ? "Done" : "Edit";
 	} else if (button->id == 2626) {
-		context->setScreen(new AddExternalServerScreen());
+		ScreenFactory::openAddExternalServer(context);
 	}
 }
 
 bool PlayScreen::handleBackEvent(bool /*isDown*/) {
 	if (!context) return false;
-	context->setScreen(new StartMenuScreen());
+	ScreenFactory::openStartMenu(context);
 	return true;
 }

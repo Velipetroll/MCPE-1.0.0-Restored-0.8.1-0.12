@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/FurnaceBlock.h"
-// #include "world/level/block/entity/FurnaceBlockEntity.h"
+#include "world/level/block/entity/FurnaceBlockEntity.h"
 #include "world/level/block/entity/BlockEntity.h"
 #include "world/level/material/Material.h"
 #include "world/Facing.h"
@@ -149,32 +149,20 @@ void FurnaceBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 }
 
 void FurnaceBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	auto& level = region.getLevel();
-// 	if (!mNoDrop && !level.isClientSide()) {
-// 		FurnaceBlockEntity* container = (FurnaceBlockEntity*) region.getBlockEntity(pos);
-// 		if (container != nullptr) {
-// 			for (int i = 0; i < container->getContainerSize(); i++) {
-// 				ItemInstance* item = container->getItem(i);
-// 				if (item) {
-// 					Random random;
-// 					const float xo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float yo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float zo = random.nextFloat() * 0.8f + 0.1f;
-// 
-// 					if(!item->isEmptyStack()) {
-// 						auto stackSize = item->getStackSize();
-// 
-// 						auto itemEntity = region.getLevel().getSpawner().spawnItem(region, ItemInstance(item->getItem(), stackSize, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr), nullptr, Vec3(pos.x + xo, pos.y + yo, pos.z + zo), 10);
-// 						const float pow = 0.05f;
-// 						itemEntity->mPosDelta.x = random.nextGaussian() * pow;
-// 						itemEntity->mPosDelta.y = random.nextGaussian() * pow + 0.2f;
-// 						itemEntity->mPosDelta.z = random.nextGaussian() * pow;
-// 						item->remove(stackSize);
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+	auto& level = region.getLevel();
+	if (!mNoDrop && !level.isClientSide()) {
+		FurnaceBlockEntity* container = static_cast<FurnaceBlockEntity*>(region.getBlockEntity(pos));
+		if (container != nullptr) {
+			for (int i = 0; i < container->getContainerSize(); i++) {
+				ItemInstance* item = container->getItem(i);
+				if (item && !item->isNull() && !item->isEmptyStack()) {
+					auto stackSize = item->getStackSize();
+					popResource(region, pos, ItemInstance(item->getItem(), stackSize, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr));
+					item->remove(stackSize);
+				}
+			}
+		}
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
@@ -192,10 +180,10 @@ bool FurnaceBlock::hasComparatorSignal() const {
 }
 
 int FurnaceBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	auto container = (FurnaceBlockEntity*)region.getBlockEntity(pos);
-// 	if (container != nullptr) {
-// 		return container->getRedstoneSignalFromContainer();
-// 	}
+	auto container = static_cast<FurnaceBlockEntity*>(region.getBlockEntity(pos));
+	if (container != nullptr) {
+		return container->getRedstoneSignalFromContainer();
+	}
 
 	return Block::getComparatorSignal(region, pos, dir, data);
 }

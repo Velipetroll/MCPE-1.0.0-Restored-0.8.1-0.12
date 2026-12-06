@@ -43,6 +43,7 @@ namespace mce
 		{
 			texid = other.texid;//theaperturecat
 			texDesc = other.texDesc;
+			return *this;
 		}
 
 		void subBuffer(RenderContext&, unsigned char*, int startx, int starty, int width, int height, unsigned int mipid);

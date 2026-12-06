@@ -1,6 +1,5 @@
 #include "DeleteWorldScreen.h"
-#include "SelectWorldScreen.h"
-#include "PlayScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "GuiContext.h"
 #include "Options.h"
@@ -60,19 +59,17 @@ void DeleteWorldScreen::render(int mouseX, int mouseY, float partialTicks) {
 
 void DeleteWorldScreen::buttonClicked(Button* button) {
 	if (!context || !button) return;
-	bool touch = context->options && context->options->useTouchUI;
 	if (button->id == 1) {
 		std::error_code ec;
 		std::filesystem::remove_all(mWorldPath, ec);
-		context->setScreen(touch ? static_cast<Screen*>(new PlayScreen(true)) : static_cast<Screen*>(new SelectWorldScreen()));
+		ScreenFactory::openPlay(context, true);
 	} else if (button->id == 2) {
-		context->setScreen(touch ? static_cast<Screen*>(new PlayScreen(true)) : static_cast<Screen*>(new SelectWorldScreen()));
+		ScreenFactory::openPlay(context, true);
 	}
 }
 
 bool DeleteWorldScreen::handleBackEvent(bool /*isDown*/) {
 	if (!context) return false;
-	bool touch = context->options && context->options->useTouchUI;
-	context->setScreen(touch ? static_cast<Screen*>(new PlayScreen(true)) : static_cast<Screen*>(new SelectWorldScreen()));
+	ScreenFactory::openPlay(context, true);
 	return true;
 }

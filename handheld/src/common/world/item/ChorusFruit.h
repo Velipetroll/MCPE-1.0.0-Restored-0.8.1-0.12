@@ -12,4 +12,6 @@ public:
 
 	ItemInstance& use(ItemInstance& instance, Player& player) override;
 	void useTimeDepleted(ItemInstance* inoutInstance, Level* level, Player* player) override;
+	CooldownType getCooldownType() const override;
+	int getCooldownTime() const override;
 };

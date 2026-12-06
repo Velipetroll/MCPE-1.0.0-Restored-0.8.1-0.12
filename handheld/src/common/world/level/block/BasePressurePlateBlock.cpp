@@ -10,11 +10,11 @@
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/entity/Entity.h"
-//#include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 #include "world/redstone/Redstone.h"
 #include "world/Facing.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 
 BasePressurePlateBlock::BasePressurePlateBlock(const std::string& nameId, int id, const Material& material) 
 	: Block(nameId, id, material) {
@@ -98,7 +98,9 @@ void BasePressurePlateBlock::entityInside(BlockSource& region, const BlockPos& p
 	int oldSignal = getSignalForData(getRedstoneSignal(region.getData(pos)));
 	int newSignal = getSignalStrength(region, pos);
 	if (oldSignal == Redstone::SIGNAL_NONE && newSignal > Redstone::SIGNAL_NONE) {
-// 		region.getTickQueue(pos)->remove(pos, mID);
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->remove(pos, mID);
+		}
 		checkPressed(region, pos, oldSignal, newSignal);
 	}
 }
@@ -108,7 +110,7 @@ void BasePressurePlateBlock::checkPressed(BlockSource& region, const BlockPos& p
 	bool shouldBePressed = newSignal > Redstone::SIGNAL_NONE;
 
 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().setStrength(pos, newSignal);
+		region.getDimension().getCircuitSystem().setStrength(pos, newSignal);
 	}
 	
 	DataID data = 0;
@@ -116,11 +118,13 @@ void BasePressurePlateBlock::checkPressed(BlockSource& region, const BlockPos& p
 	region.setBlockAndData(pos, FullBlock(mID, data), Block::UPDATE_ALL);
 	
 	if (shouldBePressed != wasPressed) {
-// 		region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f, 0.1f, 0.5f), shouldBePressed ? 600 : 500);
+		region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, Vec3(pos) + Vec3(0.5f, 0.1f, 0.5f), shouldBePressed ? 600 : 500);
 	}
 
 	if (shouldBePressed) {
-// 		region.getTickQueue( pos )->add(region, pos, mID, getTickDelay());
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->add(region, pos, mID, getTickDelay());
+		}
 	}
 }
 
@@ -131,11 +135,11 @@ const AABB BasePressurePlateBlock::getSensitiveAABB(const BlockPos& pos) const {
 
 void BasePressurePlateBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
 	if (!region.getLevel().isClientSide()) {
-// 		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
-// 		if (producer) {
-// 			producer->setStrength(getSignalStrength(region, pos));
-// 			producer->allowAttachments(true);
-// 		}
+		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
+		if (producer) {
+			producer->setStrength(getSignalStrength(region, pos));
+			producer->allowAttachments(true);
+		}
 	}
 }
 

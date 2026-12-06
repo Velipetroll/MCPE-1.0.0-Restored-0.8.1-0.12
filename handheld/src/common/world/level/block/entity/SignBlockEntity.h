@@ -18,8 +18,9 @@ public:
 	bool isEditable() const { return mIsEditable; }
 	void setEditable(bool editable) { mIsEditable = editable; }
 
-	const std::string& getMessage(int line) const { return mTextLines[line]; }
+	const std::string& getMessage(int line) const;
 	void setMessage(int line, const std::string& msg);
+	void setMessage(const std::string& fullText);
 
 	void load(const CompoundTag& tag) override;
 	bool save(CompoundTag& tag) override;

@@ -12,7 +12,7 @@
 #include "client/renderer/block/BlockGraphics.h"
 #include "ItemCategory.h"
 #include "world/item/FoodItemComponent.h"
-// #include "world/item/SeedItemComponent.h"
+#include "world/item/SeedItemComponent.h"
 // #include "world/item/CameraItemComponent.h"
 #include "Core/Math/Color.h"
 
@@ -383,11 +383,11 @@ public:
 
 	// Components Access
 	bool isFood() const { return mFoodComponent.get() != nullptr; }
-// 	bool isSeed() const { return mSeedComponent.get() != nullptr; }
+	bool isSeed() const { return mSeedComponent.get() != nullptr; }
 // 	bool isCamera() const { return mCameraComponent.get() != nullptr; }
 
 	FoodItemComponent* getFood() const { return mFoodComponent.get(); }
-// 	SeedItemComponent* getSeed() const { return mSeedComponent.get(); }
+	SeedItemComponent* getSeed() const { return mSeedComponent.get(); }
 // 	CameraItemComponent* getCamera() const { return mCameraComponent.get(); }
 
 	// rendering adjustments access
@@ -540,7 +540,7 @@ protected:
 
 	// Components
 	std::unique_ptr<FoodItemComponent> mFoodComponent;
-// 	std::unique_ptr<SeedItemComponent> mSeedComponent;
+	std::unique_ptr<SeedItemComponent> mSeedComponent;
 // 	std::unique_ptr<CameraItemComponent> mCameraComponent;
 
 public:

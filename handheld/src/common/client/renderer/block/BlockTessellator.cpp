@@ -30,17 +30,17 @@
 #include "world/level/block/DoublePlantBlock.h"
 #include "world/level/block/EndPortalFrameBlock.h"
 #include "world/level/block/FlowerPotBlock.h"
-// #include "world/level/block/entity/StructureBlockEntity.h" 
+#include "world/level/block/entity/StructureBlockEntity.h"
 #include "world/level/block/AnvilBlock.h"
 #include "world/level/block/BrewingStandBlock.h"
-// #include "world/level/block/entity/FlowerPotBlockEntity.h"
+#include "world/level/block/entity/FlowerPotBlockEntity.h"
 #include "world/level/block/RedStoneWireBlock.h"
 #include "world/level/block/TripWireBlock.h"
 #include "world/level/block/TripWireHookBlock.h"
 #include "world/level/block/DiodeBlock.h"
 #include "world/level/block/RepeaterBlock.h"
 #include "world/level/block/ComparatorBlock.h"
-// #include "world/level/block/entity/CauldronBlockEntity.h"
+#include "world/level/block/entity/CauldronBlockEntity.h"
 #include "world/level/block/CauldronBlock.h"
 #include "world/level/block/HopperBlock.h"
 #include "world/level/block/PistonBlock.h"
@@ -261,7 +261,7 @@ bool BlockTessellator::tessellateInWorld(const Block& block, const BlockPos& pos
 
 	switch(blockShape) {
 	case BlockShape::INVISIBLE:
-		if (block.isType(Block::mSign) || block.isType(Block::mWallSign) || block.isType(Block::mSkull) || block.isType(Block::mItemFrame)) {
+		if (block.isType(Block::mItemFrame)) {
 			ret = tessellateBlockInWorld(block, pos, data);
 		}
 		break;
@@ -331,8 +331,7 @@ bool BlockTessellator::tessellateInWorld(const Block& block, const BlockPos& pos
 		break;
 	case BlockShape::CHEST:
 	case BlockShape::SKULL:
-		ret = tessellateBlockInWorld(block, pos, data);
-		break;
+		return false;
 	case BlockShape::BED:
 		ret = tessellateBedInWorld(block, pos, data);
 		break;
@@ -822,46 +821,46 @@ bool BlockTessellator::tessellateFlowerPotInWorld(const FlowerPotBlock& block, c
 	renderFaceUp(block, Vec3((float)pos.x, (float)pos.y - .5f + halfWidth + 3.0f / 16.0f, (float)pos.z), _getTexture(*Block::mDirt, 1, data));
 
 	//TODO: rherlitz
-// 	BlockEntity* te = mRegion->getBlockEntity(pos);
-// 	if (te != nullptr && te->getType() == BlockEntityType::FlowerPot) {
-// 		//Check for existence of the plant to draw
-// 		FlowerPotBlockEntity* fpte = (FlowerPotBlockEntity*)te;
-// 		const Block* plant = fpte->getPlantItem();
-// 		if (plant != nullptr) {
-// 			BlockGraphics& blockGraphics = *BlockGraphics::mBlocks[plant->getId()];
-// 			int itemData = fpte->getItemData();
-// 			BlockShape blockShape = blockGraphics.getBlockShape();
-// 
-// 			//Start drawing the plant at an offset, near the top of the pot.
-// 			//Unnecessary math just for code consistency with java version.
-// 			float xOff = 0;
-// 			float yOff = 4;
-// 			float zOff = 0;
-// 
-// 			mTessellator.color(plant->getColor(itemData));
-// 			_tex1(toUV(getLightColor(pos)));
-// 
-// 			mTessellator.addOffset(xOff / 16.f, yOff / 16.f, zOff / 16.f);
-// 
-// 			//Draw the potted object in the right position
-// 			if (blockShape == BlockShape::CROSS_TEXTURE_POLY || blockShape == BlockShape::CROSS_TEXTURE) {
-// 				const TextureUVCoordinateSet& tex = mUseFixedTexture ? mFixedTexture : blockGraphics.getTexture(Facing::DOWN, plant->getVariant(itemData));
-// 				tessellateCrossTexture(tex, Vec3(pos), false, block, .75f);
-// 			} else if( blockShape == BlockShape::CACTUS) {	//This texture is off from the java version. Not sure why.
-// 				float halfSize = 0.25f / 2.0f;
-// 
-// 				//rendering Cactus block
-// 				mCurrentShape.set(0.5f - halfSize, 0.0f, 0.5f - halfSize, 0.5f + halfSize, 0.75f, 0.5f + halfSize);
-// 				tessellateBlockInWorld(*plant, pos, data);
-// 
-// 				//Restoring defaults
-// 				mCurrentShape.set(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f);
-// 			}
-// 
-// 			//Undoing the offset
-// 			mTessellator.addOffset(-xOff / 16.f, -yOff / 16.f, -zOff / 16.f);
-// 		}
-// 	}
+	BlockEntity* te = mRegion ? mRegion->getBlockEntity(pos) : nullptr;
+	if (te != nullptr && te->getType() == BlockEntityType::FlowerPot) {
+		//Check for existence of the plant to draw
+		FlowerPotBlockEntity* fpte = (FlowerPotBlockEntity*)te;
+		const Block* plant = fpte->getPlantItem();
+		if (plant != nullptr) {
+			BlockGraphics& blockGraphics = *BlockGraphics::mBlocks[plant->getId()];
+			int itemData = fpte->getItemData();
+			BlockShape blockShape = blockGraphics.getBlockShape();
+
+			//Start drawing the plant at an offset, near the top of the pot.
+			//Unnecessary math just for code consistency with java version.
+			float xOff = 0;
+			float yOff = 4;
+			float zOff = 0;
+
+			mTessellator.color(plant->getColor(itemData));
+			_tex1(toUV(getLightColor(pos)));
+
+			mTessellator.addOffset(xOff / 16.f, yOff / 16.f, zOff / 16.f);
+
+			//Draw the potted object in the right position
+			if (blockShape == BlockShape::CROSS_TEXTURE_POLY || blockShape == BlockShape::CROSS_TEXTURE) {
+				const TextureUVCoordinateSet& tex = mUseFixedTexture ? mFixedTexture : blockGraphics.getTexture(Facing::DOWN, plant->getVariant(itemData));
+				tessellateCrossTexture(tex, Vec3(pos), false, block, .75f);
+			} else if( blockShape == BlockShape::CACTUS) {	//This texture is off from the java version. Not sure why.
+				float halfSize = 0.25f / 2.0f;
+
+				//rendering Cactus block
+				mCurrentShape.set(0.5f - halfSize, 0.0f, 0.5f - halfSize, 0.5f + halfSize, 0.75f, 0.5f + halfSize);
+				tessellateBlockInWorld(*plant, pos, data);
+
+				//Restoring defaults
+				mCurrentShape.set(0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f);
+			}
+
+			//Undoing the offset
+			mTessellator.addOffset(-xOff / 16.f, -yOff / 16.f, -zOff / 16.f);
+		}
+	}
 
 	return true;
 }
@@ -1517,17 +1516,17 @@ bool BlockTessellator::tessellateLiquidInWorld(const LiquidBlock& block, const B
 			v11 = tex._v0;
 		}
 		else {
-			const float s = Math::sin(angle) * .5f;
-			const float c = Math::cos(angle) * .5f;
+			const float s = Math::sin(angle) * 0.25f;
+			const float c = Math::cos(angle) * 0.25f;
 
-			u00 = tex.offsetWidth(1 - c - s);//tex.getU(cc + (-c - s) * SharedConstants.WORLD_RESOLUTION);
-			v00 = tex.offsetHeight(1 - c + s);	//tex.getV(cc + (-c + s) * SharedConstants.WORLD_RESOLUTION);
-			u01 = tex.offsetWidth(1 - c + s);//tex.getU(cc + (-c + s) * SharedConstants.WORLD_RESOLUTION);
-			v01 = tex.offsetHeight(1 + c + s);	//tex.getV(cc + (+c + s) * SharedConstants.WORLD_RESOLUTION);
-			u10 = tex.offsetWidth(1 + c + s);//tex.getU(cc + (+c + s) * SharedConstants.WORLD_RESOLUTION);
-			v10 = tex.offsetHeight(1 + c - s);	//tex.getV(cc + (+c - s) * SharedConstants.WORLD_RESOLUTION);
-			u11 = tex.offsetWidth(1 + c - s);//tex.getU(cc + (+c - s) * SharedConstants.WORLD_RESOLUTION);
-			v11 = tex.offsetHeight(1 - c - s);	//tex.getV(cc + (-c - s) * SharedConstants.WORLD_RESOLUTION);
+			u00 = tex.offsetWidth(1.0f - c - s);
+			v00 = tex.offsetHeight(1.0f - c + s);
+			u01 = tex.offsetWidth(1.0f - c + s);
+			v01 = tex.offsetHeight(1.0f + c + s);
+			u10 = tex.offsetWidth(1.0f + c + s);
+			v10 = tex.offsetHeight(1.0f + c - s);
+			u11 = tex.offsetWidth(1.0f + c - s);
+			v11 = tex.offsetHeight(1.0f - c - s);
 
 			//u10 = (1 - c - s);//tex.getU(cc + (-c - s) * SharedConstants.WORLD_RESOLUTION);
 			//v10 = (1 - c + s);	//tex.getV(cc + (-c + s) * SharedConstants.WORLD_RESOLUTION);
@@ -1638,11 +1637,11 @@ bool BlockTessellator::tessellateLiquidInWorld(const LiquidBlock& block, const B
 
 			changed = true;
 			float u0 = tex._u0;
-			float u1 = tex._u1;
+			float u1 = tex.offsetWidth(0.5f);
 
-			float v01 = tex.offsetHeight((1 - hh0));
-			float v02 = tex.offsetHeight((1 - hh1));
-			float v1 = tex.offsetHeight(1);
+			float v01 = tex.offsetHeight((1.0f - hh0) * 0.5f);
+			float v02 = tex.offsetHeight((1.0f - hh1) * 0.5f);
+			float v1 = tex.offsetHeight(0.5f);
 
 			BlockPos n = p.neighbor(face);
 			float fbr = face < 2 ? c2 : c3;
@@ -5357,10 +5356,16 @@ bool BlockTessellator::tessellateCauldronInWorld(const Block& b, const BlockPos&
 	if (data > 0) {
 		int requiredRenderLayer = BlockRenderLayer::RENDERLAYER_BLEND;
 		int textureIndex = STILL_WATER;
+		BlockEntity* be = mRegion ? mRegion->getBlockEntity(p) : nullptr;
+		CauldronBlockEntity* cbe = (be && be->getType() == BlockEntityType::Cauldron) ? static_cast<CauldronBlockEntity*>(be) : nullptr;
+		bool hasTint = cbe && (cbe->getPotionId() >= 0 || cbe->hasCustomColor());
+		if (hasTint) {
+			textureIndex = CAULDRON_WATER;
+		}
 
 		if (requiredRenderLayer == mRenderingLayer) {
 			_tex1(toUV(getLightColor(p)));
-			Color waterColor = mRegion ? mRegion->getBiome(p).mWaterColor : Biome::DEFAULT_WATER_COLOR;
+			Color waterColor = hasTint ? cbe->getColor() : (mRegion ? mRegion->getBiome(p).mWaterColor : Biome::DEFAULT_WATER_COLOR);
 			waterColor.a = 0.85f;
 			mTessellator.color(waterColor);
 

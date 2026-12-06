@@ -54,6 +54,8 @@ public:
 	const std::string& getDescriptionId() const { return mDescriptionId; }
 	bool isHarmful() const { return mIsHarmful; }
 	int getColor() const { return mColor; }
+	int getIcon() const { return mIcon; }
+	bool hasIcon() const { return mIcon >= 0; }
 	bool isDisabled() const { return mDisabled; }
 	virtual bool isInstantaneous() const { return false; }
 

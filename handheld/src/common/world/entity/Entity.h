@@ -618,7 +618,7 @@ public:
 //
 //	virtual bool onLadder(bool orVine = true);
 //
-//	virtual void makeStuckInWeb();
+	virtual void makeStuckInWeb();
 //
 	virtual float getHeadHeight() const;
 //	virtual float getCameraOffset() const;

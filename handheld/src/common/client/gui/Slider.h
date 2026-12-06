@@ -16,8 +16,11 @@ public:
 	void mouseReleased(GuiContext* ctx, int x, int y, int button) override;
 
 	void setOption(GuiContext* ctx);
+	int getCurrentStepValue() const;
 
 private:
+	bool deferCommitUntilRelease() const { return mOption == Options::Option::UI_STYLE; }
+	void updateSelectedStepFromProgress();
 	Options* mOptions = nullptr;
 	Options::Option mOption;
 	bool mIsStepSlider = false;

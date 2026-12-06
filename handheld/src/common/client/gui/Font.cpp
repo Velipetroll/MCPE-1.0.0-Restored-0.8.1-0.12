@@ -76,7 +76,16 @@ int Font::charWidth(unsigned char c) const {
 
 int Font::width(const std::string& text) const {
 	int total = 0;
-	for (unsigned char c : text) {
+	for (size_t i = 0; i < text.size(); ++i) {
+		unsigned char c = static_cast<unsigned char>(text[i]);
+		if (c == 0xC2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0xA7) {
+			i += 2;
+			continue;
+		}
+		if (c == 0xA7 && i + 1 < text.size()) {
+			i += 1;
+			continue;
+		}
 		total += mCharWidths[c];
 	}
 	return total;
@@ -99,14 +108,22 @@ void Font::drawShadow(const std::string& text, int x, int y, uint32_t color) {
 
 void Font::renderInternal(const std::string& text, int x, int y, uint32_t color, bool darken) {
 	float a = ((color >> 24) & 0xFF) / 255.0f;
-	float r = ((color >> 16) & 0xFF) / 255.0f;
-	float g = ((color >> 8) & 0xFF) / 255.0f;
-	float b = (color & 0xFF) / 255.0f;
+	float baseR = ((color >> 16) & 0xFF) / 255.0f;
+	float baseG = ((color >> 8) & 0xFF) / 255.0f;
+	float baseB = (color & 0xFF) / 255.0f;
 	if (darken) {
-		r *= 0.25f;
-		g *= 0.25f;
-		b *= 0.25f;
+		baseR *= 0.25f;
+		baseG *= 0.25f;
+		baseB *= 0.25f;
 	}
+	float r = baseR, g = baseG, b = baseB;
+
+	static const uint32_t kMcColors[16] = {
+		0x000000, 0x0000AA, 0x00AA00, 0x00AAAA,
+		0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+		0x555555, 0x5555FF, 0x55FF55, 0x55FFFF,
+		0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF
+	};
 
 	glEnable(GL_TEXTURE_2D);
 	glEnable(GL_BLEND);
@@ -118,7 +135,38 @@ void Font::renderInternal(const std::string& text, int x, int y, uint32_t color,
 	float curY = static_cast<float>(y);
 
 	glBegin(GL_QUADS);
-	for (unsigned char c : text) {
+	for (size_t i = 0; i < text.size(); ++i) {
+		unsigned char c = static_cast<unsigned char>(text[i]);
+		unsigned char code = 0;
+		bool isFmt = false;
+		if (c == 0xC2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0xA7) {
+			code = static_cast<unsigned char>(text[i + 2]);
+			i += 2;
+			isFmt = true;
+		} else if (c == 0xA7 && i + 1 < text.size()) {
+			code = static_cast<unsigned char>(text[i + 1]);
+			i += 1;
+			isFmt = true;
+		}
+		if (isFmt) {
+			int ci = -1;
+			if (code >= '0' && code <= '9') ci = code - '0';
+			else if (code >= 'a' && code <= 'f') ci = 10 + (code - 'a');
+			else if (code >= 'A' && code <= 'F') ci = 10 + (code - 'A');
+			if (ci >= 0) {
+				uint32_t rgb = kMcColors[ci];
+				r = ((rgb >> 16) & 0xFF) / 255.0f;
+				g = ((rgb >> 8) & 0xFF) / 255.0f;
+				b = (rgb & 0xFF) / 255.0f;
+				if (darken) { r *= 0.25f; g *= 0.25f; b *= 0.25f; }
+				glColor4f(r, g, b, a);
+			} else if (code == 'r' || code == 'R') {
+				r = baseR; g = baseG; b = baseB;
+				glColor4f(r, g, b, a);
+			}
+			continue;
+		}
+
 		int col = c % 16;
 		int row = c / 16;
 		float u0 = col / 16.0f;

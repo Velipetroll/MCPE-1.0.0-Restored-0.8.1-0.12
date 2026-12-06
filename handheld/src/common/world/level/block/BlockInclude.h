@@ -141,4 +141,4 @@
 #include "world/level/block/WoodSlabBlock.h"
 #include "world/level/block/WoolCarpetBlock.h"
 #include "world/level/block/WorkbenchBlock.h"
-// #include "world/level/block/entity/MovingBlock.h"
+#include "world/level/block/MovingBlock.h"

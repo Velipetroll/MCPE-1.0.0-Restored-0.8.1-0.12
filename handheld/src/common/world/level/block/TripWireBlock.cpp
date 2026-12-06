@@ -11,7 +11,7 @@
 #include "world/Direction.h"
 #include "world/entity/Entity.h"
 #include "util/Random.h"
-// #include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 
 TripWireBlock::TripWireBlock(const std::string& nameId, int id) 
 	: Block(nameId, id, Material::getMaterial(MaterialType::Decoration)) {
@@ -175,9 +175,11 @@ void TripWireBlock::checkPressed(BlockSource& region, const BlockPos& pos) const
 		updateSource(region, pos, fb.data);
 	}
 
-// 	if (shouldBePressed) {
-// 		region.getTickQueue(pos)->add(region, pos, mID, getTickDelay());
-// 	}
+	if (shouldBePressed) {
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->add(region, pos, mID, getTickDelay());
+		}
+	}
 }
 
 bool TripWireBlock::shouldConnectTo(BlockSource& region, const BlockPos& pos, int data, int dir){

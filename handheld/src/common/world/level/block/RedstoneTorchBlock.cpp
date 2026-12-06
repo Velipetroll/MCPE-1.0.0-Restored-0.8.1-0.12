@@ -10,8 +10,8 @@
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/RedstoneTorchCapacitor.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/RedstoneTorchCapacitor.h"
 // #include "world/entity/ParticleType.h"
 
 RedstoneTorchBlock::RedstoneTorchBlock(const std::string& nameId, int id, bool on)
@@ -24,26 +24,25 @@ RedstoneTorchBlock::RedstoneTorchBlock(const std::string& nameId, int id, bool o
 }
 
 void RedstoneTorchBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
-
+	UNUSED_PARAMETER(isFirstTime);
 	if (region.getLevel().isClientSide() == false) {
-
 		DataID data = region.getData(pos);
 		BlockID current = region.getBlockID(pos);
-// 		auto &circuit = region.getDimension().getCircuitSystem();
+		auto &circuit = region.getDimension().getCircuitSystem();
 		//Minecraft will change, but we don't want our graph to change during this time
-// 		circuit.lockGraph(true);
+		circuit.lockGraph(true);
 		if (strength == 0) {
 			if (current != Block::mUnlitRedStoneTorch->mID) {
-				region.setBlockAndData(pos, Block::mUnlitRedStoneTorch->mID, data, UPDATE_CLIENTS);
+				region.setBlockAndData(pos, Block::mUnlitRedStoneTorch->mID, data, UPDATE_ALL);
 			}
 		}
 		else {
 			if (current != Block::mLitRedStoneTorch->mID) {
-				region.setBlockAndData(pos, Block::mLitRedStoneTorch->mID, data, UPDATE_CLIENTS);
+				region.setBlockAndData(pos, Block::mLitRedStoneTorch->mID, data, UPDATE_ALL);
 			}
 		}
 		//Ok, let others change now
-// 		circuit.lockGraph(false);
+		circuit.lockGraph(false);
 	}
 }
 
@@ -54,15 +53,10 @@ void RedstoneTorchBlock::onLoaded(BlockSource& region, const BlockPos& pos) cons
 void RedstoneTorchBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 	TorchBlock::onPlace(region, pos);
 	if (!region.getLevel().isClientSide() && region.getBlockID(pos) == mID) {
+		installCircuit(region, pos, false);
 		if (mOn) {
 			region.updateNeighborsAt(pos);
 			region.updateNeighborsAt(pos.above());
-		}
-		bool powered = _isAttachedPowered(region, pos);
-		if ((mOn && powered) || (!mOn && !powered)) {
-			if (auto* tq = region.getTickQueue(pos)) {
-				tq->add(region, pos, mID, getTickDelay());
-			}
 		}
 	}
 }
@@ -114,19 +108,24 @@ int RedstoneTorchBlock::getDirectSignal(BlockSource& region, const BlockPos& pos
 
 void RedstoneTorchBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const BlockPos& neighborPos) const {
 	TorchBlock::neighborChanged(region, pos, neighborPos);
-	if (region.getBlockID(pos) == mID && !region.getLevel().isClientSide()) {
-		bool powered = _isAttachedPowered(region, pos);
-		if ((mOn && powered) || (!mOn && !powered)) {
-			if (auto* tq = region.getTickQueue(pos)) {
-				tq->add(region, pos, mID, getTickDelay());
-			}
-		}
-	}
 }
 
-void RedstoneTorchBlock::installCircuit(BlockSource &source, const BlockPos& pos, bool bLoading) const
-{
-	UNUSED_PARAMETER(source, pos, bLoading);
+void RedstoneTorchBlock::installCircuit(BlockSource &source, const BlockPos& pos, bool bLoading) const {
+	if (!source.getLevel().isClientSide()) {
+		const int torchDir = getBlockState(BlockState::FacingDirection).get<int>(source.getData(pos));
+		FacingID facing = Facing::UP;
+		if (torchDir == TORCH_WEST) facing = Facing::EAST;
+		else if (torchDir == TORCH_EAST) facing = Facing::WEST;
+		else if (torchDir == TORCH_NORTH) facing = Facing::SOUTH;
+		else if (torchDir == TORCH_SOUTH) facing = Facing::NORTH;
+
+		auto& circuit = source.getDimension().getCircuitSystem();
+		auto component = circuit.create<RedstoneTorchCapacitor>(pos, &source, facing);
+		if (component) {
+			component->setOn(mOn, bLoading);
+			component->allowAttachments(true);
+		}
+	}
 }
 
 void RedstoneTorchBlock::tick(BlockSource& region, const BlockPos& pos, Random& random) const {

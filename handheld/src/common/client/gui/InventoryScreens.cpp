@@ -5,11 +5,29 @@
 #include "Options.h"
 #include "Font.h"
 #include "world/item/Item.h"
+#include "world/item/ArmorItem.h"
+#include "world/item/ItemEnums.h"
+#include "world/item/alchemy/Potion.h"
+#include "world/item/alchemy/PotionBrewing.h"
+#include "world/Container.h"
+#include "world/effect/MobEffect.h"
 #include "world/entity/item/ExperienceOrb.h"
 #include "world/entity/player/Player.h"
+#include "world/level/BlockPos.h"
+#include "world/level/BlockSource.h"
 #include "world/level/block/Block.h"
+#include "world/level/block/AnvilBlock.h"
+#include "world/level/block/ChestBlock.h"
 #include "world/level/block/entity/SignBlockEntity.h"
+#include "world/level/block/entity/BrewingStandBlockEntity.h"
+#include "world/level/block/entity/BeaconBlockEntity.h"
+#include "world/level/block/entity/ChestBlockEntity.h"
+#include "world/level/block/entity/ChalkboardBlockEntity.h"
+#include "world/level/block/entity/FurnaceBlockEntity.h"
+#include "world/level/chunk/LevelChunk.h"
 #include "world/level/material/Material.h"
+#include "nbt/CompoundTag.h"
+#include "nbt/ListTag.h"
 #include "util/Math.h"
 #include <glad/glad.h>
 #include <algorithm>
@@ -42,48 +60,223 @@ namespace {
 		s->drawRect(x, y, x + w, y + h, 0xFF555555);
 	}
 
+	void returnOrDropItem(GuiContext* ctx, ItemInstance& item) {
+		if (!ctx || item.isNull() || item.getStackSize() <= 0) return;
+		ItemInstance rem = ctx->addItemToInventoryRemainder(item);
+		if (!rem.isNull() && rem.getStackSize() > 0) {
+			ctx->pendingWorldDrops.push_back(rem);
+		}
+		item.setNull();
+	}
+
+	void markBlockEntityChunkDirty(BlockSource* region, const BlockPos& pos) {
+		if (!region) return;
+		if (LevelChunk* lc = region->getChunk(ChunkPos(pos))) {
+			lc->onBlockEntityChanged();
+		}
+	}
+
+	class PcCloseButton : public Button {
+	public:
+		bool mCompact = false;
+		PcCloseButton(int id, bool compact = false) : Button(id, ""), mCompact(compact) {
+			width = 21;
+			height = compact ? 13 : 21;
+		}
+		void render(GuiContext* ctx, int mouseX, int mouseY) override {
+			if (!visible) return;
+			bool isHov = (mouseX >= posX && mouseX < posX + width && mouseY >= posY && mouseY < posY + height);
+			const char* tex = pressed ? "textures/gui/newgui/XPress.png"
+			                          : (isHov ? "textures/gui/newgui/XHover.png" : "textures/gui/newgui/X.png");
+			if (bindTexture(tex)) {
+				if (mCompact) {
+					blitScaled(posX + 3, posY + 3, 15, 7, 0, 4, 15, 7, 16, 16);
+				} else {
+					blitScaled(posX + 3, posY + 3, 15, 15, 0, 0, 15, 15, 16, 16);
+				}
+			}
+			(void)ctx;
+		}
+	};
+
+	class PocketCloseButton : public Button {
+	public:
+		explicit PocketCloseButton(int id) : Button(id, "") {
+			width = 18;
+			height = 18;
+		}
+		void render(GuiContext* ctx, int mouseX, int mouseY) override {
+			if (!visible) return;
+			bool isHov = (mouseX >= posX && mouseX < posX + width && mouseY >= posY && mouseY < posY + height);
+			bool isDown = pressed && isHov;
+			if (bindTexture("textures/gui/spritesheet.png")) {
+				blitScaled(posX, posY, 18, 18, isDown ? 78 : 60, 0, 18, 18, 256, 256);
+			}
+			(void)ctx;
+		}
+	};
+
+	void drawPocketTopBar(const Screen* s, Font* font, int x, int y, int w, int h, const std::string& title) {
+		(void)s;
+		static NinePatchLayer topBar("textures/gui/newgui/TopBar.png", IntRectangle{ 0, 0, 5, 8 }, 3, 3, 3, 6, 8, 8);
+		topBar.draw(x, y, w, h);
+		if (font && !title.empty()) {
+			int tw = font->width(title);
+			font->drawShadow(title, x + (w - tw) / 2, y + (h - 8) / 2, 0xFFFFFFFF);
+		}
+	}
+
 	void drawPcBevelPanel(const Screen* s, int x, int y, int w, int h) {
-		s->fill(x, y, x + w, y + h, 0xFF000000);
-		s->fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF555555);
-		s->fill(x + 1, y + 1, x + w - 3, y + h - 3, 0xFFFFFFFF);
-		s->fill(x + 3, y + 3, x + w - 3, y + h - 3, 0xFFC6C6C6);
+		(void)s;
+		static NinePatchLayer panelBg("textures/gui/newgui/dialog-background-atlas.png", IntRectangle{ 0, 106, 16, 16 }, 4, 4, 4, 4, 128, 128);
+		panelBg.draw(x, y, w, h);
 	}
 
 	void drawPcSlotBox(const Screen* s, int sx, int sy) {
-		s->fill(sx, sy, sx + 18, sy + 18, 0xFFFFFFFF);
-		s->fill(sx, sy, sx + 17, sy + 17, 0xFF373737);
-		s->fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF8B8B8B);
+		(void)s;
+		static NinePatchLayer indentBg("textures/gui/newgui/Indent.png", IntRectangle{ 0, 0, 5, 5 }, 1, 1, 1, 1, 8, 8);
+		indentBg.draw(sx, sy, 18, 18);
 	}
 
 	void drawPcLargeSlotBox(const Screen* s, int rx, int ry) {
-		s->fill(rx, ry, rx + 26, ry + 26, 0xFFFFFFFF);
-		s->fill(rx, ry, rx + 25, ry + 25, 0xFF373737);
-		s->fill(rx + 1, ry + 1, rx + 25, ry + 25, 0xFF8B8B8B);
+		(void)s;
+		static NinePatchLayer indentBg("textures/gui/newgui/Indent.png", IntRectangle{ 0, 0, 5, 5 }, 1, 1, 1, 1, 8, 8);
+		indentBg.draw(rx, ry, 26, 26);
 	}
 
 	void drawPcItemStack(const GuiComponent* s, Font* font, const ItemInstance& item, int ix, int iy) {
 		if (s) s->drawItemInSlot(font, item, ix, iy, true);
 	}
 
-	void drawPcTooltip(const Screen* s, Font* font, const std::string& text, int mouseX, int mouseY, int screenW, int screenH) {
-		if (!font || text.empty()) return;
-		int tw = font->width(text);
+	const char* getEnchantDisplayName(int id) {
+		switch (id) {
+		case 0: return "Protection";
+		case 1: return "Fire Protection";
+		case 2: return "Feather Falling";
+		case 3: return "Blast Protection";
+		case 4: return "Projectile Protection";
+		case 5: return "Thorns";
+		case 6: return "Respiration";
+		case 7: return "Depth Strider";
+		case 8: return "Aqua Affinity";
+		case 9: return "Sharpness";
+		case 10: return "Smite";
+		case 11: return "Bane of Arthropods";
+		case 12: return "Knockback";
+		case 13: return "Fire Aspect";
+		case 14: return "Looting";
+		case 15: return "Efficiency";
+		case 16: return "Silk Touch";
+		case 17: return "Unbreaking";
+		case 18: return "Fortune";
+		case 19: return "Power";
+		case 20: return "Punch";
+		case 21: return "Flame";
+		case 22: return "Infinity";
+		case 23: return "Luck of the Sea";
+		case 24: return "Lure";
+		case 25: return "Frost Walker";
+		case 26: return "Mending";
+		default: return "Enchantment";
+		}
+	}
+
+	std::string romanNumeral(int lvl) {
+		switch (lvl) {
+		case 1: return "I";
+		case 2: return "II";
+		case 3: return "III";
+		case 4: return "IV";
+		case 5: return "V";
+		default: return std::to_string(lvl);
+		}
+	}
+
+	struct TooltipLine {
+		std::string text;
+		uint32_t color = 0xFFFFFFFF;
+	};
+
+	std::vector<TooltipLine> buildItemTooltipLines(const ItemInstance& item) {
+		std::vector<TooltipLine> lines;
+		if (item.isNull()) return lines;
+		std::string name = item.hasCustomHoverName() ? item.getCustomName() : getItemDisplayName(item);
+		uint32_t titleColor = item.isEnchanted() ? 0xFF55FFFF : 0xFFFFFFFF;
+		lines.push_back({ name, titleColor });
+
+		if (const auto& ud = item.getUserData()) {
+			if (const ListTag* enchList = ud->getList(ItemInstance::TAG_ENCHANTS)) {
+				for (int i = 0; i < enchList->size(); ++i) {
+					const CompoundTag* et = static_cast<const CompoundTag*>(enchList->get(i));
+					if (!et || et->getId() != Tag::Type::Compound) continue;
+					int eid = et->getShort("id");
+					int elvl = et->getShort("lvl");
+					std::string line = getEnchantDisplayName(eid);
+					if (!(eid == 16 || eid == 21 || eid == 22 || eid == 8 || eid == 26)) {
+						line += " " + romanNumeral(elvl);
+					}
+					lines.push_back({ line, 0xFFAAAAAA });
+				}
+			}
+		}
+
+		if ((Item::mPotion && item.getItem() == Item::mPotion) ||
+		    (Item::mSplash_potion && item.getItem() == Item::mSplash_potion) ||
+		    (Item::mLingering_potion && item.getItem() == Item::mLingering_potion)) {
+			if (auto pot = Potion::getPotion(item.getAuxValue())) {
+				Potion::PotionType ptype = Potion::PotionType::Normal;
+				float durScale = 1.0f;
+				if (Item::mSplash_potion && item.getItem() == Item::mSplash_potion) {
+					ptype = Potion::PotionType::Splash;
+				} else if (Item::mLingering_potion && item.getItem() == Item::mLingering_potion) {
+					ptype = Potion::PotionType::Lingering;
+					durScale = 0.25f;
+				}
+				std::string effStr;
+				pot->appendFormattedPotionText(effStr, ptype, durScale);
+				if (!effStr.empty()) {
+					std::istringstream iss(effStr);
+					std::string seg;
+					while (std::getline(iss, seg, '\n')) {
+						if (!seg.empty()) lines.push_back({ seg, 0xFFAAAAAA });
+					}
+				}
+			}
+		}
+		return lines;
+	}
+
+	void drawPcTooltipLines(const Screen* s, Font* font, const std::vector<TooltipLine>& lines, int mouseX, int mouseY, int screenW, int screenH) {
+		if (!font || lines.empty()) return;
+		int maxW = 0;
+		for (const auto& l : lines) {
+			maxW = std::max(maxW, font->width(l.text));
+		}
+		int totalH = static_cast<int>(lines.size()) * 10 - 2;
 		int tx = mouseX + 10;
 		int ty = mouseY - 12;
-		if (tx + tw + 8 > screenW) tx = mouseX - tw - 12;
+		if (tx + maxW + 8 > screenW) tx = mouseX - maxW - 12;
+		if (tx < 4) tx = 4;
 		if (ty < 4) ty = mouseY + 12;
-		if (ty + 14 > screenH) ty = screenH - 16;
+		if (ty + totalH + 6 > screenH) ty = screenH - totalH - 8;
 
-		s->fill(tx - 3, ty - 3, tx + tw + 3, ty + 11, 0xF0100010);
-		s->drawRect(tx - 2, ty - 2, tx + tw + 2, ty + 10, 0xFF5000FF);
-		font->drawShadow(text, tx, ty, 0xFFFFFFFF);
+		s->fill(tx - 3, ty - 3, tx + maxW + 3, ty + totalH + 3, 0xF0100010);
+		s->drawRect(tx - 2, ty - 2, tx + maxW + 2, ty + totalH + 2, 0xFF5000FF);
+		for (size_t i = 0; i < lines.size(); ++i) {
+			font->drawShadow(lines[i].text, tx, ty + static_cast<int>(i) * 10, lines[i].color);
+		}
+	}
+
+	void drawPcTooltip(const Screen* s, Font* font, const std::string& text, int mouseX, int mouseY, int screenW, int screenH) {
+		if (text.empty()) return;
+		drawPcTooltipLines(s, font, { { text, 0xFFFFFFFF } }, mouseX, mouseY, screenW, screenH);
 	}
 
 	bool pointInSlot(int x, int y, int sx, int sy) {
 		return x >= sx && x < sx + 18 && y >= sy && y < sy + 18;
 	}
 
-	void renderPcSlotWithItem(const Screen* s, Font* font, int sx, int sy, const ItemInstance& item, int mouseX, int mouseY, const char* emptyIcon, std::string& outHoverText) {
+	void renderPcSlotWithItem(const Screen* s, Font* font, int sx, int sy, const ItemInstance& item, int mouseX, int mouseY, const char* emptyIcon, std::vector<TooltipLine>& outHoverLines) {
 		drawPcSlotBox(s, sx, sy);
 		if (item.isNull()) {
 			if (emptyIcon && s->bindTexture(emptyIcon)) {
@@ -95,24 +288,91 @@ namespace {
 		if (pointInSlot(mouseX, mouseY, sx, sy)) {
 			s->fill(sx + 1, sy + 1, sx + 17, sy + 17, 0x80FFFFFF);
 			if (!item.isNull()) {
-				outHoverText = getItemDisplayName(item);
+				outHoverLines = buildItemTooltipLines(item);
 			}
 		}
 	}
 
-	void renderPcPlayerInventorySlots(const Screen* s, Font* font, GuiContext* ctx, int px, int py, int mouseX, int mouseY, std::string& outHoverText) {
+	void renderPcSlotWithItem(const Screen* s, Font* font, int sx, int sy, const ItemInstance& item, int mouseX, int mouseY, const char* emptyIcon, std::string& outHoverText) {
+		std::vector<TooltipLine> tmp;
+		renderPcSlotWithItem(s, font, sx, sy, item, mouseX, mouseY, emptyIcon, tmp);
+		if (!tmp.empty()) outHoverText = tmp[0].text;
+	}
+
+	void renderPcPlayerInventorySlots(const Screen* s, Font* font, GuiContext* ctx, int px, int py, int mouseX, int mouseY, std::vector<TooltipLine>& outHoverLines) {
 		if (!ctx) return;
 		// Main inventory 9x3 (slots 9..35)
 		for (int r = 0; r < 3; ++r) {
 			for (int c = 0; c < 9; ++c) {
 				int idx = 9 + r * 9 + c;
-				renderPcSlotWithItem(s, font, px + 8 + c * 18, py + 84 + r * 18, ctx->inventorySlots[static_cast<size_t>(idx)], mouseX, mouseY, nullptr, outHoverText);
+				renderPcSlotWithItem(s, font, px + 8 + c * 18, py + 84 + r * 18, ctx->inventorySlots[static_cast<size_t>(idx)], mouseX, mouseY, nullptr, outHoverLines);
 			}
 		}
 		// Hotbar 9x1 (slots 0..8)
 		for (int c = 0; c < 9; ++c) {
-			renderPcSlotWithItem(s, font, px + 8 + c * 18, py + 142, ctx->inventorySlots[static_cast<size_t>(c)], mouseX, mouseY, nullptr, outHoverText);
+			renderPcSlotWithItem(s, font, px + 8 + c * 18, py + 142, ctx->inventorySlots[static_cast<size_t>(c)], mouseX, mouseY, nullptr, outHoverLines);
 		}
+	}
+
+	void renderPcPlayerInventorySlots(const Screen* s, Font* font, GuiContext* ctx, int px, int py, int mouseX, int mouseY, std::string& outHoverText) {
+		std::vector<TooltipLine> tmp;
+		renderPcPlayerInventorySlots(s, font, ctx, px, py, mouseX, mouseY, tmp);
+		if (!tmp.empty()) outHoverText = tmp[0].text;
+	}
+
+	bool quickMoveToPlayerInventory(GuiContext* ctx, ItemInstance& src) {
+		if (!ctx || src.isNull() || src.getStackSize() <= 0) return false;
+		bool moved = false;
+		// First merge into existing stacks (hotbar 0..8 then main 9..35)
+		for (int pass = 0; pass < 2 && !src.isNull() && src.getStackSize() > 0; ++pass) {
+			for (int i = 0; i < 36 && !src.isNull() && src.getStackSize() > 0; ++i) {
+				ItemInstance& dst = ctx->inventorySlots[static_cast<size_t>(i)];
+				if (pass == 0) {
+					if (!dst.isNull() && dst.sameItemAndAux(&src) && dst.hasSameUserData(src)) {
+						int maxS = std::max(1, static_cast<int>(dst.getMaxStackSize()));
+						int space = maxS - static_cast<int>(dst.getStackSize());
+						if (space > 0) {
+							int mv = std::min(space, static_cast<int>(src.getStackSize()));
+							dst.add(mv);
+							src.remove(mv);
+							if (src.getStackSize() <= 0) src.setNull();
+							moved = true;
+						}
+					}
+				} else {
+					if (dst.isNull()) {
+						dst = src;
+						src.setNull();
+						moved = true;
+					}
+				}
+			}
+		}
+		return moved;
+	}
+
+	bool quickMoveSlotIntoSingle(ItemInstance& src, ItemInstance& dst, int maxAllowed = 64) {
+		if (src.isNull() || src.getStackSize() <= 0) return false;
+		int maxS = std::min(maxAllowed, std::max(1, static_cast<int>(src.getMaxStackSize())));
+		if (dst.isNull()) {
+			int mv = std::min(maxS, static_cast<int>(src.getStackSize()));
+			dst = src;
+			dst.set(mv);
+			src.remove(mv);
+			if (src.getStackSize() <= 0) src.setNull();
+			return true;
+		}
+		if (dst.sameItemAndAux(&src) && dst.hasSameUserData(src)) {
+			int space = maxS - static_cast<int>(dst.getStackSize());
+			if (space > 0) {
+				int mv = std::min(space, static_cast<int>(src.getStackSize()));
+				dst.add(mv);
+				src.remove(mv);
+				if (src.getStackSize() <= 0) src.setNull();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	bool handlePcNormalSlotClick(ItemInstance& slot, ItemInstance& carried, int button) {
@@ -211,7 +471,27 @@ namespace {
 		return false;
 	}
 
-	bool handlePcResultSlotClick(ItemInstance& result, ItemInstance& carried, CraftingContainer& grid) {
+	bool consumeCraftingIngredients(CraftingContainer& grid, GuiContext* ctx) {
+		for (int i = 0; i < grid.getContainerSize(); ++i) {
+			ItemInstance& cell = grid.at(i);
+			if (!cell.isNull()) {
+				const bool isFilledBucket = (Item::mBucket && cell.getId() == Item::mBucket->getId() && cell.getAuxValue() != 0);
+				if (isFilledBucket && cell.getStackSize() == 1) {
+					cell = ItemInstance(Item::mBucket, 1, 0);
+				} else {
+					cell.remove(1);
+					if (cell.getStackSize() <= 0) cell.setNull();
+					if (isFilledBucket && ctx) {
+						ItemInstance emptyBucket(Item::mBucket, 1, 0);
+						returnOrDropItem(ctx, emptyBucket);
+					}
+				}
+			}
+		}
+		return true;
+	}
+
+	bool handlePcResultSlotClick(ItemInstance& result, ItemInstance& carried, CraftingContainer& grid, GuiContext* ctx = nullptr) {
 		if (result.isNull()) return false;
 		int maxStack = std::max(1, static_cast<int>(result.getMaxStackSize()));
 		if (carried.isNull()) {
@@ -223,28 +503,15 @@ namespace {
 			return false;
 		}
 
-		for (int i = 0; i < grid.getContainerSize(); ++i) {
-			ItemInstance& cell = grid.at(i);
-			if (!cell.isNull()) {
-				cell.remove(1);
-				if (cell.getStackSize() <= 0) cell.setNull();
-			}
-		}
+		consumeCraftingIngredients(grid, ctx);
 		return true;
 	}
 
 	void returnCraftingItemsToContext(GuiContext* ctx, ItemInstance& carried, CraftingContainer& grid) {
 		if (!ctx) return;
-		if (!carried.isNull()) {
-			ctx->addItemToInventory(carried);
-			carried.setNull();
-		}
+		returnOrDropItem(ctx, carried);
 		for (int i = 0; i < grid.getContainerSize(); ++i) {
-			ItemInstance& cell = grid.at(i);
-			if (!cell.isNull()) {
-				ctx->addItemToInventory(cell);
-				cell.setNull();
-			}
+			returnOrDropItem(ctx, grid.at(i));
 		}
 	}
 
@@ -681,7 +948,7 @@ void InventoryScreen::init() {
 		buttons.push_back(mCraftButton);
 		buttons.push_back(mArmorButton);
 	} else {
-		mCloseButton = makeInvBtn(context, 1, "X");
+		mCloseButton = new PcCloseButton(1);
 		buttons.push_back(mCloseButton);
 	}
 }
@@ -768,7 +1035,7 @@ void InventoryScreen::render(int mouseX, int mouseY, float partialTicks) {
 	int py = mEmbedded ? mCustomY : (height - ph) / 2;
 	drawPcBevelPanel(this, px, py, pw, ph);
 
-	std::string hoverText;
+	std::vector<TooltipLine> hoverLines;
 
 	// Armor slots (1x4) at (px + 8, py + 8 + i * 18)
 	static const char* armorEmptyTex[4] = {
@@ -779,7 +1046,7 @@ void InventoryScreen::render(int mouseX, int mouseY, float partialTicks) {
 	};
 	for (int i = 0; i < 4; ++i) {
 		ItemInstance armorItem = context ? context->armorSlots[static_cast<size_t>(i)] : ItemInstance();
-		renderPcSlotWithItem(this, font, px + 8, py + 8 + i * 18, armorItem, mouseX, mouseY, armorEmptyTex[i], hoverText);
+		renderPcSlotWithItem(this, font, px + 8, py + 8 + i * 18, armorItem, mouseX, mouseY, armorEmptyTex[i], hoverLines);
 	}
 
 	// Player 3D box (52x70) from (px + 26, py + 8) to (px + 78, py + 78)
@@ -791,7 +1058,7 @@ void InventoryScreen::render(int mouseX, int mouseY, float partialTicks) {
 	if (font) drawString(font, "Crafting", px + 97, py + 8, 0xFF404040, false);
 	for (int r = 0; r < 2; ++r) {
 		for (int c = 0; c < 2; ++c) {
-			renderPcSlotWithItem(this, font, px + 98 + c * 18, py + 18 + r * 18, mCraftGrid.at(r * 2 + c), mouseX, mouseY, nullptr, hoverText);
+			renderPcSlotWithItem(this, font, px + 98 + c * 18, py + 18 + r * 18, mCraftGrid.at(r * 2 + c), mouseX, mouseY, nullptr, hoverLines);
 		}
 	}
 
@@ -803,16 +1070,16 @@ void InventoryScreen::render(int mouseX, int mouseY, float partialTicks) {
 	}
 
 	// Result slot at (px + 154, py + 28)
-	renderPcSlotWithItem(this, font, px + 154, py + 28, mResultSlot, mouseX, mouseY, nullptr, hoverText);
+	renderPcSlotWithItem(this, font, px + 154, py + 28, mResultSlot, mouseX, mouseY, nullptr, hoverLines);
 
 	// Player inventory 9x3 + hotbar 9x1
-	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverText);
+	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
 
 	Screen::render(mouseX, mouseY, partialTicks);
 
 	ItemInstance& carried = mExternalCarried ? *mExternalCarried : mCarriedItem;
-	if (carried.isNull() && !hoverText.empty()) {
-		drawPcTooltip(this, font, hoverText, mouseX, mouseY, width, height);
+	if (carried.isNull() && !hoverLines.empty()) {
+		drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
 	}
 	if (!mExternalCarried && !carried.isNull()) {
 		drawPcItemStack(this, font, carried, mouseX - 8, mouseY - 8);
@@ -1176,18 +1443,6 @@ namespace {
 	private:
 		NinePatchLayer mBg;
 	};
-
-	void pushCreativeBlock(std::vector<ItemInstance>& dst, const Block* b, short aux = 0) {
-		if (!b || b->mID <= 0) return;
-		ItemInstance inst(b, 1, aux);
-		if (!inst.isNull()) dst.push_back(inst);
-	}
-
-	void pushCreativeItem(std::vector<ItemInstance>& dst, const Item* it, short aux = 0) {
-		if (!it || it->getId() <= 0) return;
-		ItemInstance inst(it, 1, aux);
-		if (!inst.isNull()) dst.push_back(inst);
-	}
 } // namespace
 
 CreativeInventoryScreen::~CreativeInventoryScreen() {
@@ -1202,273 +1457,37 @@ bool CreativeInventoryScreen::renderGameBehind() const {
 void CreativeInventoryScreen::ensureCreativeItems() {
 	if (!mFilteredItems[0].empty()) return;
 	Recipes::getInstance()->init();
+	if (Item::mCreativeList.empty()) {
+		Item::initCreativeItems();
+	}
 
 	auto& build = mFilteredItems[0];
 	auto& decor = mFilteredItems[1];
 	auto& tools = mFilteredItems[2];
 	auto& misc = mFilteredItems[3];
 
-	// Category 0: Building Blocks (MCPE 0.8.1 order + restored blocks)
-	pushCreativeBlock(build, Block::mRail);
-	pushCreativeBlock(build, Block::mGoldenRail);
-	pushCreativeBlock(build, Block::mDetectorRail);
-	pushCreativeBlock(build, Block::mActivatorRail);
-	pushCreativeBlock(build, Block::mCobblestone);
-	for (short a = 0; a < 4; ++a) pushCreativeBlock(build, Block::mStoneBrick, a);
-	pushCreativeBlock(build, Block::mMossyCobblestone);
-	for (short a = 0; a < 6; ++a) pushCreativeBlock(build, Block::mWoodPlanks, a);
-	pushCreativeBlock(build, Block::mBrick);
-	pushCreativeBlock(build, Block::mStone, 0);
-	pushCreativeBlock(build, Block::mDirt);
-	pushCreativeBlock(build, Block::mPodzol);
-	pushCreativeBlock(build, Block::mGrass);
-	pushCreativeBlock(build, Block::mMycelium);
-	pushCreativeBlock(build, Block::mClay);
-	pushCreativeBlock(build, Block::mHardenedClay);
-	for (short a = 0; a < 3; ++a) pushCreativeBlock(build, Block::mSandStone, a);
-	for (short a = 0; a < 3; ++a) pushCreativeBlock(build, Block::mRedSandstone, a);
-	pushCreativeBlock(build, Block::mSand, 0);
-	pushCreativeBlock(build, Block::mSand, 1);
-	pushCreativeBlock(build, Block::mGravel);
-	for (short a = 0; a < 4; ++a) pushCreativeBlock(build, Block::mLog, a);
-	for (short a = 0; a < 2; ++a) pushCreativeBlock(build, Block::mLog2, a);
-	pushCreativeBlock(build, Block::mNetherBrick);
-	pushCreativeBlock(build, Block::mNetherrack);
-	pushCreativeBlock(build, Block::mSoulSand);
-	pushCreativeBlock(build, Block::mEndStone);
-	pushCreativeBlock(build, Block::mEndBrick);
-	pushCreativeBlock(build, Block::mBedrock);
-	pushCreativeBlock(build, Block::mObsidian);
-	pushCreativeBlock(build, Block::mStoneStairs);
-	pushCreativeBlock(build, Block::mOakStairs);
-	pushCreativeBlock(build, Block::mSpruceStairs);
-	pushCreativeBlock(build, Block::mBirchStairs);
-	pushCreativeBlock(build, Block::mJungleStairs);
-	pushCreativeBlock(build, Block::mAcaciaStairs);
-	pushCreativeBlock(build, Block::mDarkOakStairs);
-	pushCreativeBlock(build, Block::mBrickStairs);
-	pushCreativeBlock(build, Block::mSandstoneStairs);
-	pushCreativeBlock(build, Block::mRedSandstoneStairs);
-	pushCreativeBlock(build, Block::mStoneBrickStairs);
-	pushCreativeBlock(build, Block::mNetherBrickStairs);
-	pushCreativeBlock(build, Block::mQuartzStairs);
-	pushCreativeBlock(build, Block::mStoneSlab, 0);
-	pushCreativeBlock(build, Block::mStoneSlab, 3);
-	for (short a = 0; a < 6; ++a) pushCreativeBlock(build, Block::mWoodenSlab, a);
-	pushCreativeBlock(build, Block::mStoneSlab, 4);
-	pushCreativeBlock(build, Block::mStoneSlab, 1);
-	pushCreativeBlock(build, Block::mStoneSlab, 5);
-	pushCreativeBlock(build, Block::mStoneSlab, 6);
-	pushCreativeBlock(build, Block::mStoneSlab, 7);
-	for (short a = 0; a < 3; ++a) pushCreativeBlock(build, Block::mQuartzBlock, a);
-	for (short a = 0; a < 3; ++a) pushCreativeBlock(build, Block::mPrismarine, a);
-	pushCreativeBlock(build, Block::mSeaLantern);
-	pushCreativeBlock(build, Block::mCoalOre);
-	pushCreativeBlock(build, Block::mIronOre);
-	pushCreativeBlock(build, Block::mGoldOre);
-	pushCreativeBlock(build, Block::mDiamondOre);
-	pushCreativeBlock(build, Block::mEmeraldOre);
-	pushCreativeBlock(build, Block::mLapisOre);
-	pushCreativeBlock(build, Block::mRedStoneOre);
-	pushCreativeBlock(build, Block::mQuartzOre);
-	pushCreativeBlock(build, Block::mCoalBlock);
-	pushCreativeBlock(build, Block::mIronBlock);
-	pushCreativeBlock(build, Block::mGoldBlock);
-	pushCreativeBlock(build, Block::mDiamondBlock);
-	pushCreativeBlock(build, Block::mEmeraldBlock);
-	pushCreativeBlock(build, Block::mLapisBlock);
-	pushCreativeBlock(build, Block::mRedstoneBlock);
-	pushCreativeBlock(build, Block::mIce);
-	pushCreativeBlock(build, Block::mPackedIce);
-	pushCreativeBlock(build, Block::mSnow);
-	pushCreativeBlock(build, Block::mTopSnow);
-	pushCreativeBlock(build, Block::mGlass);
-	pushCreativeBlock(build, Block::mGlowStone);
-	pushCreativeBlock(build, Block::mSponge);
-	pushCreativeBlock(build, Block::mHayBlock);
-	for (short c : { 0, 8, 7, 15, 12, 14, 1, 4, 5, 13, 9, 3, 11, 10, 2, 6 }) {
-		pushCreativeBlock(build, Block::mWool, c);
-	}
-	for (short c : { 0, 8, 7, 15, 12, 14, 1, 4, 5, 13, 9, 3, 11, 10, 2, 6 }) {
-		pushCreativeBlock(build, Block::mWoolCarpet, c);
-	}
-
-	// Category 1: Decorations
-	pushCreativeItem(decor, Item::mDoor_wood);
-	pushCreativeItem(decor, Item::mDoor_spruce);
-	pushCreativeItem(decor, Item::mDoor_birch);
-	pushCreativeItem(decor, Item::mDoor_jungle);
-	pushCreativeItem(decor, Item::mDoor_acacia);
-	pushCreativeItem(decor, Item::mDoor_darkoak);
-	pushCreativeItem(decor, Item::mDoor_iron);
-	pushCreativeBlock(decor, Block::mTrapdoor);
-	pushCreativeBlock(decor, Block::mIronTrapdoor);
-	for (short a = 0; a < 6; ++a) pushCreativeBlock(decor, Block::mFence, a);
-	pushCreativeBlock(decor, Block::mNetherFence);
-	pushCreativeBlock(decor, Block::mFenceGateOak);
-	pushCreativeBlock(decor, Block::mSpuceFenceGate);
-	pushCreativeBlock(decor, Block::mBirchFenceGate);
-	pushCreativeBlock(decor, Block::mJungleFenceGate);
-	pushCreativeBlock(decor, Block::mAcaciaFenceGate);
-	pushCreativeBlock(decor, Block::mDarkOakFenceGate);
-	pushCreativeBlock(decor, Block::mCobblestoneWall, 0);
-	pushCreativeBlock(decor, Block::mCobblestoneWall, 1);
-	pushCreativeBlock(decor, Block::mIronFence);
-	pushCreativeBlock(decor, Block::mLadder);
-	pushCreativeBlock(decor, Block::mTorch);
-	pushCreativeBlock(decor, Block::mLitRedStoneTorch);
-	pushCreativeBlock(decor, Block::mGlassPane);
-	pushCreativeItem(decor, Item::mBed);
-	pushCreativeBlock(decor, Block::mBookshelf);
-	pushCreativeItem(decor, Item::mPainting);
-	pushCreativeItem(decor, Item::mSign);
-	pushCreativeBlock(decor, Block::mWorkBench);
-	pushCreativeBlock(decor, Block::mStonecutterBench);
-	pushCreativeBlock(decor, Block::mChest);
-	pushCreativeBlock(decor, Block::mTrappedChest);
-	pushCreativeBlock(decor, Block::mFurnace);
-	pushCreativeBlock(decor, Block::mAnvil);
-	pushCreativeBlock(decor, Block::mYellowFlower);
-	pushCreativeBlock(decor, Block::mRedFlower);
-	pushCreativeBlock(decor, Block::mBrownMushroom);
-	pushCreativeBlock(decor, Block::mRedMushroom);
-	pushCreativeBlock(decor, Block::mCactus);
-	pushCreativeBlock(decor, Block::mMelon);
-	pushCreativeBlock(decor, Block::mPumpkin);
-	pushCreativeBlock(decor, Block::mLitPumpkin);
-	pushCreativeBlock(decor, Block::mWeb);
-	pushCreativeBlock(decor, Block::mVine);
-	pushCreativeBlock(decor, Block::mWaterlily);
-	pushCreativeBlock(decor, Block::mTallgrass, 1);
-	pushCreativeBlock(decor, Block::mDeadBush);
-	for (short a = 0; a < 6; ++a) pushCreativeBlock(decor, Block::mSapling, a);
-	for (short a = 0; a < 4; ++a) pushCreativeBlock(decor, Block::mLeaves, a);
-	for (short a = 0; a < 2; ++a) pushCreativeBlock(decor, Block::mLeaves2, a);
-
-	// Category 2: Tools, Weapons & Armor
-	pushCreativeItem(tools, Item::mSword_wood);
-	pushCreativeItem(tools, Item::mPickAxe_wood);
-	pushCreativeItem(tools, Item::mHatchet_wood);
-	pushCreativeItem(tools, Item::mShovel_wood);
-	pushCreativeItem(tools, Item::mHoe_wood);
-	pushCreativeItem(tools, Item::mSword_stone);
-	pushCreativeItem(tools, Item::mPickAxe_stone);
-	pushCreativeItem(tools, Item::mHatchet_stone);
-	pushCreativeItem(tools, Item::mShovel_stone);
-	pushCreativeItem(tools, Item::mHoe_stone);
-	pushCreativeItem(tools, Item::mSword_iron);
-	pushCreativeItem(tools, Item::mPickAxe_iron);
-	pushCreativeItem(tools, Item::mHatchet_iron);
-	pushCreativeItem(tools, Item::mShovel_iron);
-	pushCreativeItem(tools, Item::mHoe_iron);
-	pushCreativeItem(tools, Item::mSword_gold);
-	pushCreativeItem(tools, Item::mPickAxe_gold);
-	pushCreativeItem(tools, Item::mHatchet_gold);
-	pushCreativeItem(tools, Item::mShovel_gold);
-	pushCreativeItem(tools, Item::mHoe_gold);
-	pushCreativeItem(tools, Item::mSword_diamond);
-	pushCreativeItem(tools, Item::mPickAxe_diamond);
-	pushCreativeItem(tools, Item::mHatchet_diamond);
-	pushCreativeItem(tools, Item::mShovel_diamond);
-	pushCreativeItem(tools, Item::mHoe_diamond);
-	pushCreativeItem(tools, Item::mBow);
-	pushCreativeItem(tools, Item::mArrow);
-	pushCreativeItem(tools, Item::mFlintAndSteel);
-	pushCreativeItem(tools, Item::mShears);
-	pushCreativeItem(tools, Item::mFishingRod);
-	pushCreativeItem(tools, Item::mHelmet_cloth);
-	pushCreativeItem(tools, Item::mChestplate_cloth);
-	pushCreativeItem(tools, Item::mLeggings_cloth);
-	pushCreativeItem(tools, Item::mBoots_cloth);
-	pushCreativeItem(tools, Item::mHelmet_chain);
-	pushCreativeItem(tools, Item::mChestplate_chain);
-	pushCreativeItem(tools, Item::mLeggings_chain);
-	pushCreativeItem(tools, Item::mBoots_chain);
-	pushCreativeItem(tools, Item::mHelmet_iron);
-	pushCreativeItem(tools, Item::mChestplate_iron);
-	pushCreativeItem(tools, Item::mLeggings_iron);
-	pushCreativeItem(tools, Item::mBoots_iron);
-	pushCreativeItem(tools, Item::mHelmet_gold);
-	pushCreativeItem(tools, Item::mChestplate_gold);
-	pushCreativeItem(tools, Item::mLeggings_gold);
-	pushCreativeItem(tools, Item::mBoots_gold);
-	pushCreativeItem(tools, Item::mHelmet_diamond);
-	pushCreativeItem(tools, Item::mChestplate_diamond);
-	pushCreativeItem(tools, Item::mLeggings_diamond);
-	pushCreativeItem(tools, Item::mBoots_diamond);
-
-	// Category 3: Items, Food, Resources & Spawn Eggs
-	pushCreativeBlock(misc, Block::mTNT);
-	pushCreativeItem(misc, Item::mBucket, 0);
-	pushCreativeItem(misc, Item::mBucket, 1);
-	if (Block::mFlowingWater) pushCreativeItem(misc, Item::mBucket, Block::mFlowingWater->mID);
-	if (Block::mFlowingLava) pushCreativeItem(misc, Item::mBucket, Block::mFlowingLava->mID);
-	pushCreativeItem(misc, Item::mMinecart);
-	pushCreativeItem(misc, Item::mBoat);
-	pushCreativeItem(misc, Item::mClock);
-	pushCreativeItem(misc, Item::mCompass);
-	pushCreativeItem(misc, Item::mSnowBall);
-	pushCreativeItem(misc, Item::mCoal, 0);
-	pushCreativeItem(misc, Item::mCoal, 1);
-	pushCreativeItem(misc, Item::mDiamond);
-	pushCreativeItem(misc, Item::mIronIngot);
-	pushCreativeItem(misc, Item::mGoldIngot);
-	pushCreativeItem(misc, Item::mEmerald);
-	pushCreativeItem(misc, Item::mNetherQuartz);
-	pushCreativeItem(misc, Item::mRedStone);
-	pushCreativeItem(misc, Item::mYellowDust);
-	pushCreativeItem(misc, Item::mStick);
-	pushCreativeItem(misc, Item::mBowl);
-	pushCreativeItem(misc, Item::mPaper);
-	pushCreativeItem(misc, Item::mBook);
-	pushCreativeItem(misc, Item::mBrick);
-	pushCreativeItem(misc, Item::mNetherbrick);
-	pushCreativeItem(misc, Item::mClay);
-	pushCreativeItem(misc, Item::mFlint);
-	pushCreativeItem(misc, Item::mFeather);
-	pushCreativeItem(misc, Item::mSulphur);
-	pushCreativeItem(misc, Item::mLeather);
-	pushCreativeItem(misc, Item::mBone);
-	pushCreativeItem(misc, Item::mSugar);
-	pushCreativeItem(misc, Item::mSlimeBall);
-	pushCreativeItem(misc, Item::mSeeds_wheat);
-	pushCreativeItem(misc, Item::mSeeds_pumpkin);
-	pushCreativeItem(misc, Item::mSeeds_melon);
-	pushCreativeItem(misc, Item::mSeeds_beetroot);
-	pushCreativeItem(misc, Item::mWheat);
-	pushCreativeItem(misc, Item::mReeds);
-	pushCreativeItem(misc, Item::mEgg);
-	pushCreativeItem(misc, Item::mApple);
-	pushCreativeItem(misc, Item::mApple_gold);
-	pushCreativeItem(misc, Item::mBread);
-	pushCreativeItem(misc, Item::mPorkChop_raw);
-	pushCreativeItem(misc, Item::mPorkChop_cooked);
-	pushCreativeItem(misc, Item::mBeef_raw);
-	pushCreativeItem(misc, Item::mBeef_cooked);
-	pushCreativeItem(misc, Item::mChicken_raw);
-	pushCreativeItem(misc, Item::mChicken_cooked);
-	pushCreativeItem(misc, Item::mMutton_raw);
-	pushCreativeItem(misc, Item::mMutton_cooked);
-	pushCreativeItem(misc, Item::mRabbitRaw);
-	pushCreativeItem(misc, Item::mRabbitCooked);
-	pushCreativeItem(misc, Item::mFish_raw_cod);
-	pushCreativeItem(misc, Item::mFish_cooked_cod);
-	pushCreativeItem(misc, Item::mFish_raw_salmon);
-	pushCreativeItem(misc, Item::mFish_cooked_salmon);
-	pushCreativeItem(misc, Item::mCarrot);
-	pushCreativeItem(misc, Item::mGoldenCarrot);
-	pushCreativeItem(misc, Item::mPotato);
-	pushCreativeItem(misc, Item::mPotatoBaked);
-	pushCreativeItem(misc, Item::mCookie);
-	pushCreativeItem(misc, Item::mMelon);
-	pushCreativeItem(misc, Item::mPumpkinPie);
-	pushCreativeItem(misc, Item::mCake);
-	pushCreativeItem(misc, Item::mMushroomStew);
-	for (short d = 0; d < 16; ++d) {
-		pushCreativeItem(misc, Item::mDye_powder, d);
-	}
-	for (short eggId : { 10, 11, 12, 13, 32, 33, 34, 35 }) {
-		pushCreativeItem(misc, Item::mMobPlacer, eggId);
+	for (const ItemInstance& inst : Item::mCreativeList) {
+		if (inst.isNull()) continue;
+		const Item* it = inst.getItem();
+		if (!it) continue;
+		CreativeItemCategory cat = it->getCreativeCategory();
+		if (cat == CreativeItemCategory::None) continue;
+		switch (cat) {
+			case CreativeItemCategory::BuildingBlocks:
+				build.push_back(inst);
+				break;
+			case CreativeItemCategory::Decorations:
+				decor.push_back(inst);
+				break;
+			case CreativeItemCategory::Tools:
+				tools.push_back(inst);
+				break;
+			case CreativeItemCategory::Miscellaneous:
+			case CreativeItemCategory::All:
+			default:
+				misc.push_back(inst);
+				break;
+		}
 	}
 }
 
@@ -1684,7 +1703,7 @@ void CreativeInventoryScreen::render(int mouseX, int mouseY, float partialTicks)
 	static const char* catTitles[4] = { "Building Blocks", "Decorations", "Tools & Armor", "Miscellaneous" };
 	if (font) drawString(font, catTitles[cat], px + 8, py + 6, 0xFF404040, false);
 
-	std::string hoverText;
+	std::vector<TooltipLine> hoverLines;
 
 	// Creative 9x5 scrollable grid
 	int scale = context ? context->guiScale : 2;
@@ -1700,7 +1719,7 @@ void CreativeInventoryScreen::render(int mouseX, int mouseY, float partialTicks)
 			int sx = mPaneX + c * 18;
 			ItemInstance cellItem = (idx < static_cast<int>(list.size())) ? list[static_cast<size_t>(idx)] : ItemInstance();
 			int effMouseY = (mouseY >= mPaneY && mouseY < mPaneY + mPaneH) ? mouseY : -9999;
-			renderPcSlotWithItem(this, font, sx, sy, cellItem, mouseX, effMouseY, nullptr, hoverText);
+			renderPcSlotWithItem(this, font, sx, sy, cellItem, mouseX, effMouseY, nullptr, hoverLines);
 		}
 	}
 	glDisable(GL_SCISSOR_TEST);
@@ -1722,7 +1741,7 @@ void CreativeInventoryScreen::render(int mouseX, int mouseY, float partialTicks)
 		ItemInstance hbItem = context ? context->inventorySlots[static_cast<size_t>(c)] : ItemInstance();
 		int sx = px + 8 + c * 18;
 		int sy = py + 112;
-		renderPcSlotWithItem(this, font, sx, sy, hbItem, mouseX, mouseY, nullptr, hoverText);
+		renderPcSlotWithItem(this, font, sx, sy, hbItem, mouseX, mouseY, nullptr, hoverLines);
 		if (context && context->selectedHotbarSlot == c) {
 			drawRect(sx, sy, sx + 18, sy + 18, 0xFFFFFFFF);
 		}
@@ -1733,8 +1752,8 @@ void CreativeInventoryScreen::render(int mouseX, int mouseY, float partialTicks)
 		mSideInventory->render(mouseX, mouseY, partialTicks);
 	}
 
-	if (mCarriedItem.isNull() && !hoverText.empty()) {
-		drawPcTooltip(this, font, hoverText, mouseX, mouseY, width, height);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) {
+		drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
 	}
 	if (!mCarriedItem.isNull()) {
 		drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
@@ -1999,7 +2018,6 @@ void PaneCraftingScreen::recheckRecipes() {
 		if (isStonecutter) {
 			if (!rec->isStonecutter()) continue;
 		} else {
-			if (rec->isStonecutter()) continue;
 			if (rec->getCraftingSize() > maxGridSize) continue;
 			if ((static_cast<int>(rec->getCategory()) & catMask) == 0) continue;
 		}
@@ -2068,7 +2086,7 @@ void PaneCraftingScreen::init() {
 		buttons.push_back(mCloseButton);
 		recheckRecipes();
 	} else {
-		mCloseButton = makeInvBtn(context, 1, "X");
+		mCloseButton = new PcCloseButton(1);
 		buttons.push_back(mCloseButton);
 	}
 }
@@ -2107,7 +2125,7 @@ void PaneCraftingScreen::setupPositions() {
 	int pw = 176, ph = 166;
 	int px = (width - pw) / 2;
 	int py = (height - ph) / 2;
-	if (mCloseButton) { mCloseButton->posX = px + pw - 20; mCloseButton->posY = py - 22; mCloseButton->width = 20; mCloseButton->height = 20; }
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
 }
 
 void PaneCraftingScreen::render(int mouseX, int mouseY, float partialTicks) {
@@ -2187,13 +2205,13 @@ void PaneCraftingScreen::render(int mouseX, int mouseY, float partialTicks) {
 	int py = (height - ph) / 2;
 	drawPcBevelPanel(this, px, py, pw, ph);
 
-	std::string hoverText;
+	std::vector<TooltipLine> hoverLines;
 	if (font) drawString(font, (mNumCategories == 1) ? "Stonecutter" : "Crafting", px + 28, py + 6, 0xFF404040, false);
 
-	// 3x3 crafting grid at (px + 30, py + 17)
+	// 3x3 crafting grid at (px + 29, py + 16)
 	for (int r = 0; r < 3; ++r) {
 		for (int c = 0; c < 3; ++c) {
-			renderPcSlotWithItem(this, font, px + 30 + c * 18, py + 17 + r * 18, mCraftGrid.at(r * 3 + c), mouseX, mouseY, nullptr, hoverText);
+			renderPcSlotWithItem(this, font, px + 29 + c * 18, py + 16 + r * 18, mCraftGrid.at(r * 3 + c), mouseX, mouseY, nullptr, hoverLines);
 		}
 	}
 
@@ -2204,25 +2222,25 @@ void PaneCraftingScreen::render(int mouseX, int mouseY, float partialTicks) {
 		drawString(font, "->", px + 94, py + 39, 0xFF404040, false);
 	}
 
-	// Large result slot (26x26) at (px + 120, py + 31), hit-box (18x18) at (px + 124, py + 35)
-	drawPcLargeSlotBox(this, px + 120, py + 31);
+	// Large result slot (26x26) at (px + 123, py + 34), hit-box (18x18) at (px + 127, py + 38)
+	drawPcLargeSlotBox(this, px + 123, py + 34);
 	if (!mResultSlot.isNull()) {
-		drawPcItemStack(this, font, mResultSlot, px + 125, py + 36);
+		drawPcItemStack(this, font, mResultSlot, px + 128, py + 39);
 	}
-	if (pointInSlot(mouseX, mouseY, px + 124, py + 35)) {
-		fill(px + 125, py + 36, px + 141, py + 52, 0x80FFFFFF);
+	if (pointInSlot(mouseX, mouseY, px + 127, py + 38)) {
+		fill(px + 128, py + 39, px + 144, py + 55, 0x80FFFFFF);
 		if (!mResultSlot.isNull()) {
-			hoverText = getItemDisplayName(mResultSlot);
+			hoverLines = buildItemTooltipLines(mResultSlot);
 		}
 	}
 
 	if (font) drawString(font, "Inventory", px + 8, py + 72, 0xFF404040, false);
-	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverText);
+	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
 
 	Screen::render(mouseX, mouseY, partialTicks);
 
-	if (mCarriedItem.isNull() && !hoverText.empty()) {
-		drawPcTooltip(this, font, hoverText, mouseX, mouseY, width, height);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) {
+		drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
 	}
 	if (!mCarriedItem.isNull()) {
 		drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
@@ -2251,8 +2269,12 @@ void PaneCraftingScreen::mouseClicked(int x, int y, int button) {
 
 		for (int r = 0; r < 3; ++r) {
 			for (int c = 0; c < 3; ++c) {
-				if (pointInSlot(x, y, px + 30 + c * 18, py + 17 + r * 18)) {
-					if (handlePcNormalSlotClick(mCraftGrid.at(r * 3 + c), mCarriedItem, button)) {
+				if (pointInSlot(x, y, px + 29 + c * 18, py + 16 + r * 18)) {
+					ItemInstance& cell = mCraftGrid.at(r * 3 + c);
+					bool changed = context->shiftDown
+						? quickMoveToPlayerInventory(context, cell)
+						: handlePcNormalSlotClick(cell, mCarriedItem, button);
+					if (changed) {
 						context->playUISound("random.pop2", 1.0f, 0.3f);
 						updateCraftingResult();
 					}
@@ -2261,12 +2283,63 @@ void PaneCraftingScreen::mouseClicked(int x, int y, int button) {
 			}
 		}
 
-		if (pointInSlot(x, y, px + 124, py + 35)) {
-			if (handlePcResultSlotClick(mResultSlot, mCarriedItem, mCraftGrid)) {
+		if (pointInSlot(x, y, px + 127, py + 38)) {
+			if (context->shiftDown) {
+				int crafted = 0;
+				while (!mResultSlot.isNull() && crafted < 64) {
+					int resNeed = static_cast<int>(mResultSlot.getStackSize());
+					int resMax = std::max(1, static_cast<int>(mResultSlot.getMaxStackSize()));
+					int avail = 0;
+					for (const ItemInstance& slot : context->inventorySlots) {
+						if (slot.isNull()) { avail += resMax; break; }
+						if (slot.sameItemAndAux(&mResultSlot) && slot.hasSameUserData(mResultSlot)) {
+							avail += std::max(0, resMax - static_cast<int>(slot.getStackSize()));
+						}
+					}
+					if (avail < resNeed) break;
+					ItemInstance copy(mResultSlot);
+					quickMoveToPlayerInventory(context, copy);
+					consumeCraftingIngredients(mCraftGrid, context);
+					updateCraftingResult();
+					++crafted;
+				}
+				if (crafted > 0) context->playUISound("random.pop2", 1.0f, 0.3f);
+			} else if (handlePcResultSlotClick(mResultSlot, mCarriedItem, mCraftGrid, context)) {
 				context->playUISound("random.pop2", 1.0f, 0.3f);
 				updateCraftingResult();
 			}
 			return;
+		}
+
+		if (context->shiftDown) {
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
+						ItemInstance& src = context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)];
+						for (int gi = 0; gi < 9 && !src.isNull(); ++gi) {
+							if (quickMoveSlotIntoSingle(src, mCraftGrid.at(gi))) {
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+								updateCraftingResult();
+								return;
+							}
+						}
+						return;
+					}
+				}
+			}
+			for (int c = 0; c < 9; ++c) {
+				if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(c)];
+					for (int gi = 0; gi < 9 && !src.isNull(); ++gi) {
+						if (quickMoveSlotIntoSingle(src, mCraftGrid.at(gi))) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+							updateCraftingResult();
+							return;
+						}
+					}
+					return;
+				}
+			}
 		}
 
 		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) {
@@ -2293,6 +2366,18 @@ void PaneCraftingScreen::buttonClicked(Button* button) {
 		if (mSelectedRecipe >= 0 && mSelectedRecipe < static_cast<int>(mTouchRecipes.size())) {
 			const TouchRecipeEntry& active = mTouchRecipes[static_cast<size_t>(mSelectedRecipe)];
 			if (active.canBeCrafted) {
+				// Check inventory has room for result before consuming ingredients
+				bool hasSpace = false;
+				int resMax = std::max(1, static_cast<int>(active.result.getMaxStackSize()));
+				int needSpace = static_cast<int>(active.result.getStackSize());
+				for (const ItemInstance& slot : context->inventorySlots) {
+					if (slot.isNull()) { hasSpace = true; break; }
+					if (slot.sameItemAndAux(&active.result) && slot.hasSameUserData(active.result)) {
+						int rem = resMax - static_cast<int>(slot.getStackSize());
+						if (rem >= needSpace) { hasSpace = true; break; }
+					}
+				}
+				if (!hasSpace) return;
 				for (const TouchRecipeReq& req : active.reqs) {
 					int remaining = req.need;
 					int reqId = req.item.getId();
@@ -2528,6 +2613,32 @@ void grantFurnaceSmeltXp(GuiContext* context, const ItemInstance& takenItem, int
 
 } // namespace
 
+void syncChestDataToBlockEntity(GuiContext* ctx, const BlockCoordKey& pos, const ChestData& data) {
+	if (!ctx || !ctx->activeRegion || pos.x == INT_MIN) return;
+	BlockPos bp(pos.x, pos.y, pos.z);
+	if (!ctx->activeRegion->hasBlock(bp)) return;
+	if (BlockEntity* be = ctx->activeRegion->getBlockEntity(bp)) {
+		if (auto* chest = dynamic_cast<ChestBlockEntity*>(be)) {
+			for (int i = 0; i < ChestBlockEntity::CONTAINER_SIZE; ++i) {
+				chest->setItem(i, data.slots[static_cast<size_t>(i)]);
+			}
+		}
+	}
+}
+
+void syncFurnaceDataToBlockEntity(GuiContext* ctx, const BlockCoordKey& pos, const FurnaceData& fd) {
+	if (!ctx || !ctx->activeRegion || pos.x == INT_MIN) return;
+	BlockPos bp(pos.x, pos.y, pos.z);
+	if (!ctx->activeRegion->hasBlock(bp)) return;
+	if (BlockEntity* be = ctx->activeRegion->getBlockEntity(bp)) {
+		if (auto* furnace = dynamic_cast<FurnaceBlockEntity*>(be)) {
+			furnace->setItem(FurnaceBlockEntity::SLOT_INPUT, fd.input);
+			furnace->setItem(FurnaceBlockEntity::SLOT_FUEL, fd.fuel);
+			furnace->setItem(FurnaceBlockEntity::SLOT_RESULT, fd.output);
+		}
+	}
+}
+
 void tickFurnaces(GuiContext& ctx, float dt) {
 	if (dt <= 0.0f) return;
 	for (auto& kv : ctx.furnaces) {
@@ -2581,8 +2692,7 @@ bool FurnaceScreen::renderGameBehind() const {
 
 void FurnaceScreen::closeScreen() {
 	if (context && !mCarriedItem.isNull()) {
-		context->addItemToInventory(mCarriedItem);
-		mCarriedItem.setNull();
+		returnOrDropItem(context, mCarriedItem);
 	}
 	if (context) context->startGame();
 }
@@ -2609,64 +2719,78 @@ void FurnaceScreen::init() {
 	mDidDrag = false;
 
 	if (isTouchUI(context)) {
-		mHeader = new Touch::THeader(0, "Furnace");
-		mBackButton = new Touch::TButton(1, "Back");
-		buttons.push_back(mHeader);
+		mHeader = nullptr;
+		mBackButton = new PocketCloseButton(1);
 		buttons.push_back(mBackButton);
 	} else {
-		mCloseButton = makeInvBtn(context, 1, "X");
+		mCloseButton = new PcCloseButton(1);
 		buttons.push_back(mCloseButton);
 	}
 }
 
 void FurnaceScreen::setupPositions() {
 	if (isTouchUI(context)) {
-		if (mHeader) { mHeader->posX = 0; mHeader->posY = 0; mHeader->width = width; mHeader->height = 30; }
-		if (mBackButton) { mBackButton->posX = 4; mBackButton->posY = 5; mBackButton->width = 38; mBackButton->height = 20; }
+		if (mBackButton) { mBackButton->posX = width - 20; mBackButton->posY = 4; mBackButton->width = 18; mBackButton->height = 18; }
 		int availW = std::max(64, width - 130);
 		mPaneCols = std::max(1, availW / 32);
 		mPaneW = mPaneCols * 32;
 		mPaneX = 10;
-		mPaneY = 34;
-		mPaneH = std::max(32, height - 42);
+		mPaneY = 30;
+		mPaneH = std::max(32, height - 38);
 		return;
 	}
 
 	int pw = 176, ph = 166;
 	int px = (width - pw) / 2;
 	int py = (height - ph) / 2;
-	if (mCloseButton) { mCloseButton->posX = px + pw - 20; mCloseButton->posY = py - 22; mCloseButton->width = 20; mCloseButton->height = 20; }
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
 }
 
 namespace {
-	void drawFurnaceFlame(const Screen* s, int fx, int fy, const FurnaceData* fd) {
-		// Flame backdrop (14x14)
-		s->fill(fx + 2, fy + 1, fx + 12, fy + 13, 0xFF555555);
-		s->fill(fx + 4, fy + 3, fx + 10, fy + 13, 0xFF3A3A3A);
-		if (fd && fd->burnTime > 0.0f && fd->burnDuration > 0.0f) {
-			float frac = std::max(0.0f, std::min(1.0f, fd->burnTime / fd->burnDuration));
-			int h = std::max(1, std::min(12, static_cast<int>(std::ceil(12.0f * frac))));
-			s->fill(fx + 2, fy + 13 - h, fx + 12, fy + 13, 0xFFFF6600);
-			int innerH = std::max(1, h - 2);
-			s->fill(fx + 4, fy + 13 - innerH, fx + 10, fy + 13, 0xFFFFCC22);
+	FurnaceBlockEntity* getFurnaceBE(GuiContext* ctx, const BlockCoordKey& pos) {
+		if (!ctx || !ctx->activeRegion) return nullptr;
+		BlockEntity* be = ctx->activeRegion->getBlockEntity(BlockPos(pos.x, pos.y, pos.z));
+		return dynamic_cast<FurnaceBlockEntity*>(be);
+	}
+
+	bool isValidFurnaceFuelOrBucket(const ItemInstance& item) {
+		if (item.isNull()) return false;
+		if (FurnaceBlockEntity::isFuel(item)) return true;
+		return Item::mBucket && item.getId() == Item::mBucket->getId() && item.getAuxValue() == 0;
+	}
+
+	void drawFurnaceFlame(const Screen* s, int fx, int fy, const FurnaceBlockEntity* fbe) {
+		if (s->bindTexture("textures/gui/spritesheet.png")) {
+			s->blitScaled(fx, fy, 13, 13, 41, 21, 13, 13, 256, 256);
+			if (fbe && fbe->mLitTime > 0 && fbe->mLitDuration > 0) {
+				float frac = std::max(0.0f, std::min(1.0f, static_cast<float>(fbe->mLitTime) / static_cast<float>(fbe->mLitDuration)));
+				int h = std::max(1, std::min(13, static_cast<int>(std::ceil(13.0f * frac))));
+				s->blitScaled(fx, fy + (13 - h), 13, h, 57, 21 + (13 - h), 13, h, 256, 256);
+			}
+		} else {
+			s->fill(fx + 2, fy + 1, fx + 12, fy + 13, 0xFF555555);
+			if (fbe && fbe->mLitTime > 0 && fbe->mLitDuration > 0) {
+				float frac = std::max(0.0f, std::min(1.0f, static_cast<float>(fbe->mLitTime) / static_cast<float>(fbe->mLitDuration)));
+				int h = std::max(1, std::min(12, static_cast<int>(std::ceil(12.0f * frac))));
+				s->fill(fx + 2, fy + 13 - h, fx + 12, fy + 13, 0xFFFF6600);
+			}
 		}
 	}
 
-	void drawFurnaceArrow(const Screen* s, GuiContext* ctx, int ax, int ay, const FurnaceData* fd) {
-		// Arrow shaft + head background (22x15)
-		s->fill(ax, ay + 5, ax + 15, ay + 10, 0xFF555555);
-		for (int i = 0; i < 6; ++i) {
-			s->fill(ax + 15 + i, ay + 2 + i, ax + 16 + i, ay + 13 - i, 0xFF555555);
-		}
-		if (fd && fd->cookTime > 0.0f) {
-			float frac = std::max(0.0f, std::min(1.0f, fd->cookTime / 10.0f));
-			int w = std::max(1, std::min(22, static_cast<int>(std::round(22.0f * frac))));
-			int shaftW = std::min(w, 15);
-			if (shaftW > 0) {
-				s->fill(ax, ay + 5, ax + shaftW, ay + 10, 0xFFFFFFFF);
+	void drawFurnaceArrow(const Screen* s, GuiContext* ctx, int ax, int ay, const FurnaceBlockEntity* fbe) {
+		if (s->bindTexture("textures/gui/spritesheet.png")) {
+			s->blitScaled(ax, ay, 22, 15, 73, 20, 22, 15, 256, 256);
+			if (fbe && fbe->mCookingProgress > 0) {
+				float frac = std::max(0.0f, std::min(1.0f, static_cast<float>(fbe->mCookingProgress) / static_cast<float>(FurnaceBlockEntity::BURN_INTERVAL)));
+				int w = std::max(1, std::min(22, static_cast<int>(std::round(22.0f * frac))));
+				s->blitScaled(ax, ay, w, 15, 73, 36, w, 15, 256, 256);
 			}
-			for (int i = 0; i < 6 && (15 + i) < w; ++i) {
-				s->fill(ax + 15 + i, ay + 2 + i, ax + 16 + i, ay + 13 - i, 0xFFFFFFFF);
+		} else {
+			s->fill(ax, ay + 5, ax + 15, ay + 10, 0xFF555555);
+			if (fbe && fbe->mCookingProgress > 0) {
+				float frac = std::max(0.0f, std::min(1.0f, static_cast<float>(fbe->mCookingProgress) / static_cast<float>(FurnaceBlockEntity::BURN_INTERVAL)));
+				int w = std::max(1, std::min(22, static_cast<int>(std::round(22.0f * frac))));
+				s->fill(ax, ay + 5, ax + std::min(w, 15), ay + 10, 0xFFFFFFFF);
 			}
 		}
 		(void)ctx;
@@ -2693,7 +2817,10 @@ namespace {
 }
 
 void FurnaceScreen::render(int mouseX, int mouseY, float partialTicks) {
-	FurnaceData* fd = context ? &context->furnaces[mPos] : nullptr;
+	FurnaceBlockEntity* fbe = getFurnaceBE(context, mPos);
+	ItemInstance input = (fbe && fbe->getItem(FurnaceBlockEntity::SLOT_INPUT)) ? *fbe->getItem(FurnaceBlockEntity::SLOT_INPUT) : ItemInstance();
+	ItemInstance fuel = (fbe && fbe->getItem(FurnaceBlockEntity::SLOT_FUEL)) ? *fbe->getItem(FurnaceBlockEntity::SLOT_FUEL) : ItemInstance();
+	ItemInstance output = (fbe && fbe->getItem(FurnaceBlockEntity::SLOT_RESULT)) ? *fbe->getItem(FurnaceBlockEntity::SLOT_RESULT) : ItemInstance();
 
 	if (isTouchUI(context)) {
 		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
@@ -2701,6 +2828,8 @@ void FurnaceScreen::render(int mouseX, int mouseY, float partialTicks) {
 		paneFrame.setExcluded(16);
 
 		bgLayer.draw(0, 0, width, height);
+		std::string title = (fbe && fbe->hasCustomName()) ? fbe->getName() : "Furnace";
+		drawPocketTopBar(this, font, 0, 0, width, 27, title);
 		Screen::render(mouseX, mouseY, partialTicks);
 
 		// Left scrollable 36-slot inventory pane
@@ -2761,12 +2890,12 @@ void FurnaceScreen::render(int mouseX, int mouseY, float partialTicks) {
 			}
 		};
 
-		drawTouchSlot(inX, inY, fd ? fd->input : ItemInstance(), "Ingredient", mSelectedSlot == 0);
-		drawTouchSlot(fuelX, fuelY, fd ? fd->fuel : ItemInstance(), "Fuel", mSelectedSlot == 1);
-		drawTouchSlot(outX, outY, fd ? fd->output : ItemInstance(), "Result", false);
+		drawTouchSlot(inX, inY, input, "Ingredient", mSelectedSlot == 0);
+		drawTouchSlot(fuelX, fuelY, fuel, "Fuel", mSelectedSlot == 1);
+		drawTouchSlot(outX, outY, output, "Result", false);
 
-		drawFurnaceFlame(this, inX + 9, inY + 37, fd);
-		drawFurnaceArrow(this, context, inX + 38, outY + 8, fd);
+		drawFurnaceFlame(this, inX + 9, inY + 37, fbe);
+		drawFurnaceArrow(this, context, inX + 38, outY + 8, fbe);
 		return;
 	}
 
@@ -2775,37 +2904,34 @@ void FurnaceScreen::render(int mouseX, int mouseY, float partialTicks) {
 	int px = (width - pw) / 2;
 	int py = (height - ph) / 2;
 	drawPcBevelPanel(this, px, py, pw, ph);
-	if (font) drawString(font, "Furnace", px + 60, py + 6, 0xFF404040, false);
+	std::string title = (fbe && fbe->hasCustomName()) ? fbe->getName() : "Furnace";
+	if (font) drawString(font, title, px + (pw - font->width(title)) / 2, py + 4, 0xFF404040, false);
 
-	std::string hoverText;
-	ItemInstance input = fd ? fd->input : ItemInstance();
-	ItemInstance fuel = fd ? fd->fuel : ItemInstance();
-	ItemInstance output = fd ? fd->output : ItemInstance();
+	std::vector<TooltipLine> hoverLines;
+	renderPcSlotWithItem(this, font, px + 50, py + 15, input, mouseX, mouseY, nullptr, hoverLines);
+	renderPcSlotWithItem(this, font, px + 50, py + 53, fuel, mouseX, mouseY, nullptr, hoverLines);
 
-	renderPcSlotWithItem(this, font, px + 56, py + 17, input, mouseX, mouseY, nullptr, hoverText);
-	renderPcSlotWithItem(this, font, px + 56, py + 53, fuel, mouseX, mouseY, nullptr, hoverText);
-
-	drawPcLargeSlotBox(this, px + 112, py + 31);
+	drawPcLargeSlotBox(this, px + 108, py + 30);
 	if (!output.isNull()) {
-		drawPcItemStack(this, font, output, px + 117, py + 36);
+		drawPcItemStack(this, font, output, px + 113, py + 35);
 	}
-	if (pointInSlot(mouseX, mouseY, px + 116, py + 35)) {
-		fill(px + 117, py + 36, px + 133, py + 52, 0x80FFFFFF);
+	if (pointInSlot(mouseX, mouseY, px + 112, py + 34)) {
+		fill(px + 113, py + 35, px + 129, py + 51, 0x80FFFFFF);
 		if (!output.isNull()) {
-			hoverText = getItemDisplayName(output);
+			hoverLines = buildItemTooltipLines(output);
 		}
 	}
 
-	drawFurnaceFlame(this, px + 57, py + 37, fd);
-	drawFurnaceArrow(this, context, px + 79, py + 35, fd);
+	drawFurnaceFlame(this, px + 52, py + 36, fbe);
+	drawFurnaceArrow(this, context, px + 77, py + 35, fbe);
 
 	if (font) drawString(font, "Inventory", px + 8, py + 72, 0xFF404040, false);
-	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverText);
+	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
 
 	Screen::render(mouseX, mouseY, partialTicks);
 
-	if (mCarriedItem.isNull() && !hoverText.empty()) {
-		drawPcTooltip(this, font, hoverText, mouseX, mouseY, width, height);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) {
+		drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
 	}
 	if (!mCarriedItem.isNull()) {
 		drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
@@ -2813,8 +2939,16 @@ void FurnaceScreen::render(int mouseX, int mouseY, float partialTicks) {
 }
 
 void FurnaceScreen::mouseClicked(int x, int y, int button) {
+	FurnaceBlockEntity* fbe = getFurnaceBE(context, mPos);
+	auto syncSlot = [&](int slotIdx, const ItemInstance& item) {
+		if (fbe) {
+			fbe->setItem(slotIdx, item);
+			markBlockEntityChunkDirty(context ? context->activeRegion : nullptr, fbe->getPosition());
+		}
+	};
+
 	if (isTouchUI(context)) {
-		if (button == 0 && context) {
+		if (button == 0 && context && fbe) {
 			if (x >= mPaneX && x < mPaneX + mPaneW && y >= mPaneY && y < mPaneY + mPaneH) {
 				mDragging = true;
 				mDidDrag = false;
@@ -2825,42 +2959,44 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 
 			int inX, inY, fuelX, fuelY, outX, outY;
 			getTouchSlotRects(inX, inY, fuelX, fuelY, outX, outY);
-			FurnaceData& fd = context->furnaces[mPos];
 
 			if (x >= inX && x < inX + 32 && y >= inY && y < inY + 32) {
-				if (mSelectedSlot == 0 && !fd.input.isNull()) {
-					int prevCnt = static_cast<int>(fd.input.getStackSize());
-					ItemInstance rem = context->addItemToInventoryRemainder(fd.input);
+				ItemInstance* cur = fbe->getItem(FurnaceBlockEntity::SLOT_INPUT);
+				if (mSelectedSlot == 0 && cur && !cur->isNull()) {
+					int prevCnt = static_cast<int>(cur->getStackSize());
+					ItemInstance rem = context->addItemToInventoryRemainder(*cur);
 					int newCnt = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
 					if (newCnt < prevCnt) context->playUISound("random.pop2", 1.0f, 0.3f);
-					fd.input = rem;
+					syncSlot(FurnaceBlockEntity::SLOT_INPUT, rem);
 				}
 				mSelectedSlot = 0;
 				return;
 			}
 			if (x >= fuelX && x < fuelX + 32 && y >= fuelY && y < fuelY + 32) {
-				if (mSelectedSlot == 1 && !fd.fuel.isNull()) {
-					int prevCnt = static_cast<int>(fd.fuel.getStackSize());
-					ItemInstance rem = context->addItemToInventoryRemainder(fd.fuel);
+				ItemInstance* cur = fbe->getItem(FurnaceBlockEntity::SLOT_FUEL);
+				if (mSelectedSlot == 1 && cur && !cur->isNull()) {
+					int prevCnt = static_cast<int>(cur->getStackSize());
+					ItemInstance rem = context->addItemToInventoryRemainder(*cur);
 					int newCnt = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
 					if (newCnt < prevCnt) context->playUISound("random.pop2", 1.0f, 0.3f);
-					fd.fuel = rem;
+					syncSlot(FurnaceBlockEntity::SLOT_FUEL, rem);
 				}
 				mSelectedSlot = 1;
 				return;
 			}
 			if (x >= outX && x < outX + 32 && y >= outY && y < outY + 32) {
-				if (!fd.output.isNull()) {
-					ItemInstance takenSample(fd.output);
-					int beforeCount = static_cast<int>(fd.output.getStackSize());
-					ItemInstance rem = context->addItemToInventoryRemainder(fd.output);
+				ItemInstance* cur = fbe->getItem(FurnaceBlockEntity::SLOT_RESULT);
+				if (cur && !cur->isNull()) {
+					ItemInstance takenSample(*cur);
+					int beforeCount = static_cast<int>(cur->getStackSize());
+					ItemInstance rem = context->addItemToInventoryRemainder(*cur);
 					int afterCount = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
 					int taken = beforeCount - afterCount;
 					if (taken > 0) {
 						context->playUISound("random.pop2", 1.0f, 0.3f);
 						grantFurnaceSmeltXp(context, takenSample, taken);
 					}
-					fd.output = rem;
+					syncSlot(FurnaceBlockEntity::SLOT_RESULT, rem);
 				}
 				return;
 			}
@@ -2869,31 +3005,49 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 		return;
 	}
 
-	if ((button == 0 || button == 1) && context) {
+	if ((button == 0 || button == 1) && context && fbe) {
 		int pw = 176, ph = 166;
 		int px = (width - pw) / 2;
 		int py = (height - ph) / 2;
-		FurnaceData& fd = context->furnaces[mPos];
+		ItemInstance input = fbe->getItem(FurnaceBlockEntity::SLOT_INPUT) ? *fbe->getItem(FurnaceBlockEntity::SLOT_INPUT) : ItemInstance();
+		ItemInstance fuel = fbe->getItem(FurnaceBlockEntity::SLOT_FUEL) ? *fbe->getItem(FurnaceBlockEntity::SLOT_FUEL) : ItemInstance();
+		ItemInstance output = fbe->getItem(FurnaceBlockEntity::SLOT_RESULT) ? *fbe->getItem(FurnaceBlockEntity::SLOT_RESULT) : ItemInstance();
 
-		if (pointInSlot(x, y, px + 56, py + 17)) {
-			if (handlePcNormalSlotClick(fd.input, mCarriedItem, button)) {
+		if (pointInSlot(x, y, px + 50, py + 15)) {
+			bool changed = context->shiftDown
+				? quickMoveToPlayerInventory(context, input)
+				: handlePcNormalSlotClick(input, mCarriedItem, button);
+			if (changed) {
 				context->playUISound("random.pop2", 1.0f, 0.3f);
+				syncSlot(FurnaceBlockEntity::SLOT_INPUT, input);
 			}
 			return;
 		}
-		if (pointInSlot(x, y, px + 56, py + 53)) {
-			if (handlePcNormalSlotClick(fd.fuel, mCarriedItem, button)) {
-				context->playUISound("random.pop2", 1.0f, 0.3f);
-			}
-			return;
-		}
-		if (pointInSlot(x, y, px + 116, py + 35)) {
-			if (!fd.output.isNull()) {
-				ItemInstance takenSample(fd.output);
-				int beforeCount = static_cast<int>(fd.output.getStackSize());
-				if (handleTakeOnlySlotClick(fd.output, mCarriedItem)) {
+		if (pointInSlot(x, y, px + 50, py + 53)) {
+			if (context->shiftDown) {
+				if (quickMoveToPlayerInventory(context, fuel)) {
 					context->playUISound("random.pop2", 1.0f, 0.3f);
-					int afterCount = fd.output.isNull() ? 0 : static_cast<int>(fd.output.getStackSize());
+					syncSlot(FurnaceBlockEntity::SLOT_FUEL, fuel);
+				}
+			} else if (mCarriedItem.isNull() || isValidFurnaceFuelOrBucket(mCarriedItem)) {
+				if (handlePcNormalSlotClick(fuel, mCarriedItem, button)) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+					syncSlot(FurnaceBlockEntity::SLOT_FUEL, fuel);
+				}
+			}
+			return;
+		}
+		if (pointInSlot(x, y, px + 112, py + 34)) {
+			if (!output.isNull()) {
+				ItemInstance takenSample(output);
+				int beforeCount = static_cast<int>(output.getStackSize());
+				bool changed = context->shiftDown
+					? quickMoveToPlayerInventory(context, output)
+					: handleTakeOnlySlotClick(output, mCarriedItem);
+				if (changed) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+					syncSlot(FurnaceBlockEntity::SLOT_RESULT, output);
+					int afterCount = output.isNull() ? 0 : static_cast<int>(output.getStackSize());
 					int taken = beforeCount - afterCount;
 					if (taken > 0) {
 						grantFurnaceSmeltXp(context, takenSample, taken);
@@ -2901,6 +3055,44 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 				}
 			}
 			return;
+		}
+		if (context->shiftDown) {
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
+						ItemInstance& src = context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)];
+						if (!FurnaceBlockEntity::getSmeltingResult(src).isNull()) {
+							if (quickMoveSlotIntoSingle(src, input)) {
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+								syncSlot(FurnaceBlockEntity::SLOT_INPUT, input);
+							}
+						} else if (isValidFurnaceFuelOrBucket(src)) {
+							if (quickMoveSlotIntoSingle(src, fuel)) {
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+								syncSlot(FurnaceBlockEntity::SLOT_FUEL, fuel);
+							}
+						}
+						return;
+					}
+				}
+			}
+			for (int c = 0; c < 9; ++c) {
+				if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(c)];
+					if (!FurnaceBlockEntity::getSmeltingResult(src).isNull()) {
+						if (quickMoveSlotIntoSingle(src, input)) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+							syncSlot(FurnaceBlockEntity::SLOT_INPUT, input);
+						}
+					} else if (isValidFurnaceFuelOrBucket(src)) {
+						if (quickMoveSlotIntoSingle(src, fuel)) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+							syncSlot(FurnaceBlockEntity::SLOT_FUEL, fuel);
+						}
+					}
+					return;
+				}
+			}
 		}
 		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) {
 			return;
@@ -2913,7 +3105,8 @@ void FurnaceScreen::mouseClicked(int x, int y, int button) {
 }
 
 void FurnaceScreen::mouseReleased(int x, int y, int button) {
-	if (mDragging && !mDidDrag && isTouchUI(context) && context && button == 0) {
+	FurnaceBlockEntity* fbe = getFurnaceBE(context, mPos);
+	if (mDragging && !mDidDrag && isTouchUI(context) && context && fbe && button == 0) {
 		if (x >= mPaneX && x < mPaneX + mPaneW && y >= mPaneY && y < mPaneY + mPaneH) {
 			int col = (x - mPaneX) / 32;
 			int row = (y - mPaneY + mScrollY) / 32;
@@ -2921,26 +3114,30 @@ void FurnaceScreen::mouseReleased(int x, int y, int button) {
 			if (idx >= 0 && idx < 36) {
 				ItemInstance& src = context->inventorySlots[static_cast<size_t>(idx)];
 				if (!src.isNull() && src.getStackSize() > 0) {
-					FurnaceData& fd = context->furnaces[mPos];
-					bool isSmeltable = !getSmeltingResult(src).isNull();
-					bool isFuel = getFuelBurnSeconds(src) > 0.0f;
+					ItemInstance input = fbe->getItem(FurnaceBlockEntity::SLOT_INPUT) ? *fbe->getItem(FurnaceBlockEntity::SLOT_INPUT) : ItemInstance();
+					ItemInstance fuel = fbe->getItem(FurnaceBlockEntity::SLOT_FUEL) ? *fbe->getItem(FurnaceBlockEntity::SLOT_FUEL) : ItemInstance();
+					bool isSmeltable = !FurnaceBlockEntity::getSmeltingResult(src).isNull();
+					bool isFuel = isValidFurnaceFuelOrBucket(src);
 					int prevSrc = static_cast<int>(src.getStackSize());
 					if (mSelectedSlot == 1 && isFuel) {
-						transferItemStackOrMerge(src, fd.fuel);
+						transferItemStackOrMerge(src, fuel);
+						fbe->setItem(FurnaceBlockEntity::SLOT_FUEL, fuel);
 					} else if (mSelectedSlot == 0 && isSmeltable) {
-						transferItemStackOrMerge(src, fd.input);
+						transferItemStackOrMerge(src, input);
+						fbe->setItem(FurnaceBlockEntity::SLOT_INPUT, input);
 					} else if (isSmeltable) {
 						mSelectedSlot = 0;
-						transferItemStackOrMerge(src, fd.input);
+						transferItemStackOrMerge(src, input);
+						fbe->setItem(FurnaceBlockEntity::SLOT_INPUT, input);
 					} else if (isFuel) {
 						mSelectedSlot = 1;
-						transferItemStackOrMerge(src, fd.fuel);
-					} else {
-						transferItemStackOrMerge(src, (mSelectedSlot == 1) ? fd.fuel : fd.input);
+						transferItemStackOrMerge(src, fuel);
+						fbe->setItem(FurnaceBlockEntity::SLOT_FUEL, fuel);
 					}
 					int afterSrc = src.isNull() ? 0 : static_cast<int>(src.getStackSize());
 					if (afterSrc < prevSrc) {
 						context->playUISound("random.pop2", 1.0f, 0.3f);
+						markBlockEntityChunkDirty(context->activeRegion, fbe->getPosition());
 					}
 				}
 			}
@@ -2974,14 +3171,115 @@ ChestScreen::ChestScreen(bool isDouble) : mIsDouble(isDouble) {}
 ChestScreen::ChestScreen(const BlockCoordKey& primaryPos, bool isDouble, const BlockCoordKey& secondaryPos)
 	: mPrimaryPos(primaryPos)
 	, mSecondaryPos(secondaryPos)
+	, mVisualPos(primaryPos)
+	, mHasVisualPos(true)
 	, mIsDouble(isDouble) {}
+
+ChestScreen::ChestScreen(const BlockCoordKey& storagePos, const BlockCoordKey& visualPos)
+	: mPrimaryPos(storagePos)
+	, mVisualPos(visualPos)
+	, mHasVisualPos(true)
+	, mIsDouble(false) {}
+
+ChestScreen::~ChestScreen() {
+	if (mOpenNotified) {
+		setChestOpenState(false);
+	}
+}
+
+namespace {
+	ChestBlockEntity* getChestBE(GuiContext* ctx, const BlockCoordKey& pos) {
+		if (!ctx || !ctx->activeRegion || pos.x == INT_MIN) return nullptr;
+		BlockEntity* be = ctx->activeRegion->getBlockEntity(BlockPos(pos.x, pos.y, pos.z));
+		return dynamic_cast<ChestBlockEntity*>(be);
+	}
+
+	std::string resolveChestTitle(GuiContext* ctx, const BlockCoordKey& primaryPos, bool isDouble) {
+		if (primaryPos.x == INT_MIN) return "Ender Chest";
+		if (ChestBlockEntity* pbe = getChestBE(ctx, primaryPos)) {
+			if (pbe->hasCustomName()) return pbe->getName();
+		}
+		return isDouble ? "Large Chest" : "Chest";
+	}
+
+	ItemInstance getChestSlotItem(GuiContext* ctx, const BlockCoordKey& primaryPos, bool isDouble, const BlockCoordKey& secondaryPos, int idx) {
+		if (!ctx) return ItemInstance();
+		if (primaryPos.x == INT_MIN) {
+			if (idx >= 0 && idx < 27) return ctx->chests[primaryPos].slots[static_cast<size_t>(idx)];
+			return ItemInstance();
+		}
+		if (idx < 27) {
+			ChestBlockEntity* pbe = getChestBE(ctx, primaryPos);
+			if (pbe && pbe->getItem(idx)) return *pbe->getItem(idx);
+		} else if (isDouble && idx < 54) {
+			ChestBlockEntity* sbe = getChestBE(ctx, secondaryPos);
+			if (sbe && sbe->getItem(idx - 27)) return *sbe->getItem(idx - 27);
+		}
+		return ItemInstance();
+	}
+
+	void setChestSlotItem(GuiContext* ctx, const BlockCoordKey& primaryPos, bool isDouble, const BlockCoordKey& secondaryPos, int idx, const ItemInstance& item) {
+		if (!ctx) return;
+		if (primaryPos.x == INT_MIN) {
+			if (idx >= 0 && idx < 27) ctx->chests[primaryPos].slots[static_cast<size_t>(idx)] = item;
+			return;
+		}
+		if (idx < 27) {
+			if (ChestBlockEntity* pbe = getChestBE(ctx, primaryPos)) {
+				pbe->setItem(idx, item);
+				markBlockEntityChunkDirty(ctx->activeRegion, pbe->getPosition());
+			}
+		} else if (isDouble && idx < 54) {
+			if (ChestBlockEntity* sbe = getChestBE(ctx, secondaryPos)) {
+				sbe->setItem(idx - 27, item);
+				markBlockEntityChunkDirty(ctx->activeRegion, sbe->getPosition());
+			}
+		}
+	}
+}
+
+void ChestScreen::setChestOpenState(bool opening) {
+	if (!context || !context->activeRegion || !mHasVisualPos) return;
+	int totalOpen = 0;
+	auto updateOne = [&](const BlockCoordKey& key) {
+		BlockEntity* be = context->activeRegion->getBlockEntity(BlockPos(key.x, key.y, key.z));
+		if (!be) return;
+		if (be->getType() == BlockEntityType::Chest || be->getType() == BlockEntityType::EnderChest) {
+			auto* chest = static_cast<ChestBlockEntity*>(be);
+			if (opening) {
+				++chest->mOpenCount;
+			} else if (chest->mOpenCount > 0) {
+				--chest->mOpenCount;
+			}
+			totalOpen += chest->mOpenCount;
+		}
+	};
+	updateOne(mVisualPos);
+	if (mIsDouble) {
+		updateOne(mSecondaryPos);
+	}
+	if (Block::mTrappedChest) {
+		auto updateTrapped = [&](const BlockCoordKey& key) {
+			BlockPos bp(key.x, key.y, key.z);
+			if (context->activeRegion->getBlockID(bp) == Block::mTrappedChest->mID) {
+				static_cast<const ChestBlock*>(Block::mTrappedChest)->updateSignalStrength(*context->activeRegion, bp, totalOpen);
+			}
+		};
+		updateTrapped(mVisualPos);
+		if (mIsDouble) updateTrapped(mSecondaryPos);
+	}
+	mOpenNotified = opening;
+}
 
 void ChestScreen::closeScreen() {
 	if (context) {
-		context->playIndividualSound("chest.closed", mPrimaryPos.x + 0.5f, mPrimaryPos.y + 0.5f, mPrimaryPos.z + 0.5f);
+		if (mOpenNotified) {
+			setChestOpenState(false);
+		}
+		const BlockCoordKey& soundPos = mHasVisualPos ? mVisualPos : mPrimaryPos;
+		context->playIndividualSound("chest.closed", soundPos.x + 0.5f, soundPos.y + 0.5f, soundPos.z + 0.5f);
 		if (!mCarriedItem.isNull()) {
-			context->addItemToInventory(mCarriedItem);
-			mCarriedItem.setNull();
+			returnOrDropItem(context, mCarriedItem);
 		}
 		context->startGame();
 	}
@@ -2989,207 +3287,283 @@ void ChestScreen::closeScreen() {
 
 void ChestScreen::init() {
 	if (context) context->ensureInventoryInitialized();
+	if (!mOpenNotified) {
+		setChestOpenState(true);
+	}
 	mCarriedItem.setNull();
-	mCloseButton = makeInvBtn(context, 1, "X");
+	mInvScrollY = 0;
+	mChestScrollY = 0;
+	mDragPane = 0;
+	mDidDrag = false;
+	if (isTouchUI(context)) {
+		mCloseButton = new PocketCloseButton(1);
+	} else {
+		mCloseButton = new PcCloseButton(1);
+	}
 	buttons.push_back(mCloseButton);
 }
 
 void ChestScreen::setupPositions() {
 	if (isTouchUI(context)) {
 		if (mCloseButton) {
-			mCloseButton->posX = width - 22;
+			mCloseButton->posX = width - 20;
 			mCloseButton->posY = 4;
 			mCloseButton->width = 18;
 			mCloseButton->height = 18;
 		}
 		return;
 	}
-	int rows = mIsDouble ? 6 : 3;
 	int pw = 176;
-	int ph = 18 + rows * 18 + 14 + 78;
+	int ph = mIsDouble ? 220 : 166;
 	int px = (width - pw) / 2, py = (height - ph) / 2;
-	if (mCloseButton) { mCloseButton->posX = px + pw - 20; mCloseButton->posY = py - 22; mCloseButton->width = 20; mCloseButton->height = 20; }
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
 }
 
 void ChestScreen::render(int mouseX, int mouseY, float partialTicks) {
+	mLastMouseX = mouseX;
+	std::string chestTitle = resolveChestTitle(context, mPrimaryPos, mIsDouble);
+
 	if (isTouchUI(context)) {
-		fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
-		int margin = 10;
-		int paneGap = 12;
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, chestTitle);
+
+		int margin = 8;
+		int paneGap = 10;
 		int paneW = (width - margin * 2 - paneGap) / 2;
-		int paneY = 26;
-		int paneH = height - paneY - 10;
-		drawPanel(this, margin, paneY, paneW, paneH);
-		drawPanel(this, margin + paneW + paneGap, paneY, paneW, paneH);
-		if (font) {
-			drawString(font, "Inventory", margin + 4, 10, 0xFFFFFFFF, true);
-			drawString(font, mIsDouble ? "Large Chest" : "Chest", margin + paneW + paneGap + 4, 10, 0xFFFFFFFF, true);
-		}
+		int paneY = 30;
+		int paneH = std::max(24, height - paneY - 8);
+		int rightX = margin + paneW + paneGap;
 		int slotSize = 24;
 		int cols = std::max(1, (paneW - 8) / slotSize);
+		int totalChest = mIsDouble ? 54 : 27;
+
+		int invRows = (36 + cols - 1) / cols;
+		int chestRows = (totalChest + cols - 1) / cols;
+		int maxInvScroll = std::max(0, invRows * slotSize + 8 - paneH);
+		int maxChestScroll = std::max(0, chestRows * slotSize + 8 - paneH);
+
+		if (mDragPane != 0) {
+			int dy = mLastDragY - mouseY;
+			if (std::abs(mouseY - mPressStartY) > 4) mDidDrag = true;
+			mLastDragY = mouseY;
+			if (mDragPane == 1) {
+				mInvScrollY = std::max(0, std::min(maxInvScroll, mInvScrollY + dy));
+			} else if (mDragPane == 2) {
+				mChestScrollY = std::max(0, std::min(maxChestScroll, mChestScrollY + dy));
+			}
+		}
+
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		fill(rightX, paneY, rightX + paneW, paneY + paneH, 0xFF333333);
+
+		int scale = context ? context->guiScale : 2;
+		int winH = context ? context->windowHeight : (height * scale);
+
 		if (context) {
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(margin * scale, winH - (paneY + paneH) * scale, paneW * scale, paneH * scale);
 			for (int i = 0; i < 36; ++i) {
 				int sx = margin + 4 + (i % cols) * slotSize;
-				int sy = paneY + 4 + (i / cols) * slotSize;
-				if (sy + slotSize > paneY + paneH) break;
-				fill(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF8B8B8B);
-				drawRect(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF373737);
-				if (!context->inventorySlots[i].isNull()) {
-					drawPcItemStack(this, font, context->inventorySlots[i], sx + 3, sy + 3);
+				int sy = paneY + 4 + (i / cols) * slotSize - mInvScrollY;
+				if (sy + slotSize < paneY || sy > paneY + paneH) continue;
+				if (bindTexture("textures/gui/gui.png")) {
+					blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				} else {
+					fill(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF8B8B8B);
+					drawRect(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF373737);
+				}
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) {
+					drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
 				}
 			}
-			ChestData* primary = &context->chests[mPrimaryPos];
-			ChestData* secondary = mIsDouble ? &context->chests[mSecondaryPos] : nullptr;
-			int totalChest = mIsDouble ? 54 : 27;
-			int rightX = margin + paneW + paneGap;
+			glDisable(GL_SCISSOR_TEST);
+
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(rightX * scale, winH - (paneY + paneH) * scale, paneW * scale, paneH * scale);
 			for (int i = 0; i < totalChest; ++i) {
 				int sx = rightX + 4 + (i % cols) * slotSize;
-				int sy = paneY + 4 + (i / cols) * slotSize;
-				if (sy + slotSize > paneY + paneH) break;
-				fill(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF8B8B8B);
-				drawRect(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF373737);
-				const ItemInstance& item = (i < 27) ? primary->slots[static_cast<size_t>(i)] : secondary->slots[static_cast<size_t>(i - 27)];
+				int sy = paneY + 4 + (i / cols) * slotSize - mChestScrollY;
+				if (sy + slotSize < paneY || sy > paneY + paneH) continue;
+				if (bindTexture("textures/gui/gui.png")) {
+					blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				} else {
+					fill(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF8B8B8B);
+					drawRect(sx, sy, sx + slotSize - 2, sy + slotSize - 2, 0xFF373737);
+				}
+				ItemInstance item = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i);
 				if (!item.isNull()) {
 					drawPcItemStack(this, font, item, sx + 4, sy + 4);
 				}
 			}
+			glDisable(GL_SCISSOR_TEST);
 		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+		paneFrame.draw(rightX - 1, paneY - 1, paneW + 2, paneH + 2);
 		Screen::render(mouseX, mouseY, partialTicks);
 		return;
 	}
+
 	fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
 	int rows = mIsDouble ? 6 : 3;
-	int chestH = rows * 18;
 	int pw = 176;
-	int ph = 18 + chestH + 14 + 78;
+	int ph = mIsDouble ? 220 : 166;
 	int px = (width - pw) / 2, py = (height - ph) / 2;
 	drawPcBevelPanel(this, px, py, pw, ph);
-	if (font) drawString(font, mIsDouble ? "Large Chest" : "Chest", px + 8, py + 6, 0xFF404040, false);
+	if (font) drawString(font, chestTitle, px + 7, py + 10, 0xFF404040, false);
 
-	std::string hoverText;
-	ChestData* primary = context ? &context->chests[mPrimaryPos] : nullptr;
-	ChestData* secondary = (context && mIsDouble) ? &context->chests[mSecondaryPos] : nullptr;
-
+	std::vector<TooltipLine> hoverLines;
 	for (int r = 0; r < rows; ++r) {
 		for (int c = 0; c < 9; ++c) {
-			ItemInstance slotItem;
-			if (r < 3 && primary) {
-				slotItem = primary->slots[static_cast<size_t>(r * 9 + c)];
-			} else if (r >= 3 && secondary) {
-				slotItem = secondary->slots[static_cast<size_t>((r - 3) * 9 + c)];
-			}
-			renderPcSlotWithItem(this, font, px + 8 + c * 18, py + 18 + r * 18, slotItem, mouseX, mouseY, nullptr, hoverText);
+			ItemInstance slotItem = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, r * 9 + c);
+			renderPcSlotWithItem(this, font, px + 7 + c * 18, py + 21 + r * 18, slotItem, mouseX, mouseY, nullptr, hoverLines);
 		}
 	}
 
-	int invHeaderY = py + 18 + chestH + 3;
-	if (font) drawString(font, "Inventory", px + 8, invHeaderY, 0xFF404040, false);
-	int invAnchorY = py + 18 + chestH + 14 - 84;
-	renderPcPlayerInventorySlots(this, font, context, px, invAnchorY, mouseX, mouseY, hoverText);
+	int invAnchorY = py + ph - 166;
+	if (font) drawString(font, "Inventory", px + 7, invAnchorY + 74, 0xFF404040, false);
+	renderPcPlayerInventorySlots(this, font, context, px, invAnchorY, mouseX, mouseY, hoverLines);
 
 	Screen::render(mouseX, mouseY, partialTicks);
 
-	if (mCarriedItem.isNull() && !hoverText.empty()) {
-		drawPcTooltip(this, font, hoverText, mouseX, mouseY, width, height);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) {
+		drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
 	}
 	if (!mCarriedItem.isNull()) {
 		drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
 	}
 }
 
+void ChestScreen::mouseScrolled(double yoffset) {
+	if (!isTouchUI(context)) return;
+	int margin = 8;
+	int paneGap = 10;
+	int paneW = (width - margin * 2 - paneGap) / 2;
+	int paneY = 30;
+	int paneH = std::max(24, height - paneY - 8);
+	int rightX = margin + paneW + paneGap;
+	int slotSize = 24;
+	int cols = std::max(1, (paneW - 8) / slotSize);
+	int totalChest = mIsDouble ? 54 : 27;
+	int invRows = (36 + cols - 1) / cols;
+	int chestRows = (totalChest + cols - 1) / cols;
+	int maxInvScroll = std::max(0, invRows * slotSize + 8 - paneH);
+	int maxChestScroll = std::max(0, chestRows * slotSize + 8 - paneH);
+	int delta = static_cast<int>(-yoffset * 24.0);
+	if (mLastMouseX >= rightX) {
+		mChestScrollY = std::max(0, std::min(maxChestScroll, mChestScrollY + delta));
+	} else {
+		mInvScrollY = std::max(0, std::min(maxInvScroll, mInvScrollY + delta));
+	}
+}
+
 void ChestScreen::mouseClicked(int x, int y, int button) {
-	if (isTouchUI(context)) {
-		if (button == 0 && context) {
-			int margin = 10;
-			int paneGap = 12;
-			int paneW = (width - margin * 2 - paneGap) / 2;
-			int paneY = 26;
-			int paneH = height - paneY - 10;
-			int slotSize = 24;
-			int cols = std::max(1, (paneW - 8) / slotSize);
-			ChestData& primary = context->chests[mPrimaryPos];
-			ChestData* secondary = mIsDouble ? &context->chests[mSecondaryPos] : nullptr;
-			int totalChest = mIsDouble ? 54 : 27;
-
-			auto moveIntoChest = [&](ItemInstance& src) -> bool {
-				if (src.isNull()) return false;
-				for (int i = 0; i < totalChest; ++i) {
-					ItemInstance& dst = (i < 27) ? primary.slots[static_cast<size_t>(i)] : secondary->slots[static_cast<size_t>(i - 27)];
-					if (!dst.isNull() && dst.sameItemAndAux(&src) && dst.getStackSize() < dst.getMaxStackSize()) {
-						int move = std::min(static_cast<int>(src.getStackSize()), static_cast<int>(dst.getMaxStackSize() - dst.getStackSize()));
-						dst.add(move);
-						src.remove(move);
-						if (src.getStackSize() <= 0) src.setNull();
-						return true;
+	int totalChest = mIsDouble ? 54 : 27;
+	auto moveIntoChest = [&](ItemInstance& src) -> bool {
+		if (src.isNull() || src.getStackSize() <= 0) return false;
+		bool anyMoved = false;
+		for (int pass = 0; pass < 2 && !src.isNull() && src.getStackSize() > 0; ++pass) {
+			for (int i = 0; i < totalChest && !src.isNull() && src.getStackSize() > 0; ++i) {
+				ItemInstance dst = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i);
+				if (pass == 0) {
+					if (!dst.isNull() && dst.sameItemAndAux(&src) && dst.hasSameUserData(src)) {
+						int maxS = std::max(1, static_cast<int>(dst.getMaxStackSize()));
+						int space = maxS - static_cast<int>(dst.getStackSize());
+						if (space > 0) {
+							int move = std::min(space, static_cast<int>(src.getStackSize()));
+							dst.add(move);
+							setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i, dst);
+							src.remove(move);
+							if (src.getStackSize() <= 0) src.setNull();
+							anyMoved = true;
+						}
 					}
-				}
-				for (int i = 0; i < totalChest; ++i) {
-					ItemInstance& dst = (i < 27) ? primary.slots[static_cast<size_t>(i)] : secondary->slots[static_cast<size_t>(i - 27)];
-					if (dst.isNull()) {
-						dst = src;
-						src.setNull();
-						return true;
-					}
-				}
-				return false;
-			};
-
-			for (int i = 0; i < 36; ++i) {
-				int sx = margin + 4 + (i % cols) * slotSize;
-				int sy = paneY + 4 + (i / cols) * slotSize;
-				if (sy + slotSize > paneY + paneH) break;
-				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
-					if (moveIntoChest(context->inventorySlots[i])) {
-						context->playUISound("random.pop2", 1.0f, 0.3f);
-					}
-					return;
+				} else if (dst.isNull()) {
+					setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i, src);
+					src.setNull();
+					anyMoved = true;
 				}
 			}
+		}
+		return anyMoved;
+	};
+
+	if (isTouchUI(context)) {
+		if (button == 0 && context) {
+			int margin = 8;
+			int paneGap = 10;
+			int paneW = (width - margin * 2 - paneGap) / 2;
+			int paneY = 30;
+			int paneH = std::max(24, height - paneY - 8);
 			int rightX = margin + paneW + paneGap;
-			for (int i = 0; i < totalChest; ++i) {
-				int sx = rightX + 4 + (i % cols) * slotSize;
-				int sy = paneY + 4 + (i / cols) * slotSize;
-				if (sy + slotSize > paneY + paneH) break;
-				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
-					ItemInstance& src = (i < 27) ? primary.slots[static_cast<size_t>(i)] : secondary->slots[static_cast<size_t>(i - 27)];
-					if (!src.isNull() && context->addItemToInventory(src)) {
-						src.setNull();
-						context->playUISound("random.pop2", 1.0f, 0.3f);
-					}
-					return;
-				}
+			if (x >= margin && x < margin + paneW && y >= paneY && y < paneY + paneH) {
+				mDragPane = 1;
+				mDidDrag = false;
+				mLastDragY = y;
+				mPressStartY = y;
+				return;
+			}
+			if (x >= rightX && x < rightX + paneW && y >= paneY && y < paneY + paneH) {
+				mDragPane = 2;
+				mDidDrag = false;
+				mLastDragY = y;
+				mPressStartY = y;
+				return;
 			}
 		}
 		Screen::mouseClicked(x, y, button);
 		return;
 	}
+
 	if ((button == 0 || button == 1) && context) {
 		int rows = mIsDouble ? 6 : 3;
-		int chestH = rows * 18;
 		int pw = 176;
-		int ph = 18 + chestH + 14 + 78;
+		int ph = mIsDouble ? 220 : 166;
 		int px = (width - pw) / 2, py = (height - ph) / 2;
 
-		ChestData& primary = context->chests[mPrimaryPos];
 		for (int r = 0; r < rows; ++r) {
 			for (int c = 0; c < 9; ++c) {
-				if (pointInSlot(x, y, px + 8 + c * 18, py + 18 + r * 18)) {
-					if (r < 3) {
-						if (handlePcNormalSlotClick(primary.slots[static_cast<size_t>(r * 9 + c)], mCarriedItem, button)) {
-							context->playUISound("random.pop2", 1.0f, 0.3f);
-						}
-					} else if (mIsDouble) {
-						ChestData& secondary = context->chests[mSecondaryPos];
-						if (handlePcNormalSlotClick(secondary.slots[static_cast<size_t>((r - 3) * 9 + c)], mCarriedItem, button)) {
-							context->playUISound("random.pop2", 1.0f, 0.3f);
-						}
+				if (pointInSlot(x, y, px + 7 + c * 18, py + 21 + r * 18)) {
+					int idx = r * 9 + c;
+					ItemInstance cur = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, idx);
+					bool changed = context->shiftDown
+						? quickMoveToPlayerInventory(context, cur)
+						: handlePcNormalSlotClick(cur, mCarriedItem, button);
+					if (changed) {
+						setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, idx, cur);
+						context->playUISound("random.pop2", 1.0f, 0.3f);
 					}
 					return;
 				}
 			}
 		}
 
-		int invAnchorY = py + 18 + chestH + 14 - 84;
+		int invAnchorY = py + ph - 166;
+		if (context->shiftDown) {
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, invAnchorY + 84 + r * 18)) {
+						if (moveIntoChest(context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)])) {
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+						return;
+					}
+				}
+			}
+			for (int c = 0; c < 9; ++c) {
+				if (pointInSlot(x, y, px + 8 + c * 18, invAnchorY + 142)) {
+					if (moveIntoChest(context->inventorySlots[static_cast<size_t>(c)])) {
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+					return;
+				}
+			}
+		}
 		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, invAnchorY, x, y, button)) {
 			return;
 		}
@@ -3198,6 +3572,79 @@ void ChestScreen::mouseClicked(int x, int y, int button) {
 		}
 	}
 	Screen::mouseClicked(x, y, button);
+}
+
+void ChestScreen::mouseReleased(int x, int y, int button) {
+	if (mDragPane != 0 && !mDidDrag && isTouchUI(context) && context && button == 0) {
+		int margin = 8;
+		int paneGap = 10;
+		int paneW = (width - margin * 2 - paneGap) / 2;
+		int paneY = 30;
+		int paneH = std::max(24, height - paneY - 8);
+		int rightX = margin + paneW + paneGap;
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		int totalChest = mIsDouble ? 54 : 27;
+
+		auto moveIntoChest = [&](ItemInstance& src) -> bool {
+			if (src.isNull() || src.getStackSize() <= 0) return false;
+			bool anyMoved = false;
+			for (int pass = 0; pass < 2 && !src.isNull() && src.getStackSize() > 0; ++pass) {
+				for (int i = 0; i < totalChest && !src.isNull() && src.getStackSize() > 0; ++i) {
+					ItemInstance dst = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i);
+					if (pass == 0) {
+						if (!dst.isNull() && dst.sameItemAndAux(&src) && dst.hasSameUserData(src)) {
+							int maxS = std::max(1, static_cast<int>(dst.getMaxStackSize()));
+							int space = maxS - static_cast<int>(dst.getStackSize());
+							if (space > 0) {
+								int move = std::min(space, static_cast<int>(src.getStackSize()));
+								dst.add(move);
+								setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i, dst);
+								src.remove(move);
+								if (src.getStackSize() <= 0) src.setNull();
+								anyMoved = true;
+							}
+						}
+					} else if (dst.isNull()) {
+						setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, i, src);
+						src.setNull();
+						anyMoved = true;
+					}
+				}
+			}
+			return anyMoved;
+		};
+
+		if (mDragPane == 1 && x >= margin && x < margin + paneW && y >= paneY && y < paneY + paneH) {
+			int col = (x - margin - 4) / slotSize;
+			int row = (y - paneY - 4 + mInvScrollY) / slotSize;
+			int idx = row * cols + col;
+			if (col >= 0 && col < cols && idx >= 0 && idx < 36) {
+				if (moveIntoChest(context->inventorySlots[static_cast<size_t>(idx)])) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+				}
+			}
+		} else if (mDragPane == 2 && x >= rightX && x < rightX + paneW && y >= paneY && y < paneY + paneH) {
+			int col = (x - rightX - 4) / slotSize;
+			int row = (y - paneY - 4 + mChestScrollY) / slotSize;
+			int idx = row * cols + col;
+			if (col >= 0 && col < cols && idx >= 0 && idx < totalChest) {
+				ItemInstance src = getChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, idx);
+				if (!src.isNull()) {
+					int prevCnt = static_cast<int>(src.getStackSize());
+					ItemInstance rem = context->addItemToInventoryRemainder(src);
+					int afterCnt = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+					if (afterCnt < prevCnt) {
+						setChestSlotItem(context, mPrimaryPos, mIsDouble, mSecondaryPos, idx, rem);
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+				}
+			}
+		}
+	}
+	mDragPane = 0;
+	mDidDrag = false;
+	Screen::mouseReleased(x, y, button);
 }
 
 void ChestScreen::buttonClicked(Button* button) {
@@ -3227,16 +3674,16 @@ TextEditScreen::TextEditScreen(SignBlockEntity* sign) : mSign(sign) {
 }
 
 void TextEditScreen::init() {
-	mDoneButton = makeInvBtn(context, 1, "");
+	mDoneButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
 	buttons.push_back(mDoneButton);
 }
 
 void TextEditScreen::setupPositions() {
 	if (mDoneButton) {
-		mDoneButton->width = 19;
-		mDoneButton->height = 19;
-		mDoneButton->posX = width - 19;
-		mDoneButton->posY = 0;
+		mDoneButton->width = isTouchUI(context) ? 18 : 21;
+		mDoneButton->height = isTouchUI(context) ? 18 : 21;
+		mDoneButton->posX = width - mDoneButton->width - 4;
+		mDoneButton->posY = 4;
 	}
 }
 
@@ -3244,32 +3691,33 @@ void TextEditScreen::render(int mouseX, int mouseY, float partialTicks) {
 	fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
 	float scale = std::max(1.0f, static_cast<float>(height / 64) * 0.9f);
 	int bx = static_cast<int>(width * 0.5f - 32.0f * scale);
-	int by = 5;
+	int by = 10;
 	int bw = static_cast<int>(64.0f * scale);
 	int bh = static_cast<int>(32.0f * scale);
-	fill(bx, by, bx + bw, by + bh, 0xFF9C7B49);
-	drawRect(bx, by, bx + bw, by + bh, 0xFF403018);
+	if (bindTexture("textures/entity/sign.png")) {
+		blitScaled(bx, by, bw, bh, 2, 2, 24, 12, 64, 32);
+	} else {
+		fill(bx, by, bx + bw, by + bh, 0xFF9C7B49);
+		drawRect(bx, by, bx + bw, by + bh, 0xFF403018);
+	}
 	if (font) {
 		for (int i = 0; i < 4; ++i) {
 			std::string line = mLines[i];
 			if (mActiveLine == i && line.size() <= 13) {
 				line = "> " + line + " <";
 			}
-			int lineY = by + static_cast<int>((2.0f + i * 7.5f) * scale);
+			int lineY = by + static_cast<int>((2.5f + i * 7.5f) * scale);
 			drawCenteredString(font, line, width / 2, lineY, 0xFF000000);
 		}
 	}
 	Screen::render(mouseX, mouseY, partialTicks);
-	if (mDoneButton && font) {
-		drawCenteredString(font, "X", mDoneButton->posX + mDoneButton->width / 2, mDoneButton->posY + 6, 0xFFFFFFFF);
-	}
 }
 
 void TextEditScreen::mouseClicked(int x, int y, int button) {
 	if (button == 0) {
 		float scale = std::max(1.0f, static_cast<float>(height / 64) * 0.9f);
 		int bx = static_cast<int>(width * 0.5f - 32.0f * scale);
-		int by = 5;
+		int by = 10;
 		int bw = static_cast<int>(64.0f * scale);
 		int bh = static_cast<int>(32.0f * scale);
 		if (x >= bx && x < bx + bw && y >= by && y < by + bh) {
@@ -3288,12 +3736,20 @@ void TextEditScreen::keyPressed(int key) {
 	}
 	if (key == 259 /* BACKSPACE */) {
 		if (!mLines[mActiveLine].empty()) mLines[mActiveLine].pop_back();
-	} else if (key == 257 /* ENTER */) {
+	} else if (key == 257 /* ENTER */ || key == 264 /* DOWN */) {
 		mActiveLine = (mActiveLine + 1) % 4;
-	} else if (key >= 32 && key <= 126) {
-		if (mLines[mActiveLine].size() < 15) mLines[mActiveLine].push_back(static_cast<char>(key));
+	} else if (key == 265 /* UP */) {
+		mActiveLine = (mActiveLine + 3) % 4;
 	}
 	Screen::keyPressed(key);
+}
+
+void TextEditScreen::charTyped(unsigned int codepoint) {
+	if (codepoint >= 32 && codepoint <= 126 && mLines[mActiveLine].size() < 15) {
+		if (!font || font->width(mLines[mActiveLine] + static_cast<char>(codepoint)) <= 90) {
+			mLines[mActiveLine].push_back(static_cast<char>(codepoint));
+		}
+	}
 }
 
 bool TextEditScreen::handleBackEvent(bool /*isDown*/) {
@@ -3302,6 +3758,9 @@ bool TextEditScreen::handleBackEvent(bool /*isDown*/) {
 			mSign->setMessage(i, mLines[i]);
 		}
 		mSign->setChanged();
+		if (context && context->activeRegion) {
+			markBlockEntityChunkDirty(context->activeRegion, mSign->getPosition());
+		}
 	}
 	if (context) context->startGame();
 	return true;
@@ -3311,4 +3770,2037 @@ void TextEditScreen::buttonClicked(Button* button) {
 	if (button && button->id == 1) {
 		handleBackEvent(false);
 	}
+}
+
+// --- ContainerBlockEntityScreen (Dispenser / Dropper / Hopper / ChestMinecart / HopperMinecart) ---
+ContainerBlockEntityScreen::ContainerBlockEntityScreen(const BlockCoordKey& pos, const std::string& title, int cols, int rows, Container* directContainer)
+	: mPos(pos), mTitle(title), mCols(cols), mRows(rows), mDirectContainer(directContainer) {}
+
+Container* ContainerBlockEntityScreen::resolveContainer() const {
+	if (mDirectContainer) return mDirectContainer;
+	if (!context || !context->activeRegion) return nullptr;
+	BlockEntity* be = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+	return dynamic_cast<Container*>(be);
+}
+
+void ContainerBlockEntityScreen::closeScreen() {
+	if (context) {
+		if (!mCarriedItem.isNull()) {
+			returnOrDropItem(context, mCarriedItem);
+		}
+		context->startGame();
+	}
+}
+
+void ContainerBlockEntityScreen::init() {
+	if (context) context->ensureInventoryInitialized();
+	mCarriedItem.setNull();
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
+	buttons.push_back(mCloseButton);
+}
+
+void ContainerBlockEntityScreen::setupPositions() {
+	if (isTouchUI(context)) {
+		if (mCloseButton) { mCloseButton->posX = width - 20; mCloseButton->posY = 4; mCloseButton->width = 18; mCloseButton->height = 18; }
+		return;
+	}
+	int pw = 176;
+	int ph = (mRows == 1) ? 133 : 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
+}
+
+void ContainerBlockEntityScreen::render(int mouseX, int mouseY, float partialTicks) {
+	Container* cont = resolveContainer();
+	if (isTouchUI(context)) {
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, mTitle);
+
+		int margin = 8, paneGap = 10, paneW = (width - margin * 2 - paneGap) / 2, paneY = 30, paneH = std::max(24, height - paneY - 8);
+		int rightX = margin + paneW + paneGap;
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		fill(rightX, paneY, rightX + paneW, paneY + paneH, 0xFF333333);
+
+		if (context) {
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
+			}
+			int totalCont = cont ? cont->getContainerSize() : (mCols * mRows);
+			for (int i = 0; i < totalCont; ++i) {
+				int sx = rightX + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (cont && cont->getItem(i) && !cont->getItem(i)->isNull()) drawPcItemStack(this, font, *cont->getItem(i), sx + 4, sy + 4);
+			}
+		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+		paneFrame.draw(rightX - 1, paneY - 1, paneW + 2, paneH + 2);
+		Screen::render(mouseX, mouseY, partialTicks);
+		return;
+	}
+
+	fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+	int pw = 176;
+	int ph = (mRows == 1) ? 133 : 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	drawPcBevelPanel(this, px, py, pw, ph);
+	if (font) {
+		if (mRows == 1) {
+			drawString(font, mTitle, px + 7, py + 7, 0xFF404040, false);
+		} else {
+			drawString(font, mTitle, px + (pw - font->width(mTitle)) / 2, py + 5, 0xFF404040, false);
+		}
+	}
+
+	std::vector<TooltipLine> hoverLines;
+	int startX = px + (pw - mCols * 18) / 2;
+	int gridTop = (mRows == 1) ? (py + 20) : (py + 18);
+	for (int r = 0; r < mRows; ++r) {
+		for (int c = 0; c < mCols; ++c) {
+			int idx = r * mCols + c;
+			ItemInstance slotItem;
+			if (cont && idx < cont->getContainerSize()) {
+				if (ItemInstance* it = cont->getItem(idx)) slotItem = *it;
+			}
+			renderPcSlotWithItem(this, font, startX + c * 18, gridTop + r * 18, slotItem, mouseX, mouseY, nullptr, hoverLines);
+		}
+	}
+
+	int invAnchorY = py + ph - 166;
+	if (font) drawString(font, "Inventory", px + 8, invAnchorY + 74, 0xFF404040, false);
+	renderPcPlayerInventorySlots(this, font, context, px, invAnchorY, mouseX, mouseY, hoverLines);
+
+	Screen::render(mouseX, mouseY, partialTicks);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
+	if (!mCarriedItem.isNull()) drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
+}
+
+void ContainerBlockEntityScreen::mouseClicked(int x, int y, int button) {
+	Container* cont = resolveContainer();
+	auto notifyCont = [&]() {
+		if (cont && context && context->activeRegion) {
+			if (auto* be = dynamic_cast<BlockEntity*>(cont)) {
+				be->onChanged(*context->activeRegion);
+			}
+			if (!mDirectContainer) {
+				BlockPos bp(mPos.x, mPos.y, mPos.z);
+				context->activeRegion->updateNeighborsAt(bp);
+				markBlockEntityChunkDirty(context->activeRegion, bp);
+			}
+		}
+	};
+
+	if (isTouchUI(context)) {
+		if (button == 0 && context && cont) {
+			int margin = 8, paneGap = 10, paneW = (width - margin * 2 - paneGap) / 2, paneY = 30, paneH = std::max(24, height - paneY - 8);
+			int rightX = margin + paneW + paneGap;
+			int slotSize = 24;
+			int cols = std::max(1, (paneW - 8) / slotSize);
+			int totalCont = cont->getContainerSize();
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(i)];
+					bool moved = false;
+					for (int pass = 0; pass < 2 && !src.isNull() && src.getStackSize() > 0; ++pass) {
+						for (int t = 0; t < totalCont && !src.isNull() && src.getStackSize() > 0; ++t) {
+							ItemInstance* dst = cont->getItem(t);
+							if (pass == 0 && dst && !dst->isNull() && dst->sameItemAndAux(&src) && dst->hasSameUserData(src)) {
+								int sp = std::max(1, static_cast<int>(dst->getMaxStackSize())) - static_cast<int>(dst->getStackSize());
+								if (sp > 0) {
+									int mv = std::min(sp, static_cast<int>(src.getStackSize()));
+									ItemInstance copy(*dst); copy.add(mv);
+									cont->setItem(t, &copy);
+									src.remove(mv); if (src.getStackSize() <= 0) src.setNull();
+									moved = true;
+								}
+							} else if (pass == 1 && (!dst || dst->isNull())) {
+								cont->setItem(t, &src);
+								src.setNull();
+								moved = true;
+							}
+						}
+					}
+					if (moved) { context->playUISound("random.pop2", 1.0f, 0.3f); notifyCont(); }
+					return;
+				}
+			}
+			for (int i = 0; i < totalCont; ++i) {
+				int sx = rightX + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+					ItemInstance* src = cont->getItem(i);
+					if (src && !src->isNull()) {
+						int prev = static_cast<int>(src->getStackSize());
+						ItemInstance rem = context->addItemToInventoryRemainder(*src);
+						int after = rem.isNull() ? 0 : static_cast<int>(rem.getStackSize());
+						if (after < prev) {
+							cont->setItem(i, &rem);
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+							notifyCont();
+						}
+					}
+					return;
+				}
+			}
+		}
+		Screen::mouseClicked(x, y, button);
+		return;
+	}
+
+	if ((button == 0 || button == 1) && context) {
+		int pw = 176;
+		int ph = (mRows == 1) ? 133 : 166;
+		int px = (width - pw) / 2, py = (height - ph) / 2;
+		int startX = px + (pw - mCols * 18) / 2;
+		int gridTop = (mRows == 1) ? (py + 20) : (py + 18);
+
+		if (cont) {
+			for (int r = 0; r < mRows; ++r) {
+				for (int c = 0; c < mCols; ++c) {
+					if (pointInSlot(x, y, startX + c * 18, gridTop + r * 18)) {
+						int idx = r * mCols + c;
+						if (idx < cont->getContainerSize()) {
+							ItemInstance slotCopy;
+							if (ItemInstance* it = cont->getItem(idx)) slotCopy = *it;
+							bool changed = context->shiftDown
+								? quickMoveToPlayerInventory(context, slotCopy)
+								: handlePcNormalSlotClick(slotCopy, mCarriedItem, button);
+							if (changed) {
+								cont->setItem(idx, &slotCopy);
+								notifyCont();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+							}
+						}
+						return;
+					}
+				}
+			}
+		}
+
+		int invAnchorY = py + ph - 166;
+		if (context->shiftDown && cont) {
+			auto shiftIntoCont = [&](ItemInstance& src) {
+				if (src.isNull()) return;
+				bool moved = false;
+				int totalCont = cont->getContainerSize();
+				for (int pass = 0; pass < 2 && !src.isNull() && src.getStackSize() > 0; ++pass) {
+					for (int t = 0; t < totalCont && !src.isNull() && src.getStackSize() > 0; ++t) {
+						ItemInstance* dst = cont->getItem(t);
+						if (pass == 0 && dst && !dst->isNull() && dst->sameItemAndAux(&src) && dst->hasSameUserData(src)) {
+							int sp = std::max(1, static_cast<int>(dst->getMaxStackSize())) - static_cast<int>(dst->getStackSize());
+							if (sp > 0) {
+								int mv = std::min(sp, static_cast<int>(src.getStackSize()));
+								ItemInstance copy(*dst); copy.add(mv);
+								cont->setItem(t, &copy);
+								src.remove(mv); if (src.getStackSize() <= 0) src.setNull();
+								moved = true;
+							}
+						} else if (pass == 1 && (!dst || dst->isNull())) {
+							cont->setItem(t, &src);
+							src.setNull();
+							moved = true;
+						}
+					}
+				}
+				if (moved) { context->playUISound("random.pop2", 1.0f, 0.3f); notifyCont(); }
+			};
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, invAnchorY + 84 + r * 18)) {
+						shiftIntoCont(context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)]);
+						return;
+					}
+				}
+			}
+			for (int c = 0; c < 9; ++c) {
+				if (pointInSlot(x, y, px + 8 + c * 18, invAnchorY + 142)) {
+					shiftIntoCont(context->inventorySlots[static_cast<size_t>(c)]);
+					return;
+				}
+			}
+		}
+		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, invAnchorY, x, y, button)) return;
+		if (handlePcOutsideDrop(context, mCarriedItem, px, py, pw, ph, x, y, button)) return;
+	}
+	Screen::mouseClicked(x, y, button);
+}
+
+void ContainerBlockEntityScreen::buttonClicked(Button* button) {
+	if (button && button->id == 1) closeScreen();
+}
+
+void ContainerBlockEntityScreen::keyPressed(int key) {
+	if (key == 256 || key == 69) { handleBackEvent(true); return; }
+	Screen::keyPressed(key);
+}
+
+bool ContainerBlockEntityScreen::handleBackEvent(bool) {
+	closeScreen();
+	return true;
+}
+
+// --- BrewingStandScreen ---
+namespace {
+	bool isValidBrewingBottle(const ItemInstance& item) {
+		if (item.isNull()) return false;
+		if (Item::mGlass_bottle && item.getItem() == Item::mGlass_bottle) return true;
+		return PotionBrewing::isContainer(item);
+	}
+
+	void drawBrewingGraphics(const Screen* s, int baseX, int baseY, const BrewingStandBlockEntity* be) {
+		if (!s->bindTexture("textures/gui/spritesheet2.png")) return;
+		s->blitScaled(baseX + 73, baseY + 31, 30, 20, 59, 1, 30, 20, 256, 256);
+		s->blitScaled(baseX + 65, baseY + 13, 12, 29, 0, 0, 12, 29, 256, 256);
+		s->blitScaled(baseX + 98, baseY + 14, 9, 28, 24, 0, 9, 28, 256, 256);
+
+		if (be && be->getBrewTime() > 0) {
+			static const int BUBBLE_LENGTHS[7] = { 29, 24, 20, 16, 11, 6, 0 };
+			int bh = BUBBLE_LENGTHS[(be->getBrewTime() / 2) % 7];
+			if (bh > 0) {
+				s->blitScaled(baseX + 65, baseY + 13 + (29 - bh), 12, bh, 12, 29 - bh, 12, bh, 256, 256);
+			}
+			float frac = 1.0f - std::clamp(static_cast<float>(be->getBrewTime()) / static_cast<float>(BrewingStandBlockEntity::BREW_TIME), 0.0f, 1.0f);
+			int ah = std::max(1, std::min(28, static_cast<int>(std::round(28.0f * frac))));
+			s->blitScaled(baseX + 98, baseY + 14, 9, ah, 33, 0, 9, ah, 256, 256);
+		}
+	}
+}
+
+BrewingStandScreen::BrewingStandScreen(const BlockCoordKey& pos) : mPos(pos) {}
+
+void BrewingStandScreen::closeScreen() {
+	if (context) {
+		if (!mCarriedItem.isNull()) {
+			returnOrDropItem(context, mCarriedItem);
+		}
+		context->startGame();
+	}
+}
+
+void BrewingStandScreen::init() {
+	if (context) context->ensureInventoryInitialized();
+	mCarriedItem.setNull();
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
+	buttons.push_back(mCloseButton);
+}
+
+void BrewingStandScreen::setupPositions() {
+	if (isTouchUI(context)) {
+		if (mCloseButton) { mCloseButton->posX = width - 20; mCloseButton->posY = 4; mCloseButton->width = 18; mCloseButton->height = 18; }
+		return;
+	}
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
+}
+
+void BrewingStandScreen::render(int mouseX, int mouseY, float partialTicks) {
+	BrewingStandBlockEntity* be = nullptr;
+	if (context && context->activeRegion) {
+		BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+		if (raw && raw->isType(BlockEntityType::BrewingStand)) be = static_cast<BrewingStandBlockEntity*>(raw);
+	}
+	auto getSlot = [&](int idx) -> ItemInstance {
+		if (be && be->getItem(idx)) return *be->getItem(idx);
+		return ItemInstance();
+	};
+
+	if (isTouchUI(context)) {
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, "Brewing Stand");
+
+		int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		if (context) {
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
+			}
+		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+
+		int baseX = halfW + (width - halfW - 176) / 2;
+		int baseY = paneY + 6;
+		drawBrewingGraphics(this, baseX, baseY, be);
+		const int bPos[4][2] = { { baseX + 79, baseY + 17 }, { baseX + 56, baseY + 51 }, { baseX + 79, baseY + 58 }, { baseX + 102, baseY + 51 } };
+		for (int i = 0; i < 4; ++i) {
+			drawPcSlotBox(this, bPos[i][0], bPos[i][1]);
+			ItemInstance it = getSlot(i);
+			if (it.isNull() && i > 0) {
+				if (bindTexture("textures/gui/spritesheet2.png")) {
+					blitScaled(bPos[i][0] + 1, bPos[i][1] + 1, 16, 16, 42, 0, 16, 16, 256, 256);
+				}
+			} else if (!it.isNull()) {
+				drawPcItemStack(this, font, it, bPos[i][0] + 1, bPos[i][1] + 1);
+			}
+		}
+		Screen::render(mouseX, mouseY, partialTicks);
+		return;
+	}
+
+	fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	drawPcBevelPanel(this, px, py, pw, ph);
+	std::string title = (be && be->hasCustomName()) ? be->getName() : "Brewing Stand";
+	if (font) drawString(font, title, px + (pw - font->width(title)) / 2, py + 4, 0xFF404040, false);
+
+	drawBrewingGraphics(this, px, py, be);
+
+	std::vector<TooltipLine> hoverLines;
+	renderPcSlotWithItem(this, font, px + 79, py + 17, getSlot(0), mouseX, mouseY, nullptr, hoverLines);
+	const int bx[3] = { px + 56, px + 79, px + 102 };
+	const int by[3] = { py + 51, py + 58, py + 51 };
+	for (int i = 0; i < 3; ++i) {
+		ItemInstance it = getSlot(i + 1);
+		drawPcSlotBox(this, bx[i], by[i]);
+		if (it.isNull()) {
+			if (bindTexture("textures/gui/spritesheet2.png")) {
+				blitScaled(bx[i] + 1, by[i] + 1, 16, 16, 42, 0, 16, 16, 256, 256);
+			}
+		} else {
+			drawPcItemStack(this, font, it, bx[i] + 1, by[i] + 1);
+		}
+		if (pointInSlot(mouseX, mouseY, bx[i], by[i])) {
+			fill(bx[i] + 1, by[i] + 1, bx[i] + 17, by[i] + 17, 0x80FFFFFF);
+			if (!it.isNull()) hoverLines = buildItemTooltipLines(it);
+		}
+	}
+
+	if (font) drawString(font, "Inventory", px + 8, py + 72, 0xFF404040, false);
+	renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
+	Screen::render(mouseX, mouseY, partialTicks);
+	if (mCarriedItem.isNull() && !hoverLines.empty()) drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
+	if (!mCarriedItem.isNull()) drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
+}
+
+void BrewingStandScreen::mouseClicked(int x, int y, int button) {
+	BrewingStandBlockEntity* be = nullptr;
+	if (context && context->activeRegion) {
+		BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+		if (raw && raw->isType(BlockEntityType::BrewingStand)) be = static_cast<BrewingStandBlockEntity*>(raw);
+	}
+	auto notifyBe = [&]() {
+		if (be && context && context->activeRegion) {
+			be->onChanged(*context->activeRegion);
+			markBlockEntityChunkDirty(context->activeRegion, be->getPosition());
+		}
+	};
+
+	if (isTouchUI(context)) {
+		if (button == 0 && context && be) {
+			int halfW = width / 2;
+			int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+			int slotSize = 24;
+			int cols = std::max(1, (paneW - 8) / slotSize);
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(i)];
+					if (PotionBrewing::isIngredient(src)) {
+						ItemInstance ing = be->getItem(0) ? *be->getItem(0) : ItemInstance();
+						if (quickMoveSlotIntoSingle(src, ing, 64)) {
+							be->setItem(0, &ing);
+							notifyBe();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+					} else if (isValidBrewingBottle(src)) {
+						for (int b = 1; b <= 3 && !src.isNull(); ++b) {
+							ItemInstance* dst = be->getItem(b);
+							if (!dst || dst->isNull()) {
+								ItemInstance one(src); one.set(1);
+								be->setItem(b, &one);
+								src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+								notifyBe();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+								break;
+							}
+						}
+					}
+					return;
+				}
+			}
+			int baseX = halfW + (width - halfW - 176) / 2;
+			int baseY = paneY + 6;
+			const int bPos[4][2] = { { baseX + 79, baseY + 17 }, { baseX + 56, baseY + 51 }, { baseX + 79, baseY + 58 }, { baseX + 102, baseY + 51 } };
+			for (int i = 0; i < 4; ++i) {
+				if (pointInSlot(x, y, bPos[i][0], bPos[i][1])) {
+					ItemInstance* cur = be->getItem(i);
+					if (cur && !cur->isNull()) {
+						ItemInstance rem = context->addItemToInventoryRemainder(*cur);
+						be->setItem(i, &rem);
+						notifyBe();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+					return;
+				}
+			}
+		}
+		Screen::mouseClicked(x, y, button);
+		return;
+	}
+
+	if ((button == 0 || button == 1) && context) {
+		int pw = 176, ph = 166;
+		int px = (width - pw) / 2, py = (height - ph) / 2;
+		const int sx[4] = { px + 79, px + 56, px + 79, px + 102 };
+		const int sy[4] = { py + 17, py + 51, py + 58, py + 51 };
+		if (be) {
+			for (int i = 0; i < 4; ++i) {
+				if (pointInSlot(x, y, sx[i], sy[i])) {
+					ItemInstance copy = be->getItem(i) ? *be->getItem(i) : ItemInstance();
+					if (context->shiftDown) {
+						if (quickMoveToPlayerInventory(context, copy)) {
+							be->setItem(i, &copy);
+							notifyBe();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+						return;
+					}
+					if (!mCarriedItem.isNull()) {
+						if (i == 0 && !PotionBrewing::isIngredient(mCarriedItem)) return;
+						if (i > 0 && !isValidBrewingBottle(mCarriedItem)) return;
+						if (i > 0) {
+							if (copy.isNull()) {
+								ItemInstance one(mCarriedItem);
+								one.set(1);
+								be->setItem(i, &one);
+								mCarriedItem.remove(1);
+								if (mCarriedItem.getStackSize() <= 0) mCarriedItem.setNull();
+								notifyBe();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+							} else if (button == 0 && mCarriedItem.getStackSize() == 1) {
+								ItemInstance prev = copy;
+								be->setItem(i, &mCarriedItem);
+								mCarriedItem = prev;
+								notifyBe();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+							}
+							return;
+						}
+					}
+					if (handlePcNormalSlotClick(copy, mCarriedItem, button)) {
+						be->setItem(i, &copy);
+						notifyBe();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+					return;
+				}
+			}
+			if (context->shiftDown) {
+				auto shiftInv = [&](ItemInstance& src) {
+					if (src.isNull()) return;
+					if (PotionBrewing::isIngredient(src)) {
+						ItemInstance ing = be->getItem(0) ? *be->getItem(0) : ItemInstance();
+						if (quickMoveSlotIntoSingle(src, ing, 64)) {
+							be->setItem(0, &ing);
+							notifyBe();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+					} else if (isValidBrewingBottle(src)) {
+						for (int b = 1; b <= 3 && !src.isNull(); ++b) {
+							ItemInstance* dst = be->getItem(b);
+							if (!dst || dst->isNull()) {
+								ItemInstance one(src); one.set(1);
+								be->setItem(b, &one);
+								src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+								notifyBe();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+								break;
+							}
+						}
+					}
+				};
+				for (int r = 0; r < 3; ++r) {
+					for (int c = 0; c < 9; ++c) {
+						if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
+							shiftInv(context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)]);
+							return;
+						}
+					}
+				}
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
+						shiftInv(context->inventorySlots[static_cast<size_t>(c)]);
+						return;
+					}
+				}
+			}
+		}
+		if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) return;
+		if (handlePcOutsideDrop(context, mCarriedItem, px, py, pw, ph, x, y, button)) return;
+	}
+	Screen::mouseClicked(x, y, button);
+}
+
+void BrewingStandScreen::buttonClicked(Button* button) {
+	if (button && button->id == 1) closeScreen();
+}
+
+void BrewingStandScreen::keyPressed(int key) {
+	if (key == 256 || key == 69) { handleBackEvent(true); return; }
+	Screen::keyPressed(key);
+}
+
+bool BrewingStandScreen::handleBackEvent(bool) {
+	closeScreen();
+	return true;
+}
+
+// --- AnvilScreen ---
+namespace {
+	struct EnchantMeta {
+		int id;
+		int maxLevel;
+		int weight; // 1=Common, 2=Uncommon, 4=Rare, 8=VeryRare (book halves it)
+		int slotMask;
+		int minCostBase;
+		int minCostStep;
+		int span;
+	};
+
+	const EnchantMeta kEnchantMetas[] = {
+		{ 0,  4, 1, EnchantSlot::ArmorHead | EnchantSlot::ArmorTorso | EnchantSlot::ArmorLegs | EnchantSlot::ArmorFeet, 1, 11, 20 }, // Protection
+		{ 1,  4, 2, EnchantSlot::ArmorHead | EnchantSlot::ArmorTorso | EnchantSlot::ArmorLegs | EnchantSlot::ArmorFeet, 10, 8, 12 }, // Fire Protection
+		{ 2,  4, 2, EnchantSlot::ArmorFeet, 5, 6, 10 }, // Feather Falling
+		{ 3,  4, 4, EnchantSlot::ArmorHead | EnchantSlot::ArmorTorso | EnchantSlot::ArmorLegs | EnchantSlot::ArmorFeet, 5, 8, 12 }, // Blast Protection
+		{ 4,  4, 2, EnchantSlot::ArmorHead | EnchantSlot::ArmorTorso | EnchantSlot::ArmorLegs | EnchantSlot::ArmorFeet, 3, 6, 15 }, // Projectile Protection
+		{ 5,  3, 8, EnchantSlot::ArmorTorso, 10, 20, 50 }, // Thorns
+		{ 6,  3, 4, EnchantSlot::ArmorHead, 10, 10, 30 }, // Respiration
+		{ 7,  3, 4, EnchantSlot::ArmorFeet, 10, 10, 15 }, // Depth Strider
+		{ 8,  1, 4, EnchantSlot::ArmorHead, 1, 0, 40 }, // Aqua Affinity
+		{ 9,  5, 1, EnchantSlot::Sword, 1, 11, 20 }, // Sharpness
+		{ 10, 5, 2, EnchantSlot::Sword, 5, 8, 20 }, // Smite
+		{ 11, 5, 2, EnchantSlot::Sword, 5, 8, 20 }, // Bane of Arthropods
+		{ 12, 2, 2, EnchantSlot::Sword, 5, 20, 50 }, // Knockback
+		{ 13, 2, 4, EnchantSlot::Sword, 10, 20, 50 }, // Fire Aspect
+		{ 14, 3, 4, EnchantSlot::Sword, 15, 9, 50 }, // Looting
+		{ 15, 5, 1, EnchantSlot::Pickaxe | EnchantSlot::Shovel | EnchantSlot::Axe, 1, 10, 50 }, // Efficiency
+		{ 16, 1, 8, EnchantSlot::Pickaxe | EnchantSlot::Shovel | EnchantSlot::Axe, 15, 0, 50 }, // Silk Touch
+		{ 17, 3, 2, EnchantSlot::All, 5, 8, 50 }, // Unbreaking
+		{ 18, 3, 4, EnchantSlot::Pickaxe | EnchantSlot::Shovel | EnchantSlot::Axe, 15, 9, 50 }, // Fortune
+		{ 19, 5, 1, EnchantSlot::Bow, 1, 10, 15 }, // Power
+		{ 20, 2, 4, EnchantSlot::Bow, 12, 20, 25 }, // Punch
+		{ 21, 1, 4, EnchantSlot::Bow, 20, 0, 30 }, // Flame
+		{ 22, 1, 8, EnchantSlot::Bow, 20, 0, 30 }, // Infinity
+		{ 23, 3, 4, EnchantSlot::FishingRod, 15, 9, 50 }, // Luck of the Sea
+		{ 24, 3, 4, EnchantSlot::FishingRod, 15, 9, 50 }, // Lure
+		{ 25, 2, 4, EnchantSlot::ArmorFeet, 10, 10, 15 }, // Frost Walker
+		{ 26, 1, 4, EnchantSlot::All, 25, 0, 50 } // Mending
+	};
+
+	const EnchantMeta* findEnchantMeta(int id) {
+		for (const auto& m : kEnchantMetas) {
+			if (m.id == id) return &m;
+		}
+		return nullptr;
+	}
+
+	bool areEnchantsCompatible(int a, int b) {
+		if (a == b) return true;
+		auto isProt = [](int id) { return id == 0 || id == 1 || id == 3 || id == 4; };
+		auto isDmg = [](int id) { return id == 9 || id == 10 || id == 11; };
+		if (isProt(a) && isProt(b)) return false;
+		if (isDmg(a) && isDmg(b)) return false;
+		if ((a == 16 && b == 18) || (a == 18 && b == 16)) return false;
+		if ((a == 22 && b == 26) || (a == 26 && b == 22)) return false;
+		if ((a == 7 && b == 25) || (a == 25 && b == 7)) return false;
+		return true;
+	}
+
+	bool canApplyEnchantToItem(int eid, const ItemInstance& item) {
+		if (Item::mEnchanted_book && item.getItem() == Item::mEnchanted_book) return true;
+		const EnchantMeta* meta = findEnchantMeta(eid);
+		if (!meta) return false;
+		int slot = item.getEnchantSlot();
+		if (slot == EnchantSlot::NONE) return false;
+		if (meta->slotMask == EnchantSlot::All) return item.isDamageableItem();
+		if (eid == 9 || eid == 10 || eid == 11) {
+			if (slot & (EnchantSlot::Sword | EnchantSlot::Axe)) return true;
+		}
+		return (slot & meta->slotMask) != 0;
+	}
+
+	int mergeItemEnchantsAnvil(ItemInstance& target, const ItemInstance& source, bool fromBook, int& outCost) {
+		if (!source.hasUserData()) return 0;
+		const ListTag* srcEnch = source.getUserData()->getList(ItemInstance::TAG_ENCHANTS);
+		if (!srcEnch || srcEnch->size() <= 0) return 0;
+
+		std::unordered_map<int, int> levels;
+		if (target.hasUserData()) {
+			if (const ListTag* existing = target.getUserData()->getList(ItemInstance::TAG_ENCHANTS)) {
+				for (int i = 0; i < existing->size(); ++i) {
+					if (const Tag* t = existing->get(i); t && t->getId() == Tag::Type::Compound) {
+						const auto* ct = static_cast<const CompoundTag*>(t);
+						levels[ct->getShort("id")] = std::max(levels[ct->getShort("id")], static_cast<int>(ct->getShort("lvl")));
+					}
+				}
+			}
+		}
+
+		int appliedCount = 0;
+		for (int i = 0; i < srcEnch->size(); ++i) {
+			const Tag* t = srcEnch->get(i);
+			if (!t || t->getId() != Tag::Type::Compound) continue;
+			const auto* ct = static_cast<const CompoundTag*>(t);
+			int eid = ct->getShort("id");
+			int elvl = ct->getShort("lvl");
+			const EnchantMeta* meta = findEnchantMeta(eid);
+			int maxLvl = meta ? meta->maxLevel : 5;
+			int weight = meta ? meta->weight : 1;
+
+			if (!canApplyEnchantToItem(eid, target)) continue;
+			bool compat = true;
+			for (const auto& kv : levels) {
+				if (kv.first != eid && !areEnchantsCompatible(kv.first, eid)) {
+					compat = false;
+					break;
+				}
+			}
+			if (!compat) {
+				if (!fromBook) outCost += 1;
+				continue;
+			}
+
+			auto it = levels.find(eid);
+			int newLvl = elvl;
+			if (it != levels.end()) {
+				if (it->second == elvl) newLvl = std::min(maxLvl, elvl + 1);
+				else newLvl = std::min(maxLvl, std::max(it->second, elvl));
+			} else {
+				newLvl = std::min(maxLvl, elvl);
+			}
+			if (it == levels.end() || newLvl != it->second) {
+				levels[eid] = newLvl;
+				++appliedCount;
+			}
+			int mult = fromBook ? std::max(1, weight / 2) : weight;
+			outCost += mult * newLvl;
+		}
+
+		if (appliedCount > 0) {
+			Unique<CompoundTag> ud = target.hasUserData() ? target.getUserData()->clone() : make_unique<CompoundTag>("tag");
+			auto newList = make_unique<ListTag>(ItemInstance::TAG_ENCHANTS);
+			for (const auto& kv : levels) {
+				auto et = make_unique<CompoundTag>();
+				et->putShort("id", static_cast<short>(kv.first));
+				et->putShort("lvl", static_cast<short>(kv.second));
+				newList->add(std::move(et));
+			}
+			ud->put(ItemInstance::TAG_ENCHANTS, std::move(newList));
+			target.setUserData(std::move(ud));
+		}
+		return appliedCount;
+	}
+}
+
+AnvilScreen::AnvilScreen(const BlockCoordKey& pos) : mPos(pos) {}
+
+void AnvilScreen::closeScreen() {
+	if (context) {
+		returnOrDropItem(context, mInputA);
+		returnOrDropItem(context, mInputB);
+		returnOrDropItem(context, mCarriedItem);
+		context->startGame();
+	}
+}
+
+void AnvilScreen::init() {
+	if (context) context->ensureInventoryInitialized();
+	mInputA.setNull(); mInputB.setNull(); mOutput.setNull(); mCarriedItem.setNull();
+	mRenameText.clear(); mNameFocused = false; mLevelCost = 0; mMaterialCost = 0; mTooExpensive = false;
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
+	buttons.push_back(mCloseButton);
+}
+
+void AnvilScreen::setupPositions() {
+	if (isTouchUI(context)) {
+		if (mCloseButton) { mCloseButton->posX = width - 20; mCloseButton->posY = 4; mCloseButton->width = 18; mCloseButton->height = 18; }
+		return;
+	}
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
+}
+
+void AnvilScreen::updateRepairOutput() {
+	mOutput.setNull();
+	mLevelCost = 0;
+	mMaterialCost = 0;
+	mTooExpensive = false;
+	if (mInputA.isNull() || mInputA.getStackSize() <= 0) return;
+
+	ItemInstance res(mInputA);
+	int costA = mInputA.getBaseRepairCost();
+	int costB = mInputB.isNull() ? 0 : mInputB.getBaseRepairCost();
+	int cost = 0;
+	bool onlyRename = true;
+	bool changed = false;
+
+	if (!mInputB.isNull() && mInputB.getStackSize() > 0) {
+		if (mInputA.getStackSize() != 1) return;
+		onlyRename = false;
+		bool isBook = (Item::mEnchanted_book && mInputB.getItem() == Item::mEnchanted_book && mInputB.isEnchanted());
+		if (isBook) {
+			int enchCost = 0;
+			int applied = mergeItemEnchantsAnvil(res, mInputB, true, enchCost);
+			if (applied == 0) return;
+			cost += enchCost;
+			mMaterialCost = 1;
+			changed = true;
+		} else if (res.getItem() == mInputB.getItem() && res.getMaxDamage() > 0) {
+			int maxD = res.getMaxDamage();
+			int remA = std::max(0, maxD - static_cast<int>(res.getAuxValue()));
+			int remB = std::max(0, maxD - static_cast<int>(mInputB.getAuxValue()));
+			int nextDmg = std::max(0, maxD - (remA + remB + maxD * 12 / 100));
+			if (nextDmg < static_cast<int>(res.getAuxValue())) {
+				res.setAuxValue(static_cast<short>(nextDmg));
+				cost += 2;
+				changed = true;
+			}
+			int enchCost = 0;
+			int applied = mergeItemEnchantsAnvil(res, mInputB, false, enchCost);
+			if (applied > 0) {
+				cost += enchCost;
+				changed = true;
+			} else if (!changed) {
+				return;
+			}
+			mMaterialCost = 1;
+		} else if (res.getMaxDamage() > 0 && res.getAuxValue() > 0 && res.getItem() &&
+		           const_cast<Item*>(res.getItem())->isValidRepairItem(res, mInputB)) {
+			int step = std::max(1, res.getMaxDamage() / 4);
+			int dmg = static_cast<int>(res.getAuxValue());
+			int used = 0;
+			int maxUse = std::min(4, static_cast<int>(mInputB.getStackSize()));
+			while (dmg > 0 && used < maxUse) {
+				dmg = std::max(0, dmg - step);
+				++used;
+			}
+			if (used == 0) return;
+			res.setAuxValue(static_cast<short>(dmg));
+			cost += used;
+			mMaterialCost = used;
+			changed = true;
+		} else {
+			return;
+		}
+	}
+
+	std::string defaultName = mInputA.getItem() ? getItemDisplayName(mInputA) : "";
+	std::string curName = mInputA.hasCustomHoverName() ? mInputA.getCustomName() : defaultName;
+	if (mRenameText != curName) {
+		if (mRenameText.empty() && mInputA.hasCustomHoverName()) {
+			res.resetHoverName();
+			cost += 1;
+			changed = true;
+		} else if (!mRenameText.empty() && mRenameText != defaultName) {
+			res.setCustomName(mRenameText);
+			cost += 1;
+			changed = true;
+		}
+	}
+
+	if (!changed) return;
+
+	int totalCost = costA + costB + cost;
+	if (onlyRename && totalCost >= 40) {
+		totalCost = 39;
+	}
+	bool isCreative = context && context->isCreative;
+	if (totalCost >= 40 && !isCreative) {
+		mTooExpensive = true;
+		mLevelCost = totalCost;
+		mOutput.setNull();
+		return;
+	}
+	if (!onlyRename) {
+		res.setRepairCost(std::max(costA, costB) * 2 + 1);
+	}
+	mOutput = res;
+	mLevelCost = totalCost;
+}
+
+void AnvilScreen::render(int mouseX, int mouseY, float partialTicks) {
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+
+	if (isTouchUI(context)) {
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, "Repair & Name");
+
+		int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		if (context) {
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
+			}
+		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+
+		px = halfW + (width - halfW - pw) / 2;
+		py = paneY + 4;
+	} else {
+		fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+		drawPcBevelPanel(this, px, py, pw, ph);
+	}
+
+	if (bindTexture("textures/gui/newgui/anvil-hammer.png")) {
+		blitScaled(px + 7, py + 11, 30, 30, 0, 0, 15, 15, 16, 16);
+	}
+	if (font) drawString(font, "Repair & Name", px + 54, py + 7, isTouchUI(context) ? 0xFFFFFFFF : 0xFF404040, false);
+
+	int bx = px + 54, by = py + 20, bw = 114, bh = 16;
+	bool boxEnabled = !mInputA.isNull();
+	fill(bx, by, bx + bw, by + bh, boxEnabled ? (mNameFocused ? 0xFF000000 : 0xFF202020) : 0xFF606060);
+	drawRect(bx, by, bx + bw, by + bh, (boxEnabled && mNameFocused) ? 0xFFFFFFFF : 0xFF333333);
+	if (font && boxEnabled) {
+		std::string shown = mRenameText + (mNameFocused ? "_" : "");
+		drawString(font, shown, bx + 4, by + 4, 0xFFFFFFFF, false);
+	}
+
+	std::vector<TooltipLine> hoverLines;
+	renderPcSlotWithItem(this, font, px + 25, py + 47, mInputA, mouseX, mouseY, nullptr, hoverLines);
+	if (bindTexture("textures/gui/newgui/anvil-plus.png")) {
+		blitScaled(px + 52, py + 49, 13, 13, 0, 0, 13, 13, 13, 13);
+	}
+	renderPcSlotWithItem(this, font, px + 74, py + 47, mInputB, mouseX, mouseY, nullptr, hoverLines);
+	if (bindTexture("textures/gui/newgui/anvil-arrow.png")) {
+		blitScaled(px + 101, py + 50, 18, 12, 0, 0, 22, 15, 22, 15);
+	}
+	bool invalidRecipe = mTooExpensive || (!mInputA.isNull() && !mInputB.isNull() && mOutput.isNull());
+	if (invalidRecipe && bindTexture("textures/gui/newgui/anvil-crossout.png")) {
+		blitScaled(px + 101, py + 50, 18, 12, 0, 0, 15, 15, 15, 15);
+	}
+	renderPcSlotWithItem(this, font, px + 132, py + 47, mOutput, mouseX, mouseY, nullptr, hoverLines);
+
+	if (font && (mTooExpensive || mLevelCost > 0)) {
+		bool canPay = !mTooExpensive && context && (context->isCreative || context->xpLevel >= mLevelCost);
+		std::string costStr = mTooExpensive ? "Too Expensive!" : ("XP Cost: " + std::to_string(mLevelCost));
+		int cw = font->width(costStr);
+		font->drawShadow(costStr, px + 168 - cw, py + 69, canPay ? 0xFF80FF20 : 0xFFFF5E5E);
+	}
+
+	if (!isTouchUI(context)) {
+		if (font) drawString(font, "Inventory", px + 8, py + 72, 0xFF404040, false);
+		renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
+	}
+	Screen::render(mouseX, mouseY, partialTicks);
+	if (!isTouchUI(context)) {
+		if (mCarriedItem.isNull() && !hoverLines.empty()) drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
+		if (!mCarriedItem.isNull()) drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
+	}
+}
+
+void AnvilScreen::mouseClicked(int x, int y, int button) {
+	if ((button == 0 || button == 1) && context) {
+		int pw = 176, ph = 166;
+		int px = (width - pw) / 2, py = (height - ph) / 2;
+		if (isTouchUI(context)) {
+			int halfW = width / 2;
+			int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+			int slotSize = 24;
+			int cols = std::max(1, (paneW - 8) / slotSize);
+			px = halfW + (width - halfW - pw) / 2;
+			py = paneY + 4;
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(i)];
+					if (!src.isNull()) {
+						if (mInputA.isNull()) {
+							mInputA = src; src.setNull();
+							mRenameText = mInputA.hasCustomHoverName() ? mInputA.getCustomName() : getItemDisplayName(mInputA);
+							updateRepairOutput();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						} else if (mInputB.isNull()) {
+							mInputB = src; src.setNull();
+							updateRepairOutput();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+					}
+					return;
+				}
+			}
+		}
+
+		int bx = px + 54, by = py + 20, bw = 114, bh = 16;
+		mNameFocused = (!mInputA.isNull() && x >= bx && x < bx + bw && y >= by && y < by + bh);
+		if (mNameFocused) return;
+
+		if (pointInSlot(x, y, px + 25, py + 47)) {
+			bool wasNull = mInputA.isNull();
+			bool changed = (isTouchUI(context) || context->shiftDown)
+				? quickMoveToPlayerInventory(context, mInputA)
+				: handlePcNormalSlotClick(mInputA, mCarriedItem, button);
+			if (changed) {
+				if (wasNull && !mInputA.isNull()) {
+					mRenameText = mInputA.hasCustomHoverName() ? mInputA.getCustomName() : getItemDisplayName(mInputA);
+				} else if (mInputA.isNull()) {
+					mRenameText.clear();
+				}
+				updateRepairOutput();
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
+			return;
+		}
+		if (pointInSlot(x, y, px + 74, py + 47)) {
+			bool changed = (isTouchUI(context) || context->shiftDown)
+				? quickMoveToPlayerInventory(context, mInputB)
+				: handlePcNormalSlotClick(mInputB, mCarriedItem, button);
+			if (changed) {
+				updateRepairOutput();
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
+			return;
+		}
+		if (pointInSlot(x, y, px + 132, py + 47)) {
+			if (!mOutput.isNull() && !mTooExpensive && (context->isCreative || context->xpLevel >= mLevelCost)) {
+				bool took = false;
+				if (isTouchUI(context) || context->shiftDown) {
+					ItemInstance copy(mOutput);
+					if (quickMoveToPlayerInventory(context, copy) && copy.isNull()) {
+						took = true;
+					}
+				} else if (mCarriedItem.isNull()) {
+					mCarriedItem = mOutput;
+					took = true;
+				} else if (mCarriedItem.sameItemAndAux(&mOutput) && mCarriedItem.hasSameUserData(mOutput) &&
+				           static_cast<int>(mCarriedItem.getStackSize()) + static_cast<int>(mOutput.getStackSize()) <= mCarriedItem.getMaxStackSize()) {
+					mCarriedItem.add(mOutput.getStackSize());
+					took = true;
+				}
+				if (took) {
+					if (!context->isCreative) {
+						context->xpLevel = std::max(0, context->xpLevel - mLevelCost);
+						if (context->localPlayer) context->localPlayer->addLevels(-mLevelCost);
+					}
+					mInputA.setNull();
+					if (!mInputB.isNull()) {
+						int consume = std::max(1, mMaterialCost);
+						mInputB.remove(consume);
+						if (mInputB.getStackSize() <= 0) mInputB.setNull();
+					}
+					mOutput.setNull();
+					mRenameText.clear();
+					mLevelCost = 0;
+					mMaterialCost = 0;
+
+					bool anvilBroken = false;
+					if (!context->isCreative && context->activeRegion && Block::mAnvil) {
+						BlockPos bp(mPos.x, mPos.y, mPos.z);
+						FullBlock fb = context->activeRegion->getBlockAndData(bp);
+						if (fb.id == Block::mAnvil->mID && Math::random() < 0.12f) {
+							int stage = (fb.data >> 2) + 1;
+							if (stage >= 3) {
+								context->activeRegion->removeBlock(bp);
+								context->playIndividualSound("anvil.break", mPos.x + 0.5f, mPos.y + 0.5f, mPos.z + 0.5f);
+								anvilBroken = true;
+							} else {
+								DataID newData = static_cast<DataID>((fb.data & 3) | (stage << 2));
+								context->activeRegion->setBlockAndData(bp, FullBlock(fb.id, newData), Block::UPDATE_ALL);
+							}
+						}
+					}
+					if (!anvilBroken) {
+						context->playIndividualSound("anvil.use", mPos.x + 0.5f, mPos.y + 0.5f, mPos.z + 0.5f);
+					} else {
+						closeScreen();
+					}
+				}
+			}
+			return;
+		}
+
+		if (!isTouchUI(context)) {
+			if (context->shiftDown) {
+				auto shiftInv = [&](ItemInstance& src) {
+					if (src.isNull()) return;
+					if (mInputA.isNull()) {
+						mInputA = src; src.setNull();
+						mRenameText = mInputA.hasCustomHoverName() ? mInputA.getCustomName() : getItemDisplayName(mInputA);
+						updateRepairOutput();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					} else if (quickMoveSlotIntoSingle(src, mInputB)) {
+						updateRepairOutput();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+				};
+				for (int r = 0; r < 3; ++r) {
+					for (int c = 0; c < 9; ++c) {
+						if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
+							shiftInv(context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)]);
+							return;
+						}
+					}
+				}
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
+						shiftInv(context->inventorySlots[static_cast<size_t>(c)]);
+						return;
+					}
+				}
+			}
+			if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) return;
+			if (handlePcOutsideDrop(context, mCarriedItem, px, py, pw, ph, x, y, button)) return;
+		}
+	}
+	Screen::mouseClicked(x, y, button);
+}
+
+void AnvilScreen::buttonClicked(Button* button) {
+	if (button && button->id == 1) closeScreen();
+}
+
+void AnvilScreen::keyPressed(int key) {
+	if (key == 256) { handleBackEvent(true); return; }
+	if (mNameFocused) {
+		if (key == 259) {
+			if (!mRenameText.empty()) { mRenameText.pop_back(); updateRepairOutput(); }
+		} else if (key == 257) {
+			mNameFocused = false;
+		}
+		return;
+	}
+	if (key == 69) { handleBackEvent(true); return; }
+	Screen::keyPressed(key);
+}
+
+void AnvilScreen::charTyped(unsigned int codepoint) {
+	if (mNameFocused && !mInputA.isNull() && codepoint >= 32 && codepoint <= 126 && mRenameText.size() < 30) {
+		mRenameText.push_back(static_cast<char>(codepoint));
+		updateRepairOutput();
+	}
+}
+
+bool AnvilScreen::handleBackEvent(bool) {
+	closeScreen();
+	return true;
+}
+
+// --- EnchantingScreen ---
+namespace {
+	uint32_t nextLcg(uint32_t& state) {
+		state = state * 1664525u + 1013904223u;
+		return state;
+	}
+
+	int lcgNextInt(uint32_t& state, int bound) {
+		if (bound <= 1) return 0;
+		return static_cast<int>((nextLcg(state) >> 8) % static_cast<uint32_t>(bound));
+	}
+
+	float lcgNextFloat(uint32_t& state) {
+		return static_cast<float>(nextLcg(state) >> 8) / 16777216.0f;
+	}
+
+	std::string generateSgaRunes(uint32_t& seed) {
+		static const char* kWords[] = {
+			"the", "elder", "scrolls", "klaatu", "berata", "niktu", "xyzzy",
+			"bless", "curse", "light", "darkness", "fire", "air", "earth",
+			"water", "hot", "dry", "cold", "wet", "ignite", "snuff", "embiggen",
+			"twist", "shorten", "stretch", "fiddle", "destroy", "imbue",
+			"galvanize", "enchant", "free", "limited", "range", "of", "towards",
+			"inside", "sphere", "cube", "self", "other", "ball", "mental",
+			"physical", "grow", "shrink", "demon", "elemental", "spirit",
+			"animal", "creature", "beast", "humanoid", "undead", "fresh", "stale"
+		};
+		constexpr int kNumWords = static_cast<int>(sizeof(kWords) / sizeof(kWords[0]));
+		std::string out;
+		int count = 3 + lcgNextInt(seed, 2);
+		for (int i = 0; i < count; ++i) {
+			if (i > 0) out += ' ';
+			out += kWords[lcgNextInt(seed, kNumWords)];
+		}
+		if (out.size() > 14) out.resize(14);
+		return out;
+	}
+
+	void drawSgaString(const Screen* s, const std::string& text, int x, int y, uint32_t color) {
+		if (!s->bindTexture("font/ascii_sga.png")) return;
+		int cx = x;
+		for (unsigned char ch : text) {
+			if (ch == ' ') { cx += 4; continue; }
+			int u = (ch & 15) * 8;
+			int v = ((ch >> 4) & 15) * 8;
+			s->blitScaledTinted(cx, y, 7, 7, u, v, 8, 8, 128, 128, color);
+			cx += 6;
+		}
+	}
+}
+
+EnchantingScreen::EnchantingScreen(const BlockCoordKey& pos) : mPos(pos) {}
+
+void EnchantingScreen::closeScreen() {
+	if (context) {
+		returnOrDropItem(context, mItemSlot);
+		returnOrDropItem(context, mLapisSlot);
+		returnOrDropItem(context, mCarriedItem);
+		context->startGame();
+	}
+}
+
+int EnchantingScreen::countBookshelves() const {
+	if (!context || !context->activeRegion || !Block::mBookshelf) return 0;
+	BlockSource& reg = *context->activeRegion;
+	const BlockID shelfId = Block::mBookshelf->mID;
+	int count = 0;
+	for (int dz = -1; dz <= 1; ++dz) {
+		for (int dx = -1; dx <= 1; ++dx) {
+			if (dx == 0 && dz == 0) continue;
+			if (reg.isEmptyBlock(mPos.x + dx, mPos.y, mPos.z + dz) &&
+			    reg.isEmptyBlock(mPos.x + dx, mPos.y + 1, mPos.z + dz)) {
+				for (int dy = 0; dy <= 1; ++dy) {
+					if (reg.getBlockID(mPos.x + dx * 2, mPos.y + dy, mPos.z + dz * 2) == shelfId) ++count;
+					if (dx != 0 && dz != 0) {
+						if (reg.getBlockID(mPos.x + dx * 2, mPos.y + dy, mPos.z + dz) == shelfId) ++count;
+						if (reg.getBlockID(mPos.x + dx, mPos.y + dy, mPos.z + dz * 2) == shelfId) ++count;
+					}
+				}
+			}
+		}
+	}
+	return std::min(15, count);
+}
+
+void EnchantingScreen::refreshOffers() {
+	for (int i = 0; i < 3; ++i) {
+		mCosts[i] = 0; mOffers[i] = -1; mOfferLvls[i] = 1;
+		mOfferNames[i].clear(); mOfferEnchants[i].clear(); mOfferRunes[i].clear();
+	}
+	if (mItemSlot.isNull() || mItemSlot.getStackSize() != 1 || mItemSlot.isEnchanted() || mItemSlot.getEnchantValue() < 1) return;
+
+	int shelves = countBookshelves();
+	uint32_t seed = context ? context->enchantSeed : 0x1337BEEFu;
+	int base = (lcgNextInt(seed, 8) + 1) + (shelves >> 1) + lcgNextInt(seed, shelves + 1);
+	mCosts[0] = std::max(base / 3, 1);
+	mCosts[1] = (base * 2) / 3 + 1;
+	mCosts[2] = std::max(base, shelves * 2);
+
+	int enchVal = mItemSlot.getEnchantValue();
+	bool isBook = (Item::mBook && mItemSlot.getItem() == Item::mBook);
+
+	for (int slot = 0; slot < 3; ++slot) {
+		uint32_t slotSeed = seed ^ static_cast<uint32_t>((slot + 1) * 0x9e3779b9u);
+		mOfferRunes[slot] = generateSgaRunes(slotSeed);
+		int modLvl = mCosts[slot] + 1 + lcgNextInt(slotSeed, enchVal / 4 + 1) + lcgNextInt(slotSeed, enchVal / 4 + 1);
+		float amp = 1.0f + (lcgNextFloat(slotSeed) + lcgNextFloat(slotSeed) - 1.0f) * 0.15f;
+		modLvl = std::max(1, static_cast<int>(std::round(static_cast<float>(modLvl) * amp)));
+
+		auto collectCandidates = [&](int lvl) {
+			std::vector<std::pair<int, int>> cands;
+			int totalW = 0;
+			for (const auto& m : kEnchantMetas) {
+				if (m.id == 25 || m.id == 26) continue; // Treasure enchants not on table
+				if (!isBook && !canApplyEnchantToItem(m.id, mItemSlot)) continue;
+				int chosenLvl = 0;
+				for (int l = m.maxLevel; l >= 1; --l) {
+					int minC = m.minCostBase + (l - 1) * m.minCostStep;
+					int maxC = minC + m.span;
+					if (lvl >= minC && lvl <= maxC) { chosenLvl = l; break; }
+				}
+				if (chosenLvl > 0) {
+					cands.push_back({ m.id, chosenLvl });
+					totalW += std::max(1, 10 / m.weight);
+				}
+			}
+			return std::make_pair(cands, totalW);
+		};
+
+		auto pickOne = [&](int lvl, const std::vector<std::pair<int, int>>& already) -> std::pair<int, int> {
+			auto [cands, _] = collectCandidates(lvl);
+			std::vector<std::pair<int, int>> filtered;
+			int totalW = 0;
+			for (const auto& c : cands) {
+				bool ok = true;
+				for (const auto& ex : already) {
+					if (ex.first == c.first || !areEnchantsCompatible(ex.first, c.first)) { ok = false; break; }
+				}
+				if (ok) {
+					filtered.push_back(c);
+					const EnchantMeta* em = findEnchantMeta(c.first);
+					totalW += em ? std::max(1, 12 / em->weight) : 1;
+				}
+			}
+			if (filtered.empty() || totalW <= 0) return { -1, 0 };
+			int r = lcgNextInt(slotSeed, totalW);
+			for (const auto& c : filtered) {
+				const EnchantMeta* em = findEnchantMeta(c.first);
+				int w = em ? std::max(1, 12 / em->weight) : 1;
+				if (r < w) return c;
+				r -= w;
+			}
+			return filtered.front();
+		};
+
+		auto first = pickOne(modLvl, {});
+		if (first.first < 0) continue;
+		mOfferEnchants[slot].push_back(first);
+		mOffers[slot] = first.first;
+		mOfferLvls[slot] = first.second;
+		mOfferNames[slot] = getEnchantDisplayName(first.first);
+		if (!(first.first == 16 || first.first == 21 || first.first == 22 || first.first == 8)) {
+			mOfferNames[slot] += " " + romanNumeral(first.second);
+		}
+
+		while (lcgNextInt(slotSeed, 50) <= modLvl) {
+			modLvl /= 2;
+			auto extra = pickOne(modLvl, mOfferEnchants[slot]);
+			if (extra.first < 0) break;
+			mOfferEnchants[slot].push_back(extra);
+		}
+	}
+}
+
+void EnchantingScreen::init() {
+	if (context) context->ensureInventoryInitialized();
+	mItemSlot.setNull(); mLapisSlot.setNull(); mCarriedItem.setNull();
+	refreshOffers();
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1, true);
+	buttons.push_back(mCloseButton);
+}
+
+void EnchantingScreen::setupPositions() {
+	if (isTouchUI(context)) {
+		if (mCloseButton) { mCloseButton->posX = width - 20; mCloseButton->posY = 4; mCloseButton->width = 18; mCloseButton->height = 18; }
+		return;
+	}
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 13; }
+}
+
+void EnchantingScreen::render(int mouseX, int mouseY, float partialTicks) {
+	int pw = 176, ph = 166;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+
+	if (isTouchUI(context)) {
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, "Enchant");
+
+		int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		if (context) {
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
+			}
+		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+		px = halfW + (width - halfW - pw) / 2;
+		py = paneY + 4;
+	} else {
+		fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+		drawPcBevelPanel(this, px, py, pw, ph);
+		if (font) drawString(font, "Enchant", px + 8, py + 6, 0xFF404040, false);
+	}
+
+	std::vector<TooltipLine> hoverLines;
+	renderPcSlotWithItem(this, font, px + 13, py + 47, mItemSlot, mouseX, mouseY, nullptr, hoverLines);
+	drawPcSlotBox(this, px + 33, py + 47);
+	if (mLapisSlot.isNull()) {
+		if (bindTexture("textures/gui/enchanting_table.png")) {
+			blitScaled(px + 34, py + 48, 16, 16, 0, 90, 16, 16, 128, 128);
+		}
+	} else {
+		drawPcItemStack(this, font, mLapisSlot, px + 34, py + 48);
+	}
+	if (pointInSlot(mouseX, mouseY, px + 33, py + 47)) {
+		fill(px + 34, py + 48, px + 50, py + 64, 0x80FFFFFF);
+		if (!mLapisSlot.isNull()) hoverLines = buildItemTooltipLines(mLapisSlot);
+	}
+
+	// Book icon above slots
+	if (bindTexture("textures/gui/enchanting_table.png")) {
+		blitScaled(px + 18, py + 15, 28, 28, 0, 0, 32, 32, 128, 128);
+	}
+
+	int lapisHave = (!mLapisSlot.isNull() && Item::mDye_powder && mLapisSlot.getItem() == Item::mDye_powder && mLapisSlot.getAuxValue() == 4)
+		? static_cast<int>(mLapisSlot.getStackSize()) : 0;
+
+	static NinePatchLayer offerFrame("textures/gui/newgui/Indent.png", IntRectangle{ 0, 0, 5, 5 }, 1, 1, 1, 1, 8, 8);
+	offerFrame.draw(px + 59, py + 13, 110, 59);
+
+	for (int i = 0; i < 3; ++i) {
+		int ox = px + 60, oy = py + 14 + i * 19, ow = 108, oh = 19;
+		bool hasOffer = mOffers[i] >= 0;
+		bool valid = hasOffer && context && (context->isCreative || (context->xpLevel >= mCosts[i] && lapisHave >= (i + 1)));
+		bool hovered = (mouseX >= ox && mouseX < ox + ow && mouseY >= oy && mouseY < oy + oh);
+		if (bindTexture("textures/gui/enchanting_table.png")) {
+			int v = !valid ? 52 : (hovered ? 71 : 33);
+			blitScaled(ox, oy, ow, oh, 0, v, 108, 19, 128, 128);
+			if (hasOffer) {
+				static const int kOrbU[3] = { 52, 68, 83 };
+				blitScaled(ox + 3, oy + 4, 13, 11, kOrbU[i], valid ? 2 : 19, 13, 11, 128, 128);
+			}
+		} else {
+			fill(ox, oy, ox + ow, oy + oh, valid ? (hovered ? 0xFF7B6B4D : 0xFF5D5037) : 0xFF4A4235);
+		}
+		if (hasOffer) {
+			drawSgaString(this, mOfferRunes[i], ox + 18, oy + 4, valid ? (hovered ? 0xFFFFFF80 : 0xFF685E4A) : 0xFF4A4235);
+			if (font) {
+				std::string cStr = std::to_string(mCosts[i]);
+				int cw = font->width(cStr);
+				font->drawShadow(cStr, ox + ow - cw - 3, oy + oh - 10, valid ? 0xFF80FF20 : 0xFF8A5E5C);
+			}
+			if (hovered && !isTouchUI(context)) {
+				hoverLines.clear();
+				hoverLines.push_back({ mOfferNames[i] + " . . . ?", 0xFFFFFFFF });
+				if (context && !context->isCreative) {
+					hoverLines.push_back({ std::to_string(i + 1) + " Lapis Lazuli", lapisHave >= (i + 1) ? 0xFFAAAAAA : 0xFFFF5555 });
+					hoverLines.push_back({ std::to_string(i + 1) + " Enchantment Level(s)", context->xpLevel >= mCosts[i] ? 0xFFAAAAAA : 0xFFFF5555 });
+				}
+			}
+		}
+	}
+
+	if (!isTouchUI(context)) {
+		if (font) drawString(font, "Inventory", px + 8, py + 72, 0xFF404040, false);
+		renderPcPlayerInventorySlots(this, font, context, px, py, mouseX, mouseY, hoverLines);
+	}
+	Screen::render(mouseX, mouseY, partialTicks);
+	if (!isTouchUI(context)) {
+		if (mCarriedItem.isNull() && !hoverLines.empty()) drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
+		if (!mCarriedItem.isNull()) drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
+	}
+}
+
+void EnchantingScreen::mouseClicked(int x, int y, int button) {
+	if ((button == 0 || button == 1) && context) {
+		int pw = 176, ph = 166;
+		int px = (width - pw) / 2, py = (height - ph) / 2;
+		if (isTouchUI(context)) {
+			int halfW = width / 2;
+			int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+			int slotSize = 24;
+			int cols = std::max(1, (paneW - 8) / slotSize);
+			px = halfW + (width - halfW - pw) / 2;
+			py = paneY + 4;
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+					ItemInstance& src = context->inventorySlots[static_cast<size_t>(i)];
+					if (!src.isNull()) {
+						if (Item::mDye_powder && src.getItem() == Item::mDye_powder && src.getAuxValue() == 4) {
+							if (quickMoveSlotIntoSingle(src, mLapisSlot, 64)) context->playUISound("random.pop2", 1.0f, 0.3f);
+						} else if (mItemSlot.isNull() && src.getEnchantValue() >= 1 && !src.isEnchanted()) {
+							mItemSlot = src; mItemSlot.set(1);
+							src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+							refreshOffers();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+					}
+					return;
+				}
+			}
+		}
+
+		if (pointInSlot(x, y, px + 13, py + 47)) {
+			if (isTouchUI(context) || context->shiftDown) {
+				if (quickMoveToPlayerInventory(context, mItemSlot)) {
+					refreshOffers();
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+				}
+				return;
+			}
+			if (!mCarriedItem.isNull() && mItemSlot.isNull()) {
+				mItemSlot = mCarriedItem;
+				mItemSlot.set(1);
+				mCarriedItem.remove(1);
+				if (mCarriedItem.getStackSize() <= 0) mCarriedItem.setNull();
+				refreshOffers();
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+				return;
+			}
+			if (mCarriedItem.isNull() && handlePcNormalSlotClick(mItemSlot, mCarriedItem, button)) {
+				refreshOffers();
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
+			return;
+		}
+		if (pointInSlot(x, y, px + 33, py + 47)) {
+			if (isTouchUI(context) || context->shiftDown) {
+				if (quickMoveToPlayerInventory(context, mLapisSlot)) {
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+				}
+				return;
+			}
+			bool validLapis = (mCarriedItem.isNull() || (Item::mDye_powder && mCarriedItem.getItem() == Item::mDye_powder && mCarriedItem.getAuxValue() == 4));
+			if (validLapis && handlePcNormalSlotClick(mLapisSlot, mCarriedItem, button)) {
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
+			return;
+		}
+		int lapisHave = (!mLapisSlot.isNull() && Item::mDye_powder && mLapisSlot.getItem() == Item::mDye_powder && mLapisSlot.getAuxValue() == 4)
+			? static_cast<int>(mLapisSlot.getStackSize()) : 0;
+		for (int i = 0; i < 3; ++i) {
+			int ox = px + 60, oy = py + 14 + i * 19, ow = 108, oh = 19;
+			if (x >= ox && x < ox + ow && y >= oy && y < oy + oh) {
+				if (mOffers[i] >= 0 && !mOfferEnchants[i].empty() &&
+				    (context->isCreative || (context->xpLevel >= mCosts[i] && lapisHave >= (i + 1)))) {
+					if (Item::mBook && mItemSlot.getItem() == Item::mBook && Item::mEnchanted_book) {
+						mItemSlot = ItemInstance(Item::mEnchanted_book, 1, 0);
+					}
+					Unique<CompoundTag> ud = mItemSlot.hasUserData() ? mItemSlot.getUserData()->clone() : make_unique<CompoundTag>("tag");
+					auto enchList = make_unique<ListTag>(ItemInstance::TAG_ENCHANTS);
+					for (const auto& ep : mOfferEnchants[i]) {
+						auto et = make_unique<CompoundTag>();
+						et->putShort("id", static_cast<short>(ep.first));
+						et->putShort("lvl", static_cast<short>(ep.second));
+						enchList->add(std::move(et));
+					}
+					ud->put(ItemInstance::TAG_ENCHANTS, std::move(enchList));
+					mItemSlot.setUserData(std::move(ud));
+
+					nextLcg(context->enchantSeed);
+					if (!context->isCreative) {
+						int lvlCost = i + 1;
+						context->xpLevel = std::max(0, context->xpLevel - lvlCost);
+						if (context->localPlayer) context->localPlayer->addLevels(-lvlCost);
+						mLapisSlot.remove(lvlCost);
+						if (mLapisSlot.getStackSize() <= 0) mLapisSlot.setNull();
+					}
+					refreshOffers();
+					context->playIndividualSound("orb", mPos.x + 0.5f, mPos.y + 0.5f, mPos.z + 0.5f);
+				}
+				return;
+			}
+		}
+
+		if (!isTouchUI(context)) {
+			if (context->shiftDown) {
+				auto shiftInv = [&](ItemInstance& src) {
+					if (src.isNull()) return;
+					if (Item::mDye_powder && src.getItem() == Item::mDye_powder && src.getAuxValue() == 4) {
+						if (quickMoveSlotIntoSingle(src, mLapisSlot, 64)) context->playUISound("random.pop2", 1.0f, 0.3f);
+					} else if (mItemSlot.isNull() && src.getEnchantValue() >= 1 && !src.isEnchanted()) {
+						mItemSlot = src; mItemSlot.set(1);
+						src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+						refreshOffers();
+						context->playUISound("random.pop2", 1.0f, 0.3f);
+					}
+				};
+				for (int r = 0; r < 3; ++r) {
+					for (int c = 0; c < 9; ++c) {
+						if (pointInSlot(x, y, px + 8 + c * 18, py + 84 + r * 18)) {
+							shiftInv(context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)]);
+							return;
+						}
+					}
+				}
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 8 + c * 18, py + 142)) {
+						shiftInv(context->inventorySlots[static_cast<size_t>(c)]);
+						return;
+					}
+				}
+			}
+			if (handlePcPlayerInventoryClick(context, mCarriedItem, px, py, x, y, button)) return;
+			if (handlePcOutsideDrop(context, mCarriedItem, px, py, pw, ph, x, y, button)) return;
+		}
+	}
+	Screen::mouseClicked(x, y, button);
+}
+
+void EnchantingScreen::buttonClicked(Button* button) {
+	if (button && button->id == 1) closeScreen();
+}
+
+void EnchantingScreen::keyPressed(int key) {
+	if (key == 256 || key == 69) { handleBackEvent(true); return; }
+	Screen::keyPressed(key);
+}
+
+bool EnchantingScreen::handleBackEvent(bool) {
+	closeScreen();
+	return true;
+}
+
+// --- BeaconScreen ---
+BeaconScreen::BeaconScreen(const BlockCoordKey& pos) : mPos(pos) {}
+
+void BeaconScreen::closeScreen() {
+	if (context) {
+		if (context->activeRegion) {
+			if (BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+			    raw && raw->isType(BlockEntityType::Beacon)) {
+				auto* be = static_cast<BeaconBlockEntity*>(raw);
+				if (ItemInstance* pay = be->getItem(0); pay && !pay->isNull()) {
+					ItemInstance copy(*pay);
+					returnOrDropItem(context, copy);
+					be->setItem(0, nullptr);
+				}
+			}
+		}
+		returnOrDropItem(context, mCarriedItem);
+		context->startGame();
+	}
+}
+
+void BeaconScreen::init() {
+	if (context) context->ensureInventoryInitialized();
+	mCarriedItem.setNull();
+	mSelectedPrimary = 0; mSelectedSecondary = 0;
+	if (context && context->activeRegion) {
+		if (BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+		    raw && raw->isType(BlockEntityType::Beacon)) {
+			auto* be = static_cast<BeaconBlockEntity*>(raw);
+			mSelectedPrimary = be->getPrimaryEffect();
+			mSelectedSecondary = be->getSecondaryEffect();
+		}
+	}
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
+	mDoneButton = new Button(2, "");
+	mCancelButton = new Button(3, "");
+	buttons.push_back(mCloseButton);
+	buttons.push_back(mDoneButton);
+	buttons.push_back(mCancelButton);
+}
+
+void BeaconScreen::setupPositions() {
+	if (isTouchUI(context)) {
+		if (mCloseButton) { mCloseButton->posX = width - 20; mCloseButton->posY = 4; mCloseButton->width = 18; mCloseButton->height = 18; }
+		int halfW = width / 2;
+		int px = halfW + (width - halfW - 256) / 2;
+		int py = 34;
+		if (mDoneButton) { mDoneButton->posX = px + 167; mDoneButton->posY = py + 105; mDoneButton->width = 22; mDoneButton->height = 22; }
+		if (mCancelButton) { mCancelButton->posX = px + 193; mCancelButton->posY = py + 105; mCancelButton->width = 22; mCancelButton->height = 22; }
+		return;
+	}
+	int pw = 256, ph = 219;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
+	if (mDoneButton) { mDoneButton->posX = px + 167; mDoneButton->posY = py + 105; mDoneButton->width = 22; mDoneButton->height = 22; }
+	if (mCancelButton) { mCancelButton->posX = px + 193; mCancelButton->posY = py + 105; mCancelButton->width = 22; mCancelButton->height = 22; }
+}
+
+void BeaconScreen::render(int mouseX, int mouseY, float partialTicks) {
+	int pw = 256, ph = 219;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+
+	if (isTouchUI(context)) {
+		static NinePatchLayer bgLayer("textures/gui/spritesheet.png", IntRectangle{ 0, 0, 16, 16 }, 4, 4, 4, 4, 256, 256);
+		static NinePatchLayer paneFrame("textures/gui/spritesheet.png", IntRectangle{ 28, 42, 4, 4 }, 1, 1, 1, 1, 256, 256);
+		paneFrame.setExcluded(16);
+		bgLayer.draw(0, 0, width, height);
+		int halfW = width / 2;
+		drawPocketTopBar(this, font, 0, 0, halfW, 27, "Inventory");
+		drawPocketTopBar(this, font, halfW, 0, width - halfW, 27, "Beacon");
+
+		int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+		int slotSize = 24;
+		int cols = std::max(1, (paneW - 8) / slotSize);
+		fill(margin, paneY, margin + paneW, paneY + paneH, 0xFF333333);
+		if (context) {
+			for (int i = 0; i < 36; ++i) {
+				int sx = margin + 4 + (i % cols) * slotSize;
+				int sy = paneY + 4 + (i / cols) * slotSize;
+				if (sy + slotSize > paneY + paneH) break;
+				if (bindTexture("textures/gui/gui.png")) blitScaled(sx, sy, slotSize, slotSize, 200, 46, 16, 16, 256, 256);
+				if (!context->inventorySlots[static_cast<size_t>(i)].isNull()) drawPcItemStack(this, font, context->inventorySlots[static_cast<size_t>(i)], sx + 4, sy + 4);
+			}
+		}
+		paneFrame.draw(margin - 1, paneY - 1, paneW + 2, paneH + 2);
+		px = halfW + (width - halfW - pw) / 2;
+		py = paneY + 4;
+	} else {
+		fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+		drawPcBevelPanel(this, px, py, pw, ph);
+	}
+
+	BeaconBlockEntity* be = nullptr;
+	if (context && context->activeRegion) {
+		if (BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+		    raw && raw->isType(BlockEntityType::Beacon)) {
+			be = static_cast<BeaconBlockEntity*>(raw);
+		}
+	}
+	int levels = be ? be->getLevels() : 0;
+
+	// Blueish inner panel
+	static NinePatchLayer innerPanel("textures/gui/gui.png", IntRectangle{ 130, 106, 120, 32 }, 4, 4, 4, 4, 256, 256);
+	innerPanel.draw(px + 22, py + 4, 212, 97);
+	if (bindTexture("textures/gui/gui.png")) {
+		blitScaled(px + 127, py + 7, 2, 91, 131, 118, 2, 1, 256, 256);
+		// 4 pyramid diagrams
+		blitScaled(px + 30, py + 22, 19, 20, 144, 228, 19, 20, 256, 256);
+		blitScaled(px + 30, py + 47, 19, 20, 163, 228, 19, 20, 256, 256);
+		blitScaled(px + 30, py + 72, 19, 20, 182, 228, 19, 20, 256, 256);
+		blitScaled(px + 170, py + 22, 19, 20, 201, 228, 19, 20, 256, 256);
+	}
+
+	if (font) {
+		drawCenteredString(font, "Primary Power", px + 74, py + 10, 0xFFFFFFFF);
+		drawCenteredString(font, "Secondary Power", px + 180, py + 10, 0xFFFFFFFF);
+	}
+
+	struct EffBtn { int tier; int effId; int bx; int by; int iconU; int iconV; };
+	const int centerTopX = px + 128;
+	const int innerTopY = py + 4;
+	const EffBtn btns[7] = {
+		{ 1, 1,  centerTopX - 63, innerTopY + 18, 0,   184 }, // Speed
+		{ 1, 3,  centerTopX - 39, innerTopY + 18, 36,  184 }, // Haste
+		{ 2, 11, centerTopX - 63, innerTopY + 43, 108, 202 }, // Resistance
+		{ 2, 8,  centerTopX - 39, innerTopY + 43, 36,  202 }, // Jump Boost
+		{ 3, 5,  centerTopX - 51, innerTopY + 68, 72,  184 }, // Strength
+		{ 4, 10, centerTopX + 28, innerTopY + 43, 126, 184 }, // Regeneration
+		{ 4, -1, centerTopX + 52, innerTopY + 43, 0,   184 }  // Primary Level II
+	};
+	for (int i = 0; i < 7; ++i) {
+		int bx = btns[i].bx, by = btns[i].by;
+		bool unlocked = (levels >= btns[i].tier) && (i != 6 || mSelectedPrimary > 0);
+		bool selected = (i < 5) ? (mSelectedPrimary == btns[i].effId)
+		              : (i == 5 ? (mSelectedSecondary == 10) : (mSelectedPrimary > 0 && mSelectedSecondary == mSelectedPrimary));
+		bool hovered = (mouseX >= bx && mouseX < bx + 22 && mouseY >= by && mouseY < by + 22);
+		int bgU = !unlocked ? 210 : (selected ? 188 : (hovered ? 232 : 166));
+		if (bindTexture("textures/gui/gui.png")) {
+			blitScaled(bx, by, 22, 22, bgU, 184, 22, 22, 256, 256);
+			int iu = btns[i].iconU, iv = btns[i].iconV;
+			if (i == 6 && mSelectedPrimary > 0) {
+				for (int j = 0; j < 5; ++j) {
+					if (btns[j].effId == mSelectedPrimary) { iu = btns[j].iconU; iv = btns[j].iconV; break; }
+				}
+			}
+			if (i != 6 || mSelectedPrimary > 0) {
+				blitScaled(bx + 2, by + 2, 18, 18, iu, iv, 18, 18, 256, 256);
+			}
+		}
+	}
+
+	// Payment row
+	const Item* payIcons[4] = { Item::mEmerald, Item::mDiamond, Item::mGoldIngot, Item::mIronIngot };
+	for (int i = 0; i < 4; ++i) {
+		if (payIcons[i]) drawPcItemStack(this, font, ItemInstance(payIcons[i], 1, 0), px + 36 + i * 24, py + 108);
+		if (i < 3 && bindTexture("textures/gui/gui.png")) {
+			blitScaled(px + 54 + i * 24, py + 107, 5, 18, 171, 206, 5, 18, 256, 256);
+		}
+	}
+
+	std::vector<TooltipLine> hoverLines;
+	ItemInstance payItem = (be && be->getItem(0)) ? *be->getItem(0) : ItemInstance();
+	renderPcSlotWithItem(this, font, px + 138, py + 107, payItem, mouseX, mouseY, nullptr, hoverLines);
+
+	bool canConfirm = be && levels > 0 && mSelectedPrimary > 0 && !payItem.isNull() && BeaconBlockEntity::isPaymentItem(payItem) &&
+	                  (mSelectedPrimary != be->getPrimaryEffect() || mSelectedSecondary != be->getSecondaryEffect());
+	if (mDoneButton) mDoneButton->active = canConfirm;
+
+	if (!isTouchUI(context)) {
+		renderPcPlayerInventorySlots(this, font, context, px + 39, py + 53, mouseX, mouseY, hoverLines);
+	}
+
+	Screen::render(mouseX, mouseY, partialTicks);
+
+	// Draw Confirm check and Cancel X icons over buttons
+	if (bindTexture("textures/gui/gui.png")) {
+		if (mDoneButton) blitScaled(mDoneButton->posX + 4, mDoneButton->posY + 5, 14, 12, 144, 206, 14, 12, 256, 256);
+		if (mCancelButton) blitScaled(mCancelButton->posX + 4, mCancelButton->posY + 4, 13, 13, 158, 206, 13, 13, 256, 256);
+	}
+
+	if (!isTouchUI(context)) {
+		if (mCarriedItem.isNull() && !hoverLines.empty()) drawPcTooltipLines(this, font, hoverLines, mouseX, mouseY, width, height);
+		if (!mCarriedItem.isNull()) drawPcItemStack(this, font, mCarriedItem, mouseX - 8, mouseY - 8);
+	}
+}
+
+void BeaconScreen::mouseClicked(int x, int y, int button) {
+	if ((button == 0 || button == 1) && context) {
+		int pw = 256, ph = 219;
+		int px = (width - pw) / 2, py = (height - ph) / 2;
+		BeaconBlockEntity* be = nullptr;
+		if (context->activeRegion) {
+			if (BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+			    raw && raw->isType(BlockEntityType::Beacon)) {
+				be = static_cast<BeaconBlockEntity*>(raw);
+			}
+		}
+		if (isTouchUI(context)) {
+			int halfW = width / 2;
+			int margin = 8, paneW = halfW - 14, paneY = 30, paneH = std::max(24, height - paneY - 8);
+			int slotSize = 24;
+			int cols = std::max(1, (paneW - 8) / slotSize);
+			px = halfW + (width - halfW - pw) / 2;
+			py = paneY + 4;
+			if (be) {
+				for (int i = 0; i < 36; ++i) {
+					int sx = margin + 4 + (i % cols) * slotSize;
+					int sy = paneY + 4 + (i / cols) * slotSize;
+					if (sy + slotSize > paneY + paneH) break;
+					if (x >= sx && x < sx + slotSize && y >= sy && y < sy + slotSize) {
+						ItemInstance& src = context->inventorySlots[static_cast<size_t>(i)];
+						if (BeaconBlockEntity::isPaymentItem(src) && (!be->getItem(0) || be->getItem(0)->isNull())) {
+							ItemInstance one(src); one.set(1);
+							be->setItem(0, &one);
+							src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+						return;
+					}
+				}
+			}
+		}
+
+		int levels = be ? be->getLevels() : 0;
+		const int centerTopX = px + 128;
+		const int innerTopY = py + 4;
+		const int bCoords[7][4] = {
+			{ 1, 1,  centerTopX - 63, innerTopY + 18 },
+			{ 1, 3,  centerTopX - 39, innerTopY + 18 },
+			{ 2, 11, centerTopX - 63, innerTopY + 43 },
+			{ 2, 8,  centerTopX - 39, innerTopY + 43 },
+			{ 3, 5,  centerTopX - 51, innerTopY + 68 },
+			{ 4, 10, centerTopX + 28, innerTopY + 43 },
+			{ 4, -1, centerTopX + 52, innerTopY + 43 }
+		};
+		for (int i = 0; i < 7; ++i) {
+			int bx = bCoords[i][2], by = bCoords[i][3];
+			if (x >= bx && x < bx + 22 && y >= by && y < by + 22 && levels >= bCoords[i][0]) {
+				if (i < 5) {
+					if (mSelectedSecondary == mSelectedPrimary) mSelectedSecondary = bCoords[i][1];
+					mSelectedPrimary = bCoords[i][1];
+				} else if (i == 5) {
+					mSelectedSecondary = (mSelectedSecondary == 10) ? 0 : 10;
+				} else if (mSelectedPrimary > 0) {
+					mSelectedSecondary = (mSelectedSecondary == mSelectedPrimary) ? 0 : mSelectedPrimary;
+				}
+				return;
+			}
+		}
+
+		if (be && pointInSlot(x, y, px + 138, py + 107)) {
+			ItemInstance copy = be->getItem(0) ? *be->getItem(0) : ItemInstance();
+			if (isTouchUI(context) || context->shiftDown) {
+				if (quickMoveToPlayerInventory(context, copy)) {
+					be->setItem(0, &copy);
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+				}
+				return;
+			}
+			if (!mCarriedItem.isNull()) {
+				if (BeaconBlockEntity::isPaymentItem(mCarriedItem) && copy.isNull()) {
+					ItemInstance one(mCarriedItem); one.set(1);
+					be->setItem(0, &one);
+					mCarriedItem.remove(1); if (mCarriedItem.getStackSize() <= 0) mCarriedItem.setNull();
+					context->playUISound("random.pop2", 1.0f, 0.3f);
+				}
+			} else if (handlePcNormalSlotClick(copy, mCarriedItem, button)) {
+				be->setItem(0, &copy);
+				context->playUISound("random.pop2", 1.0f, 0.3f);
+			}
+			return;
+		}
+		if (!isTouchUI(context)) {
+			if (context->shiftDown && be && (!be->getItem(0) || be->getItem(0)->isNull())) {
+				for (int r = 0; r < 3; ++r) {
+					for (int c = 0; c < 9; ++c) {
+						if (pointInSlot(x, y, px + 39 + 8 + c * 18, py + 53 + 84 + r * 18)) {
+							ItemInstance& src = context->inventorySlots[static_cast<size_t>(9 + r * 9 + c)];
+							if (BeaconBlockEntity::isPaymentItem(src)) {
+								ItemInstance one(src); one.set(1);
+								be->setItem(0, &one);
+								src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+								context->playUISound("random.pop2", 1.0f, 0.3f);
+							}
+							return;
+						}
+					}
+				}
+				for (int c = 0; c < 9; ++c) {
+					if (pointInSlot(x, y, px + 39 + 8 + c * 18, py + 53 + 142)) {
+						ItemInstance& src = context->inventorySlots[static_cast<size_t>(c)];
+						if (BeaconBlockEntity::isPaymentItem(src)) {
+							ItemInstance one(src); one.set(1);
+							be->setItem(0, &one);
+							src.remove(1); if (src.getStackSize() <= 0) src.setNull();
+							context->playUISound("random.pop2", 1.0f, 0.3f);
+						}
+						return;
+					}
+				}
+			}
+			if (handlePcPlayerInventoryClick(context, mCarriedItem, px + 39, py + 53, x, y, button)) return;
+			if (handlePcOutsideDrop(context, mCarriedItem, px, py, pw, ph, x, y, button)) return;
+		}
+	}
+	Screen::mouseClicked(x, y, button);
+}
+
+void BeaconScreen::buttonClicked(Button* button) {
+	if (!button) return;
+	if (button->id == 1 || button->id == 3) { closeScreen(); return; }
+	if (button->id == 2 && context && context->activeRegion) {
+		if (BlockEntity* raw = context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z));
+		    raw && raw->isType(BlockEntityType::Beacon)) {
+			auto* be = static_cast<BeaconBlockEntity*>(raw);
+			ItemInstance* pay = be->getItem(0);
+			if (be->getLevels() > 0 && mSelectedPrimary > 0 && pay && !pay->isNull() && BeaconBlockEntity::isPaymentItem(*pay) &&
+			    (mSelectedPrimary != be->getPrimaryEffect() || mSelectedSecondary != be->getSecondaryEffect())) {
+				be->removeItem(0, 1);
+				be->setPrimaryEffect(mSelectedPrimary);
+				be->setSecondaryEffect(mSelectedSecondary);
+				be->applyImmediate(*context->activeRegion);
+				markBlockEntityChunkDirty(context->activeRegion, be->getPosition());
+				closeScreen();
+			}
+		}
+	}
+}
+
+void BeaconScreen::keyPressed(int key) {
+	if (key == 256 || key == 69) { handleBackEvent(true); return; }
+	Screen::keyPressed(key);
+}
+
+bool BeaconScreen::handleBackEvent(bool) {
+	closeScreen();
+	return true;
+}
+
+// --- ChalkboardScreen ---
+ChalkboardScreen::ChalkboardScreen(const BlockCoordKey& pos) : mPos(pos) {
+	if (context && context->activeRegion) {
+		if (auto* cb = dynamic_cast<ChalkboardBlockEntity*>(context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z)))) {
+			mText = cb->getText();
+		}
+	}
+}
+
+void ChalkboardScreen::init() {
+	if (context && context->activeRegion && mText.empty()) {
+		if (auto* cb = dynamic_cast<ChalkboardBlockEntity*>(context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z)))) {
+			mText = cb->getText();
+		}
+	}
+	mOkButton = makeInvBtn(context, 2, "OK");
+	mCloseButton = isTouchUI(context) ? static_cast<Button*>(new PocketCloseButton(1)) : new PcCloseButton(1);
+	buttons.push_back(mOkButton);
+	buttons.push_back(mCloseButton);
+}
+
+void ChalkboardScreen::setupPositions() {
+	int pw = 220, ph = 160;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	if (mCloseButton) { mCloseButton->posX = px + pw - 23; mCloseButton->posY = py + 2; mCloseButton->width = 21; mCloseButton->height = 21; }
+	if (mOkButton) { mOkButton->posX = px + (pw - 80) / 2; mOkButton->posY = py + ph - 28; mOkButton->width = 80; mOkButton->height = 20; }
+}
+
+void ChalkboardScreen::render(int mouseX, int mouseY, float partialTicks) {
+	fillGradient(0, 0, width, height, 0xA0101010, 0xB0101010);
+	int pw = 220, ph = 160;
+	int px = (width - pw) / 2, py = (height - ph) / 2;
+	drawPcBevelPanel(this, px, py, pw, ph);
+
+	std::string title = "Slate";
+	if (context && context->activeRegion) {
+		if (auto* cb = dynamic_cast<ChalkboardBlockEntity*>(context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z)))) {
+			if (cb->getChalkboardSize() == ChalkboardSize::TwobyOne) title = "Poster";
+			else if (cb->getChalkboardSize() == ChalkboardSize::ThreebyTwo) title = "Board";
+		}
+	}
+	if (font) drawCenteredString(font, title, px + pw / 2, py + 8, 0xFF404040);
+
+	int tx = px + 12, ty = py + 24, tw = pw - 24, th = ph - 60;
+	fill(tx, ty, tx + tw, ty + th, 0xFF1F2B1F);
+	drawRect(tx, ty, tx + tw, ty + th, 0xFF5A4024);
+
+	if (font) {
+		std::istringstream iss(mText + "_");
+		std::string line;
+		int ly = ty + 6;
+		while (std::getline(iss, line, '\n') && ly < ty + th - 10) {
+			drawString(font, line, tx + 6, ly, 0xFFF0F0F0, false);
+			ly += 11;
+		}
+	}
+	Screen::render(mouseX, mouseY, partialTicks);
+}
+
+void ChalkboardScreen::buttonClicked(Button* button) {
+	if (!button) return;
+	if (button->id == 1 || button->id == 2) {
+		handleBackEvent(false);
+	}
+}
+
+void ChalkboardScreen::keyPressed(int key) {
+	if (key == 256 /* ESCAPE */) { handleBackEvent(true); return; }
+	if (key == 259 /* BACKSPACE */) {
+		if (!mText.empty()) mText.pop_back();
+		return;
+	}
+	if (key == 257 /* ENTER */ && mText.size() < 256) {
+		mText.push_back('\n');
+		return;
+	}
+	Screen::keyPressed(key);
+}
+
+void ChalkboardScreen::charTyped(unsigned int codepoint) {
+	if (codepoint >= 32 && codepoint <= 126 && mText.size() < 256) {
+		mText.push_back(static_cast<char>(codepoint));
+	}
+}
+
+bool ChalkboardScreen::handleBackEvent(bool) {
+	if (context && context->activeRegion) {
+		if (auto* cb = dynamic_cast<ChalkboardBlockEntity*>(context->activeRegion->getBlockEntity(BlockPos(mPos.x, mPos.y, mPos.z)))) {
+			cb->setText(mText);
+			cb->setChanged();
+			markBlockEntityChunkDirty(context->activeRegion, cb->getPosition());
+		}
+	}
+	if (context) context->startGame();
+	return true;
 }

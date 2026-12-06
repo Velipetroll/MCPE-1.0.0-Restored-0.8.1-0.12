@@ -15,8 +15,8 @@
 #include "world/item/Item.h"
 // #include "world/entity/ParticleType.h"
 #include "world/level/block/LevelEvent.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/Container.h"
 // #include "world/entity/EntityFactory.h"
 
@@ -30,10 +30,10 @@ int TntBlock::getResourceCount(Random& random, int data, int bonusLootLevel) con
 }
 
 void TntBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+	}
 }
 
 void TntBlock::onExploded(BlockSource& region, const BlockPos& pos, Entity* entitySource) const{

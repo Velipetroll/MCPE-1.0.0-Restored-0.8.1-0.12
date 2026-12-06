@@ -15,7 +15,7 @@ public:
 
 	static int getAttachedFace(int data);
 	static bool isTurnedOn(int data);
-// 	static HopperBlockEntity* getHopperBlockEntity(BlockSource& region, const BlockPos& pos);
+	static HopperBlockEntity* getHopperBlockEntity(BlockSource& region, const BlockPos& pos);
 
 	HopperBlock(const std::string& nameId, int id);
 

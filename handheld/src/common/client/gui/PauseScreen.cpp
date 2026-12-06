@@ -1,5 +1,5 @@
 #include "PauseScreen.h"
-#include "OptionsScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "GuiContext.h"
 #include "Options.h"
@@ -128,7 +128,7 @@ void PauseScreen::buttonClicked(Button* button) {
 	if (button->id == 1) {
 		context->resumeGame();
 	} else if (button->id == 2) {
-		context->setScreen(new OptionsScreen(true));
+		ScreenFactory::openOptions(context, true);
 	} else if (button->id == 3) {
 		context->quitToTitle();
 	}

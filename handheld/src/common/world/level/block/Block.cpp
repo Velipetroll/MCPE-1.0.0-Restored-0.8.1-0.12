@@ -25,7 +25,7 @@
 #include "world/food/FoodConstants.h"
 #include "world/Facing.h"
 #include "world/level/LevelConstants.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/CircuitSystem.h"
 #include "world/redstone/Redstone.h"
 #include "world/level/block/CameraBlock.h"
 // #include "client/renderer/debug/DebugRenderer.h"
@@ -425,7 +425,7 @@ void Block::initBlocks() {
 	mTNT = &registerBlock<TntBlock>("tnt", 46).setDestroyTime(0.0f).setCategory(CreativeItemCategory::Tools).addBlockState(BlockState::ExplodeBit, 1);
 	mBookshelf = &registerBlock<BookshelfBlock>("bookshelf", 47).setDestroyTime(1.5f).setCategory(CreativeItemCategory::Decorations);
 	mMossyCobblestone = &registerBlock<Block>("mossy_cobblestone", 48, Material::getMaterial(MaterialType::Stone)).setDestroyTime(2.0f).setExplodeable(10).setCategory(CreativeItemCategory::BuildingBlocks);
-	mObsidian = &registerBlock<ObsidianBlock>("obsidian", 49, false).setDestroyTime(10.0f).setExplodeable(2000).setCategory(CreativeItemCategory::BuildingBlocks);
+	mObsidian = &registerBlock<ObsidianBlock>("obsidian", 49, false).setDestroyTime(35.0f).setExplodeable(2000).setCategory(CreativeItemCategory::BuildingBlocks);
 	mTorch = &registerBlock<TorchBlock>("torch", 50).setDestroyTime(0.0f).setLightEmission(15 / 16.0f).setCategory(CreativeItemCategory::Tools).addBlockState(BlockState::FacingDirection, 3);
 
 	mMobSpawner = &registerBlock<MobSpawnerBlock>("mob_spawner", 52).setDestroyTime(5.0f).setLightBlock(Brightness::MIN).setCategory(CreativeItemCategory::Decorations);
@@ -626,7 +626,7 @@ void Block::initBlocks() {
 	mEndRod = &registerBlock<EndRodBlock>("end_rod", 208).setDestroyTime(0.0f).setLightEmission(15.0f / 16.0f).setCategory(CreativeItemCategory::Decorations);
 	mEndGateway = &registerBlock<EndGatewayBlock>("end_gateway", 209).setDestroyTime(-1).setExplodeable(6000000).setCategory(CreativeItemCategory::None);
 
-	//mStructureVoid = &registerBlock<StructureVoid>("structure_void", 217).setCategory(CreativeItemCategory::Tools).setExplodeable(6000000);
+	mStructureVoid = &registerBlock<StructureVoid>("structure_void", 217).setCategory(CreativeItemCategory::Tools).setExplodeable(6000000);
 	//mStructureBlock = &registerBlock<StructureBlock>("structure_block", 252).setCategory(CreativeItemCategory::Tools).setExplodeable(6000000);
 	
 	//
@@ -640,8 +640,7 @@ void Block::initBlocks() {
 	mNetherReactor = &registerBlock<NetherReactorBlock>("netherreactor", 247, Material::getMaterial(MaterialType::Metal)).setDestroyTime(3.0f).setCategory(CreativeItemCategory::None);
 	mInfoUpdateGame1 = &registerBlock<Block>("info_update", 248, Material::getMaterial(MaterialType::Dirt)).setDestroyTime(1.0f).setCategory(CreativeItemCategory::None);
 	mInfoUpdateGame2 = &registerBlock<Block>("info_update2", 249, Material::getMaterial(MaterialType::Dirt)).setDestroyTime(1.0f).setCategory(CreativeItemCategory::None);
-	mMovingBlock = &registerBlock<Block>("movingBlock", 250, Material::getMaterial(MaterialType::Dirt)).setDestroyTime(-1).setExplodeable(6000000).setCategory(CreativeItemCategory::None);
-// 	mMovingBlock = &registerBlock<MovingBlock>("movingBlock", 250).setDestroyTime(-1).setExplodeable(6000000).setCategory(CreativeItemCategory::None);
+	mMovingBlock = &registerBlock<MovingBlock>("movingBlock", 250).setDestroyTime(-1).setExplodeable(6000000).setCategory(CreativeItemCategory::None);
 	mObserver = &registerBlock<ObserverBlock>("observer", 251).setDestroyTime(3.0f).setCategory(CreativeItemCategory::Tools).addBlockState(BlockState::FacingDirection, 3);
 
 	//leaves_carried = (const LeafBlock*) (new LeafBlock>(254, "leaves_oak").setDestroyTime(0.2f).setLightBlock(1).setCategory(ItemCategory::Structures).setNameId("leaves");
@@ -1312,9 +1311,9 @@ void Block::onPlace(BlockSource& region, const BlockPos& pos) const {
 }
 
 void Block::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().removeComponents(pos);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().removeComponents(pos);
+	}
 }
 
 void Block::onExploded(BlockSource& region, const BlockPos& pos, Entity* entitySource) const {

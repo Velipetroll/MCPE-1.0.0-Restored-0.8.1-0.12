@@ -23,4 +23,7 @@ public:
 	virtual void triggerEvent(BlockSource& region, const BlockPos& pos, int instrument, int note) const override;
 	std::string getSoundName(int index) const;
 	float getPitch(int note) const;
+
+	using NoteSoundCallback = void(*)(const std::string& soundName, const Vec3& pos, float pitch);
+	static void setNoteSoundCallback(NoteSoundCallback cb);
 };

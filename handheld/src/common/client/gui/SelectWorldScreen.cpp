@@ -1,9 +1,5 @@
 #include "SelectWorldScreen.h"
-#include "ProgressScreen.h"
-#include "CreateWorldScreen.h"
-#include "DeleteWorldScreen.h"
-#include "AddExternalServerScreen.h"
-#include "StartMenuScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "WorldPersistence.h"
 #include "GuiContext.h"
@@ -204,7 +200,7 @@ void SelectWorldScreen::mouseClicked(int x, int y, int button) {
 						int xbx = cx + cardW - 18;
 						int xby = startY + 4;
 						if (x >= xbx && x < xbx + 14 && y >= xby && y < xby + 14) {
-							context->setScreen(new DeleteWorldScreen(mWorlds[i].name, mWorlds[i].path));
+							ScreenFactory::openDeleteWorld(context, mWorlds[i].name, mWorlds[i].path);
 							return;
 						}
 					}
@@ -241,27 +237,27 @@ void SelectWorldScreen::buttonClicked(Button* button) {
 			context->activeWorldSeed = sel.seed;
 			context->isCreative = sel.isCreative;
 			context->worldOpenRequested = true;
-			context->setScreen(new ProgressScreen());
+			ScreenFactory::openProgress(context);
 		}
 	} else if (button->id == 2) {
-		context->setScreen(new CreateWorldScreen());
+		ScreenFactory::openCreateWorld(context);
 	} else if (button->id == 3) {
 		bool touch = context && context->options && context->options->useTouchUI;
 		if (touch) {
 			mEditMode = !mEditMode;
 			if (mDeleteButton) mDeleteButton->msg = mEditMode ? "Done" : "Edit";
 		} else if (mSelectedIndex >= 0 && mSelectedIndex < static_cast<int>(mWorlds.size()) && !mWorlds[mSelectedIndex].isDefault) {
-			context->setScreen(new DeleteWorldScreen(mWorlds[mSelectedIndex].name, mWorlds[mSelectedIndex].path));
+			ScreenFactory::openDeleteWorld(context, mWorlds[mSelectedIndex].name, mWorlds[mSelectedIndex].path);
 		}
 	} else if (button->id == 5) {
-		context->setScreen(new AddExternalServerScreen());
+		ScreenFactory::openAddExternalServer(context);
 	} else if (button->id == 4) {
-		context->setScreen(new StartMenuScreen());
+		ScreenFactory::openStartMenu(context);
 	}
 }
 
 bool SelectWorldScreen::handleBackEvent(bool /*isDown*/) {
 	if (!context) return false;
-	context->setScreen(new StartMenuScreen());
+	ScreenFactory::openStartMenu(context);
 	return true;
 }

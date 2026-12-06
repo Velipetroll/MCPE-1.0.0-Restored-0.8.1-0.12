@@ -1,5 +1,6 @@
 #include "WorldPersistence.h"
 #include "GuiContext.h"
+#include "nbt/ListTag.h"
 #include "world/attribute/AttributeInstance.h"
 #include "world/crafting/CraftingRecipes.h"
 #include "world/entity/player/Player.h"
@@ -25,6 +26,30 @@ Json::Value serializeItem(const ItemInstance& item) {
 	obj["id"] = item.getId();
 	obj["aux"] = static_cast<int>(item.getAuxValue());
 	obj["count"] = static_cast<int>(item.getStackSize());
+	if (const auto& ud = item.getUserData()) {
+		if (ud->contains(ItemInstance::TAG_ENCHANTS, Tag::Type::List)) {
+			if (const ListTag* enchList = ud->getList(ItemInstance::TAG_ENCHANTS)) {
+				Json::Value arr(Json::arrayValue);
+				for (int i = 0; i < enchList->size(); ++i) {
+					const CompoundTag* et = static_cast<const CompoundTag*>(enchList->get(i));
+					if (et && et->getId() == Tag::Type::Compound) {
+						Json::Value eobj(Json::objectValue);
+						eobj["id"] = static_cast<int>(et->getShort("id"));
+						eobj["lvl"] = static_cast<int>(et->getShort("lvl"));
+						arr.append(eobj);
+					}
+				}
+				if (!arr.empty()) obj["ench"] = arr;
+			}
+		}
+		if (item.hasCustomHoverName()) {
+			obj["customName"] = item.getCustomName();
+		}
+		int repairCost = item.getBaseRepairCost();
+		if (repairCost > 0) {
+			obj["repairCost"] = repairCost;
+		}
+	}
 	return obj;
 }
 
@@ -36,6 +61,29 @@ ItemInstance deserializeItem(const Json::Value& obj) {
 	if (id <= 0 || count <= 0) return ItemInstance();
 	ItemInstance inst(id, count, aux);
 	if (inst.isNull() || !inst.isValid()) return ItemInstance();
+	if (obj.isMember("ench") && obj["ench"].isArray()) {
+		auto ud = make_unique<CompoundTag>("tag");
+		auto enchList = make_unique<ListTag>(ItemInstance::TAG_ENCHANTS);
+		for (const auto& eobj : obj["ench"]) {
+			if (!eobj.isObject()) continue;
+			auto et = make_unique<CompoundTag>();
+			et->putShort("id", static_cast<short>(eobj.get("id", 0).asInt()));
+			et->putShort("lvl", static_cast<short>(eobj.get("lvl", 1).asInt()));
+			enchList->add(std::move(et));
+		}
+		if (enchList->size() > 0) {
+			ud->put(ItemInstance::TAG_ENCHANTS, std::move(enchList));
+			inst.setUserData(std::move(ud));
+		}
+	}
+	if (obj.isMember("customName") && obj["customName"].isString()) {
+		std::string cname = obj["customName"].asString();
+		if (!cname.empty()) inst.setCustomName(cname);
+	}
+	if (obj.isMember("repairCost") && obj["repairCost"].isInt()) {
+		int rc = obj["repairCost"].asInt();
+		if (rc > 0) inst.setRepairCost(rc);
+	}
 	return inst;
 }
 
@@ -170,6 +218,7 @@ bool loadWorldMetadata(const std::string& worldDir, WorldMetadata& outMeta) {
 		outMeta.playerZ = player.get("z", 0.5f).asFloat();
 		outMeta.playerYaw = player.get("yaw", 0.0).asDouble();
 		outMeta.playerPitch = player.get("pitch", 0.0).asDouble();
+		outMeta.playerDimension = player.get("dimension", 0).asInt();
 	}
 
 	for (auto& s : outMeta.inventorySlots) s.setNull();
@@ -271,6 +320,7 @@ bool saveWorldMetadata(const std::string& worldDir, const WorldMetadata& meta) {
 	player["z"] = meta.playerZ;
 	player["yaw"] = meta.playerYaw;
 	player["pitch"] = meta.playerPitch;
+	player["dimension"] = meta.playerDimension;
 	root["player"] = player;
 
 	if (meta.hasInventory) {
@@ -389,6 +439,7 @@ void applyMetadataToContext(const WorldMetadata& meta, GuiContext& ctx) {
 	ctx.playerZ = meta.playerZ;
 	ctx.playerYaw = meta.playerYaw;
 	ctx.playerPitch = meta.playerPitch;
+	ctx.playerDimension = meta.playerDimension;
 
 	for (auto& s : ctx.inventorySlots) s.setNull();
 	for (auto& a : ctx.armorSlots) a.setNull();
@@ -428,6 +479,7 @@ void captureMetadataFromContext(const GuiContext& ctx, WorldMetadata& outMeta) {
 	outMeta.playerZ = ctx.playerZ;
 	outMeta.playerYaw = ctx.playerYaw;
 	outMeta.playerPitch = ctx.playerPitch;
+	outMeta.playerDimension = ctx.playerDimension;
 
 	outMeta.hasInventory = ctx.inventoryInitialized;
 	outMeta.inventorySlots = ctx.inventorySlots;

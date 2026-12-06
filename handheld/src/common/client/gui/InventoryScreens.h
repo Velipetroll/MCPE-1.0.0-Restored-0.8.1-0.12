@@ -251,6 +251,93 @@ class ChestScreen : public Screen {
 public:
 	explicit ChestScreen(bool isDouble = false);
 	ChestScreen(const BlockCoordKey& primaryPos, bool isDouble, const BlockCoordKey& secondaryPos = BlockCoordKey{});
+	ChestScreen(const BlockCoordKey& storagePos, const BlockCoordKey& visualPos);
+	~ChestScreen() override;
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void mouseClicked(int x, int y, int button) override;
+	void mouseReleased(int x, int y, int button) override;
+	void mouseScrolled(double yoffset) override;
+	void buttonClicked(Button* button) override;
+	void keyPressed(int key) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	void closeScreen();
+	void setChestOpenState(bool opening);
+	BlockCoordKey mPrimaryPos{};
+	BlockCoordKey mSecondaryPos{};
+	BlockCoordKey mVisualPos{};
+	bool mHasVisualPos = false;
+	bool mOpenNotified = false;
+	bool mIsDouble = false;
+	ItemInstance mCarriedItem;
+	Button* mCloseButton = nullptr;
+	int mInvScrollY = 0;
+	int mChestScrollY = 0;
+	int mDragPane = 0; // 0=none, 1=inv, 2=chest
+	bool mDidDrag = false;
+	int mLastDragY = 0;
+	int mPressStartY = 0;
+	int mLastMouseX = 0;
+};
+
+class SignBlockEntity;
+class Container;
+
+class TextEditScreen : public Screen {
+public:
+	TextEditScreen() = default;
+	explicit TextEditScreen(SignBlockEntity* sign);
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void buttonClicked(Button* button) override;
+	void mouseClicked(int x, int y, int button) override;
+	void keyPressed(int key) override;
+	void charTyped(unsigned int codepoint) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	SignBlockEntity* mSign = nullptr;
+	std::string mLines[4];
+	int mActiveLine = 0;
+	Button* mDoneButton = nullptr;
+};
+
+class ContainerBlockEntityScreen : public Screen {
+public:
+	ContainerBlockEntityScreen(const BlockCoordKey& pos, const std::string& title, int cols, int rows, Container* directContainer = nullptr);
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void mouseClicked(int x, int y, int button) override;
+	void buttonClicked(Button* button) override;
+	void keyPressed(int key) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	Container* resolveContainer() const;
+	void closeScreen();
+	BlockCoordKey mPos{};
+	std::string mTitle;
+	int mCols = 3;
+	int mRows = 3;
+	Container* mDirectContainer = nullptr;
+	ItemInstance mCarriedItem;
+	Button* mCloseButton = nullptr;
+};
+
+class BrewingStandScreen : public Screen {
+public:
+	explicit BrewingStandScreen(const BlockCoordKey& pos);
 	void init() override;
 	void setupPositions() override;
 	void render(int mouseX, int mouseY, float partialTicks) override;
@@ -263,34 +350,111 @@ public:
 
 private:
 	void closeScreen();
-	BlockCoordKey mPrimaryPos{};
-	BlockCoordKey mSecondaryPos{};
-	bool mIsDouble = false;
+	BlockCoordKey mPos{};
 	ItemInstance mCarriedItem;
 	Button* mCloseButton = nullptr;
 };
 
-void tickFurnaces(GuiContext& ctx, float dt);
-
-class SignBlockEntity;
-
-class TextEditScreen : public Screen {
+class AnvilScreen : public Screen {
 public:
-	TextEditScreen() = default;
-	explicit TextEditScreen(SignBlockEntity* sign);
+	explicit AnvilScreen(const BlockCoordKey& pos);
 	void init() override;
 	void setupPositions() override;
 	void render(int mouseX, int mouseY, float partialTicks) override;
-	void buttonClicked(Button* button) override;
 	void mouseClicked(int x, int y, int button) override;
+	void buttonClicked(Button* button) override;
+	void keyPressed(int key) override;
+	void charTyped(unsigned int codepoint) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	void updateRepairOutput();
+	void closeScreen();
+	BlockCoordKey mPos{};
+	ItemInstance mInputA;
+	ItemInstance mInputB;
+	ItemInstance mOutput;
+	ItemInstance mCarriedItem;
+	std::string mRenameText;
+	bool mNameFocused = false;
+	int mLevelCost = 0;
+	int mMaterialCost = 0;
+	bool mTooExpensive = false;
+	Button* mCloseButton = nullptr;
+};
+
+class EnchantingScreen : public Screen {
+public:
+	explicit EnchantingScreen(const BlockCoordKey& pos);
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void mouseClicked(int x, int y, int button) override;
+	void buttonClicked(Button* button) override;
 	void keyPressed(int key) override;
 	bool handleBackEvent(bool isDown = false) override;
 	bool renderGameBehind() const override { return true; }
 	bool isPauseScreen() const override { return false; }
 
 private:
-	SignBlockEntity* mSign = nullptr;
-	std::string mLines[4];
-	int mActiveLine = 0;
+	void refreshOffers();
+	int countBookshelves() const;
+	void closeScreen();
+	BlockCoordKey mPos{};
+	ItemInstance mItemSlot;
+	ItemInstance mLapisSlot;
+	ItemInstance mCarriedItem;
+	int mCosts[3]{};
+	int mOffers[3]{};
+	int mOfferLvls[3]{};
+	std::string mOfferNames[3];
+	std::vector<std::pair<int, int>> mOfferEnchants[3];
+	std::string mOfferRunes[3];
+	Button* mCloseButton = nullptr;
+};
+
+class BeaconScreen : public Screen {
+public:
+	explicit BeaconScreen(const BlockCoordKey& pos);
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void mouseClicked(int x, int y, int button) override;
+	void buttonClicked(Button* button) override;
+	void keyPressed(int key) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	void closeScreen();
+	BlockCoordKey mPos{};
+	int mSelectedPrimary = 0;
+	int mSelectedSecondary = 0;
+	ItemInstance mCarriedItem;
+	Button* mCloseButton = nullptr;
 	Button* mDoneButton = nullptr;
+	Button* mCancelButton = nullptr;
+};
+
+class ChalkboardScreen : public Screen {
+public:
+	explicit ChalkboardScreen(const BlockCoordKey& pos);
+	void init() override;
+	void setupPositions() override;
+	void render(int mouseX, int mouseY, float partialTicks) override;
+	void buttonClicked(Button* button) override;
+	void keyPressed(int key) override;
+	void charTyped(unsigned int codepoint) override;
+	bool handleBackEvent(bool isDown = false) override;
+	bool renderGameBehind() const override { return true; }
+	bool isPauseScreen() const override { return false; }
+
+private:
+	BlockCoordKey mPos{};
+	std::string mText;
+	Button* mOkButton = nullptr;
+	Button* mCloseButton = nullptr;
 };

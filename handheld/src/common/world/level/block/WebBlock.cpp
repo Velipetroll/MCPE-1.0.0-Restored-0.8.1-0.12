@@ -20,15 +20,15 @@ WebBlock::WebBlock(const std::string& nameId, int id)
 }
 
 void WebBlock::entityInside(BlockSource& region, const BlockPos& pos, Entity& entity) const {
-// 	if (entity.getEntityTypeId() == EntityType::Player) {
-// 		Player& player = static_cast<Player&>(entity);
-// 
-// 		if (player.mAbilities.mInstabuild && player.mAbilities.mFlying) {
-// 			return;
-// 		}
-// 	}
-// 
-// 	entity.makeStuckInWeb();
+	if (entity.getEntityTypeId() == EntityType::Player) {
+		Player& player = static_cast<Player&>(entity);
+
+		if (player.mAbilities.mInstabuild && player.mAbilities.mFlying) {
+			return;
+		}
+	}
+
+	entity.makeStuckInWeb();
 }
 
 const AABB& WebBlock::getAABB(BlockSource& region, const BlockPos& pos, AABB& bufferValue, int optionalData, bool isClipping, int clipData) const {

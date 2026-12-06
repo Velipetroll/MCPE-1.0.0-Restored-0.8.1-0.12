@@ -11,7 +11,7 @@
 #include "EntityUniqueID.h"
 #include "world/level/biome/BiomeSource.h"
 //#include "world/level/Spawner.h"
-//#include "world/level/MobSpawnInfo.h"
+#include "world/level/MobSpawnInfo.h"
 #include "world/level/LightLayer.h"
 
 class Level;
@@ -22,7 +22,7 @@ class BlockSource;
 class Weather;
 class Seasons;
 // class MoveEntityPacketData;
-// class CircuitSystem;
+class CircuitSystem;
 // class Packet;
 class Vec3;
 class Color;
@@ -102,7 +102,7 @@ public:
 	ChunkSource& getChunkSource() const;
 	BlockSource& getBlockSourceDEPRECATEDUSEPLAYERREGIONINSTEAD() const;
 	Weather& getWeather() const;
-// 	CircuitSystem& getCircuitSystem();
+	CircuitSystem& getCircuitSystem();
 
 	EntityMap& getEntityIdMap();
 	const EntityMap& getEntityIdMapConst() const;
@@ -178,8 +178,8 @@ protected:
 
 	LightLayer mSkyLightLayer;
 
-	//float mMobsPerChunkSurface[MobSpawnInfo::MOBCATEGORY_COUNT];
-	//float mMobsPerChunkUnderground[MobSpawnInfo::MOBCATEGORY_COUNT];
+	float mMobsPerChunkSurface[MobSpawnInfo::MOBCATEGORY_COUNT];
+	float mMobsPerChunkUnderground[MobSpawnInfo::MOBCATEGORY_COUNT];
 
 private:
 
@@ -195,7 +195,7 @@ private:
 	std::unique_ptr<ChunkSource> mChunkSource;
 	std::unique_ptr<Weather> mWeather;
 	std::unique_ptr<Seasons> mSeasons;
-// 	Unique<CircuitSystem> mCircuitSystem;
+	Unique<CircuitSystem> mCircuitSystem;
 	const int CIRCUIT_TICK_RATE = 2;
 	int mCircuitSystemTickRate = CIRCUIT_TICK_RATE;
 	EntityMap mEntityIdLookup;

@@ -67,6 +67,14 @@ namespace mce
 			LoadRenderMaterialFile(materialPath);
 		}
 
+		if (materials.find("portal_base") != materials.end() &&
+			materials.find("portal_base_fog") == materials.end())
+		{
+			Json::Value fogRoot(Json::objectValue);
+			fogRoot["defines"].append("FOG");
+			materials["portal_base_fog"] = new RenderMaterial(fogRoot, "portal_base");
+		}
+
 		for (auto& [k, m] : materials)
 		{
 			if(m->parentName != "")

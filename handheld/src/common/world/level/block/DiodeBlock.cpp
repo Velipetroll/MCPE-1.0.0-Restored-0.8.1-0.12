@@ -10,13 +10,13 @@
 #include "world/level/dimension/Dimension.h"
 #include "world/level/material/Material.h"
 #include "world/entity/Mob.h"
-// #include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 #include "world/Facing.h"
 #include "world/Direction.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/CapacitorComponent.h"
-// #include "world/redstone/circuit/components/RepeaterCapacitor.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/CapacitorComponent.h"
+#include "world/redstone/circuit/components/RepeaterCapacitor.h"
 
 bool DiodeBlock::isDiode(const Block& block) {
 	return static_cast<const DiodeBlock*>(Block::mUnpoweredRepeater)->isSameDiode(block) || 
@@ -51,20 +51,26 @@ void DiodeBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int 
 
 		DataID data = region.getData(pos);
 		BlockID current = region.getBlockID(pos);
-// 		auto &circuit = region.getDimension().getCircuitSystem();
+		auto &circuit = region.getDimension().getCircuitSystem();
 		//Minecraft will change, but we don't want our graph to change during this time
-// 		circuit.lockGraph(true);
+		circuit.lockGraph(true);
 		if (strength == 0) {
 			if (current != getOffBlock()->mID) {
 				region.setBlockAndData(pos, getOffBlock()->mID, data, UPDATE_ALL);
+			} else if (isSameDiode(*Block::mUnpoweredRepeater)) {
+				FullBlock fb(current, data);
+				region.fireBlockChanged(pos, fb, fb, UPDATE_CLIENTS, nullptr);
 			}
 		} else {
 			if (current != getOnBlock()->mID) {
 				region.setBlockAndData(pos, getOnBlock()->mID, data, UPDATE_ALL);
+			} else if (isSameDiode(*Block::mUnpoweredRepeater)) {
+				FullBlock fb(current, data);
+				region.fireBlockChanged(pos, fb, fb, UPDATE_CLIENTS, nullptr);
 			}
 		}
 		//Ok, let others change now
-// 		circuit.lockGraph(false);
+		circuit.lockGraph(false);
 	}
 }
 
@@ -148,39 +154,39 @@ bool DiodeBlock::shouldTurnOn(BlockSource& region, const BlockPos& pos, int data
 }
 
 void DiodeBlock::checkTickOnNeighbor(BlockSource& region, const BlockPos& pos, BlockID blockID) const {
-// 	int data = region.getData(pos);
-// 	if (!isLocked(region, pos, data)) {
-// 		bool sourceOn = shouldTurnOn(region, pos, data);
-// 		if (((mOn && !sourceOn) || (!mOn && sourceOn)) && !region.getTickQueue(pos)->isBlockToBeTickedAt(pos, mID)) {
-// 			int priority = -1;
-// 
-// 			//	If the block in front is a repeater, we prioritize this update.
-// 			if (shouldPrioritize(region, pos, data)) {
-// 				priority = -3;
-// 			} else if (mOn) {
-// 				priority = -2;
-// 			}
-// 
-// 			region.getTickQueue(pos)->add(region, pos, blockID, priority);
-// 		}
-// 	}
+	int data = region.getData(pos);
+	if (!isLocked(region, pos, data)) {
+		bool sourceOn = shouldTurnOn(region, pos, data);
+		if (auto* tq = region.getTickQueue(pos)) {
+			if (((mOn && !sourceOn) || (!mOn && sourceOn)) && !tq->isBlockToBeTickedAt(pos, mID)) {
+				int priority = -1;
+
+				//	If the block in front is a repeater, we prioritize this update.
+				if (shouldPrioritize(region, pos, data)) {
+					priority = -3;
+				} else if (mOn) {
+					priority = -2;
+				}
+
+				tq->add(region, pos, blockID, priority);
+			}
+		}
+	}
 }
 
 int DiodeBlock::getInputSignal(BlockSource& region, const BlockPos& pos, int data) const {
-// 	int dir = getBlockState(BlockState::Direction).get<int>(data);
-// 
-// 	int xx = pos.x + Direction::STEP_X[dir];
-// 	int zz = pos.z + Direction::STEP_Z[dir];
-// 	BlockPos newPos(xx, pos.y, zz);
-// 	int input = region.getDimension().getCircuitSystem().getStrength(newPos);
-// 
-// 	if (input >= Redstone::SIGNAL_MAX) {
-// 		return input;
-// 	}
-// 
-// 	return std::max(input, (region.getBlockID(newPos) == Block::mRedStoneDust->mID ? region.getData(newPos) : Redstone::SIGNAL_NONE));
+	int dir = getBlockState(BlockState::Direction).get<int>(data);
 
-	return Redstone::SIGNAL_NONE;
+	int xx = pos.x + Direction::STEP_X[dir];
+	int zz = pos.z + Direction::STEP_Z[dir];
+	BlockPos newPos(xx, pos.y, zz);
+	int input = region.getDimension().getCircuitSystem().getStrength(newPos);
+
+	if (input >= Redstone::SIGNAL_MAX) {
+		return input;
+	}
+
+	return std::max(input, (region.getBlockID(newPos) == Block::mRedStoneDust->mID ? region.getData(newPos) : Redstone::SIGNAL_NONE));
 }
 
 bool DiodeBlock::isAlternateInput(const Block& block) const {

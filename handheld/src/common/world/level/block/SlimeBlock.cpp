@@ -19,11 +19,11 @@ SlimeBlock::SlimeBlock(const std::string& nameId, int id, const Material& materi
 }
 
 void SlimeBlock::onFallOn(BlockSource& region, const BlockPos& pos, Entity* entity, float fallDistance) const {
-	if (!entity->isSneaking()) {
+	if (entity && !entity->isSneaking()) {
 		// Reset fall distance to prevent damage
 		entity->mFallDistance = 0;
+		fallDistance = 0.0f;
 	}
-	fallDistance = 0.0f;
 
 	Block::onFallOn(region, pos, entity, fallDistance);
 }

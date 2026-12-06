@@ -2,12 +2,14 @@
 
 #include "GuiElement.h"
 #include "Options.h"
+#include <functional>
 #include <string>
 #include <vector>
 
 class OptionsItem : public GuiElement {
 public:
 	OptionsItem(const std::string& label, GuiElement* control);
+	OptionsItem(std::function<std::string()> dynamicLabel, GuiElement* control);
 	~OptionsItem() override;
 
 	void setupPositions() override;
@@ -18,6 +20,7 @@ public:
 
 private:
 	std::string mLabel;
+	std::function<std::string()> mDynamicLabel;
 	GuiElement* mControl = nullptr;
 };
 
@@ -27,6 +30,7 @@ public:
 	~OptionsGroup() override;
 
 	OptionsGroup* addOptionItem(const std::string& label, GuiElement* control);
+	OptionsGroup* addOptionItem(std::function<std::string()> dynamicLabel, GuiElement* control);
 	void setupPositions() override;
 	void tick(GuiContext* ctx) override;
 	void render(GuiContext* ctx, int mouseX, int mouseY) override;

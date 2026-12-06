@@ -21,9 +21,12 @@ private:
 	void renderCrosshair(int guiW, int guiH);
 	void renderHotbar(int guiW, int guiH, Font* font, GuiContext* ctx);
 	void renderExperienceBar(int guiW, int guiH, Font* font, GuiContext* ctx);
+	void renderHorseJumpBar(int guiW, int guiH, GuiContext* ctx);
 	void renderHearts(int guiW, int guiH, GuiContext* ctx);
+	void renderMountHearts(int guiW, int guiH, GuiContext* ctx);
 	void renderHunger(int guiW, int guiH, GuiContext* ctx);
 	void renderArmor(int guiW, int guiH);
+	void renderMobEffects(int guiW, int guiH, GuiContext* ctx);
 	void renderTouchButtons(int guiW, int guiH, Font* font);
 	void renderChat(int guiW, int guiH, Font* font, GuiContext* ctx);
 };

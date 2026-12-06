@@ -141,6 +141,27 @@ namespace mce
 			}
 		}
 
+		auto parseBlendFactor = [](const std::string& factorName, unsigned int fallback) -> unsigned int {
+			if (factorName == "Zero") return GL_ZERO;
+			if (factorName == "One") return GL_ONE;
+			if (factorName == "SourceColor" || factorName == "SrcColor") return GL_SRC_COLOR;
+			if (factorName == "OneMinusSrcColor" || factorName == "OneMinusSourceColor") return GL_ONE_MINUS_SRC_COLOR;
+			if (factorName == "SourceAlpha" || factorName == "SrcAlpha") return GL_SRC_ALPHA;
+			if (factorName == "OneMinusSrcAlpha" || factorName == "OneMinusSourceAlpha" || factorName == "InvertSrcAlpha") return GL_ONE_MINUS_SRC_ALPHA;
+			if (factorName == "DestAlpha") return GL_DST_ALPHA;
+			if (factorName == "OneMinusDestAlpha") return GL_ONE_MINUS_DST_ALPHA;
+			if (factorName == "DestColor") return GL_DST_COLOR;
+			if (factorName == "OneMinusDestColor") return GL_ONE_MINUS_DST_COLOR;
+			return fallback;
+		};
+		Json::Value bsrc = getNodeValue("blendSrc");
+		if (!bsrc.isNull() && bsrc.isString()) {
+			blendSrc = parseBlendFactor(bsrc.asString(), blendSrc);
+		}
+		Json::Value bdst = getNodeValue("blendDst");
+		if (!bdst.isNull() && bdst.isString()) {
+			blendDst = parseBlendFactor(bdst.asString(), blendDst);
+		}
 	}
 
 	Json::Value RenderMaterial::getNodeValue(const std::string & arg)
@@ -165,7 +186,7 @@ namespace mce
 		if (blending)
 		{
 			glEnable(GL_BLEND);
-			glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+			glBlendFunc(blendSrc, blendDst);
 		}
 		else
 		{

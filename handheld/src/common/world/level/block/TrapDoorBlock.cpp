@@ -12,8 +12,8 @@
 #include "world/level/BlockSource.h"
 #include "world/entity/player/Player.h"
 #include "world/Facing.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/redstone/Redstone.h"
 
 TrapDoorBlock::TrapDoorBlock(const std::string& nameId, int id, const Material& material )
@@ -152,17 +152,17 @@ int TrapDoorBlock::_getDirection(DataID data) const {
 
 void TrapDoorBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 		if (consumer) {
-// 			auto t = region.getBlockAndData(pos);
-// 			bool wasOpen = _isOpen(t.data);
-// 			consumer->setStrength( wasOpen ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
-// 			consumer->setAllowPowerUp(true);
-// 			consumer->setAcceptHalfPulse(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+		if (consumer) {
+			auto t = region.getBlockAndData(pos);
+			bool wasOpen = _isOpen(t.data);
+			consumer->setStrength( wasOpen ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
+			consumer->setAllowPowerUp(true);
+			consumer->setAcceptHalfPulse(true);
+		}
+	}
 }
 
 void TrapDoorBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {

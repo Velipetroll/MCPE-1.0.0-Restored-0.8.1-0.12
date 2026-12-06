@@ -24,6 +24,7 @@
 #include "world/level/dimension/Dimension.h"
 #include "world/level/Seasons.h"
 #include "world/level/FoliageColor.h"
+#include "world/redstone/circuit/CircuitSystem.h"
 
 //TODO move this to another serializer/deserializer class?
 #include "nbt/NbtIo.h"
@@ -327,7 +328,7 @@ void LevelChunk::_placeCallbacks(const ChunkBlockPos& pos, BlockID old, BlockID 
 			if (current && !mLevel.isClientSide()) {
 				currentSource->setPlaceChunkPos(mPosition);
 				Block::mBlocks[current]->onPlace(*currentSource, block);
-// 				mDimension.getCircuitSystem().invalidatePos(block);
+				mDimension.getCircuitSystem().invalidatePos(block);
 			}
 		}
 	}

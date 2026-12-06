@@ -13,6 +13,7 @@
 #include "world/level/BlockSource.h"
 #include "world/level/Level.h"
 #include "world/level/block/Block.h"
+#include "world/level/block/LevelEvent.h"
 #include "world/level/material/Material.h"
 
 ChorusFruit::ChorusFruit(const std::string& nameId, short id)
@@ -21,7 +22,18 @@ ChorusFruit::ChorusFruit(const std::string& nameId, short id)
 	setMaxUseDuration(32);
 }
 
+CooldownType ChorusFruit::getCooldownType() const {
+	return CooldownType::ChorusFruit;
+}
+
+int ChorusFruit::getCooldownTime() const {
+	return 20;
+}
+
 ItemInstance& ChorusFruit::use(ItemInstance& instance, Player& player) {
+	if (player.isItemInCooldown(getCooldownType())) {
+		return instance;
+	}
 	player.startUsingItem(instance, instance.getMaxUseDuration());
 	return instance;
 }
@@ -33,6 +45,7 @@ void ChorusFruit::useTimeDepleted(ItemInstance* inoutInstance, Level* level, Pla
 
 	player->eat(4, FoodConstants::FOOD_SATURATION_LOW);
 	player->useItem(*inoutInstance);
+	inoutInstance->startCoolDown(player);
 
 	if (!level->isClientSide()) {
 		Random& rng = level->getRandom();
@@ -61,7 +74,10 @@ void ChorusFruit::useTimeDepleted(ItemInstance* inoutInstance, Level* level, Pla
 			const Material& headMat = region.getMaterial(BlockPos(bx, by + 1, bz));
 			if (!feetMat.getBlocksMotion() && !feetMat.isLiquid() &&
 			    !headMat.getBlocksMotion() && !headMat.isLiquid()) {
-				player->teleportTo(Vec3(static_cast<float>(bx) + 0.5f, static_cast<float>(by) + player->mHeightOffset, static_cast<float>(bz) + 0.5f));
+				const Vec3 destPos(static_cast<float>(bx) + 0.5f, static_cast<float>(by) + player->mHeightOffset, static_cast<float>(bz) + 0.5f);
+				level->broadcastLevelEvent(LevelEvent::SoundEndermanTeleport, orig, 0);
+				player->teleportTo(destPos);
+				level->broadcastLevelEvent(LevelEvent::SoundEndermanTeleport, destPos, 0);
 				break;
 			}
 		}

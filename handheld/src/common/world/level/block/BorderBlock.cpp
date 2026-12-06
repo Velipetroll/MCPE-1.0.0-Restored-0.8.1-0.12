@@ -16,7 +16,7 @@
 #ifdef TAC_COMPILE
 #include "client/renderer/texture/TextureAtlasItem.h"
 #endif
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/Container.h"
 #include "world/level/BlockSource.h"
 

@@ -2,7 +2,7 @@
 
 #include "PistonArmBlock.h"
 #include "world/level/block/PistonBlock.h"
-// #include "world/level/block/entity/PistonBlockEntity.h"
+#include "world/level/block/entity/PistonBlockEntity.h"
 #include "world/level/BlockSource.h"
 #include "world/Facing.h"
 #include "world/level/material/Material.h"
@@ -19,17 +19,17 @@ PistonArmBlock::PistonArmBlock(const std::string& nameId, int id)
 }
 
 void PistonArmBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const BlockPos& neighborPos) const {
-// 	BlockPos pistonBasePos;
-// 	if(!getSecondPart(region, pos, pistonBasePos)) {
-// 		// TODO: if cant find base, we should probably remove the head!
-// 		DEBUG_ASSERT(false, "piston arm without base!");
-// 		return;
-// 	}
-// 
-// 	PistonBlockEntity* pistonArmEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pistonBasePos));
-// 	if(!pistonArmEntity) {
-// 		region.setBlock(pos, Block::mAir->mID, UPDATE_ALL);
-// 	}
+	BlockPos pistonBasePos;
+	if(!getSecondPart(region, pos, pistonBasePos)) {
+		// TODO: if cant find base, we should probably remove the head!
+		DEBUG_ASSERT(false, "piston arm without base!");
+		return;
+	}
+
+	PistonBlockEntity* pistonArmEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pistonBasePos));
+	if(!pistonArmEntity) {
+		region.setBlock(pos, Block::mAir->mID, UPDATE_ALL);
+	}
 }
 
 bool PistonArmBlock::getCollisionShape(AABB& outAABB, BlockSource& region, const BlockPos& pos, Entity* entity) const {
@@ -73,30 +73,30 @@ const AABB gFront[] = {
 };
 
 bool PistonArmBlock::addCollisionShapes(BlockSource& region, const BlockPos& pos, const AABB* intersectTestBox, std::vector<AABB>& inoutBoxes, Entity* entity) const {
-// 	int data = region.getData(pos);
-// 	FacingID pistonFacing = PistonBlock::getFacing(data);
-// 		
-// 	AABB armBaseAabb = gBaseArm[pistonFacing];
-// 	AABB armAabb = gArm[pistonFacing];
-// 	AABB frontAabb = gFront[pistonFacing];
-// 
-// 	// get piston entity
-// 	BlockPos pistonBasePos;
-// 	if(!getSecondPart(region, pos, pistonBasePos)) {
-// 		return false;
-// 	}
-// 
-// 	PistonBlockEntity* pistonArmEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pistonBasePos));
-// 	if(!pistonArmEntity) {
-// 		return false; 
-// 	}
-// 	
-// 	const BlockPos& pistonDir = PistonBlock::getFacingDir(pistonFacing);
-// 	Vec3 progressPos = Vec3(pistonBasePos) + (Vec3(pistonDir) * pistonArmEntity->getProgress(1.0f));
-// 
-// 	Block::addAABB(armBaseAabb.translated(progressPos), intersectTestBox, inoutBoxes);
-// 	Block::addAABB(armAabb.translated(progressPos), intersectTestBox, inoutBoxes);
-// 	Block::addAABB(frontAabb.translated(progressPos), intersectTestBox, inoutBoxes);
+	int data = region.getData(pos);
+	FacingID pistonFacing = PistonBlock::getFacing(data);
+		
+	AABB armBaseAabb = gBaseArm[pistonFacing];
+	AABB armAabb = gArm[pistonFacing];
+	AABB frontAabb = gFront[pistonFacing];
+
+	// get piston entity
+	BlockPos pistonBasePos;
+	if(!getSecondPart(region, pos, pistonBasePos)) {
+		return false;
+	}
+
+	PistonBlockEntity* pistonArmEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pistonBasePos));
+	if(!pistonArmEntity) {
+		return false; 
+	}
+	
+	const BlockPos& pistonDir = PistonBlock::getFacingDir(pistonFacing);
+	Vec3 progressPos = Vec3(pistonBasePos) + (Vec3(pistonDir) * pistonArmEntity->getProgress(1.0f));
+
+	Block::addAABB(armBaseAabb.translated(progressPos), intersectTestBox, inoutBoxes);
+	Block::addAABB(armAabb.translated(progressPos), intersectTestBox, inoutBoxes);
+	Block::addAABB(frontAabb.translated(progressPos), intersectTestBox, inoutBoxes);
 	return true;
 }
 

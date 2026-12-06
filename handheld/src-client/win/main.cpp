@@ -9,6 +9,11 @@
 #include <world/level/chunk/MainChunkSource.h>
 #include "world/level/biome/Biome.h"
 #include "world/level/material/Material.h"
+#include "world/item/alchemy/Potion.h"
+#include "world/item/alchemy/PotionBrewing.h"
+#include "world/level/block/entity/BlockEntity.h"
+#include "world/entity/data/EntityDefinitionRegistry.h"
+#include "world/level/storage/loot/LootTableManager.h"
 #include "util/PerfTimer.h"
 #include "client/renderer/texture/TextureAtlas.h"
 
@@ -827,8 +832,18 @@ TextureData mcperes_loadTexture(const ResourceLocation& resourceLocation)
 		int channels;
 
 		unsigned char* dat = stbi_load((fullpath+".png").c_str(), &desc.mWidth, &desc.mHeight, &channels, 0);//fix
-
-		if(dat == nullptr) dat = stbi_load((fullpath + ".tga").c_str(), &desc.mWidth, &desc.mHeight, &channels, 0);//fix
+		bool usedTga = false;
+		if(dat == nullptr) {
+			dat = stbi_load((fullpath + ".tga").c_str(), &desc.mWidth, &desc.mHeight, &channels, 0);//fix
+			usedTga = (dat != nullptr);
+		}
+		if (dat && channels != 3 && channels != 4) {
+			stbi_image_free(dat);
+			dat = stbi_load((fullpath + (usedTga ? ".tga" : ".png")).c_str(), &desc.mWidth, &desc.mHeight, &channels, 4);
+			if (dat) {
+				channels = 4;
+			}
+		}
 
 		if (dat)
 		{
@@ -928,10 +943,16 @@ int main(int argc, char** argv)
 	Resource::registerLoader(ResourceFileSystem::ServerPackage, make_unique<UserPackageResourceLoader>());
 
 	MobEffect::initEffects();
+	Potion::initPotions();
 	Material::initMaterials();
 	Block::initBlocks();
+	BlockEntity::initBlockEntities();
+	Item::addBlockItems();
 	Item::registerItems();
+	PotionBrewing::initPotionBrewing();
 	Item::initServerData();
+	EntityDefinitionRegistry::getInstance().init();
+	LootTableManager::getInstance().init();
 	Biome::initBiomes();
 
 

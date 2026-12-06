@@ -283,16 +283,16 @@ void LevelData::getTagData(const CompoundTag& tag) {
 		mLightningLevel = tag.getFloat("lightningLevel");
 		mLightningTime = tag.getInt("lightningTime");
 	}
-	if (tag.contains("fixedInventory")) {
-		auto& data = *tag.getCompound("fixedInventory");
-		mLoadedFixedInventory = std::move(*data.clone());
-		loadFixedInventoryData(mLoadedFixedInventory);
-	}
 	else {
 		mRainLevel = 0.0f;
 		mRainTime = 2 * Level::TICKS_PER_DAY;
 		mLightningLevel = 0.0f;
 		mLightningTime = 4 * Level::TICKS_PER_DAY;
+	}
+	if (tag.contains("fixedInventory")) {
+		auto& data = *tag.getCompound("fixedInventory");
+		mLoadedFixedInventory = std::move(*data.clone());
+		loadFixedInventoryData(mLoadedFixedInventory);
 	}
 
 	mIsEduLevel = tag.getBoolean("eduLevel");

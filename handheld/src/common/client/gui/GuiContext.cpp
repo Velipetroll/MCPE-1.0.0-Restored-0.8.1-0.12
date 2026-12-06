@@ -1,8 +1,6 @@
 #include "GuiContext.h"
 #include "Screen.h"
-#include "StartMenuScreen.h"
-#include "PauseScreen.h"
-#include "DeathScreen.h"
+#include "ScreenFactory.h"
 #include "Options.h"
 #include "world/crafting/CraftingRecipes.h"
 #include "world/attribute/AttributeInstance.h"
@@ -83,6 +81,11 @@ void GuiContext::resetSurvivalStats() {
 	invulnerableTime = 0;
 	lastHurt = 0;
 	dmgSpill = 0;
+	playerHasWither = false;
+	playerHasPoison = false;
+	isSleeping = false;
+	sleepEnterRequested = false;
+	sleepCompleteRequested = false;
 }
 
 void GuiContext::syncXpFromPlayer() {
@@ -217,7 +220,7 @@ void GuiContext::startGame() {
 void GuiContext::pauseGame() {
 	if (state == GameState::InGame) {
 		state = GameState::Paused;
-		setScreen(new PauseScreen());
+		ScreenFactory::openPause(this);
 	}
 }
 
@@ -233,7 +236,7 @@ void GuiContext::quitToTitle() {
 		worldSaveAndCloseRequested = true;
 	}
 	state = GameState::StartMenu;
-	setScreen(new StartMenuScreen());
+	ScreenFactory::openStartMenu(this);
 }
 
 void GuiContext::requestQuit() {
@@ -384,7 +387,7 @@ void GuiContext::executeCommand(const std::string& cmdLine) {
 		}
 		health = 0;
 		addChatMessage("Ouch! That looked like it hurt.");
-		setScreen(new DeathScreen());
+		ScreenFactory::openDeath(this);
 	} else if (cmd == "heal") {
 		if (localPlayer) {
 			localPlayer->resetPos(true);

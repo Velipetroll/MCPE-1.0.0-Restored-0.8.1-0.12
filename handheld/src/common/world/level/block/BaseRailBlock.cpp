@@ -12,9 +12,9 @@
 #include "world/level/dimension/Dimension.h"
 #include "world/level/material/Material.h"
 #include "world/Facing.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/BaseRailTransporter.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/BaseRailTransporter.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 const DataID BaseRailBlock::DIR_FLAT_Z(0);
 const DataID BaseRailBlock::DIR_FLAT_X(1);
 
@@ -217,48 +217,48 @@ void BaseRailBlock::Rail::connectTo(Rail& rail) {
 }
 
 void BaseRailBlock::_createCircuitComponent(BlockSource& region, const BlockPos& pos, DataID data) {
+	UNUSED_PARAMETER(data);
+	auto block = region.getBlockAndData(pos);
+	if (block.id == Block::mGoldenRail->mID || block.id == Block::mActivatorRail->mID) {
+		FacingID facingDir = Facing::SOUTH;
+		if (BaseRailBlock::_isFacingWestEast(region, pos)) {
+			facingDir = Facing::WEST;
+		}
 
-// 	auto block = region.getBlockAndData(pos);
-// 	if (block.id == Block::mGoldenRail->mID || block.id == Block::mActivatorRail->mID) {
-// 		FacingID facingDir = Facing::SOUTH;
-// 		if (BaseRailBlock::_isFacingWestEast(region, pos)) {
-// 			facingDir = Facing::WEST;
-// 		}
-// 
-// 		if (!region.getLevel().isClientSide()) {
-// 			auto& circuit = region.getDimension().getCircuitSystem();
-// 			 
-// 			if (circuit.isAvailableAt(pos)) {
-// 				circuit.removeComponents(pos);
-// 			}
-// 
-// 			auto component = circuit.create<BaseRailTransporter>(pos, &region, facingDir);
-// 			if (component) {
-// 				if (block.id == Block::mGoldenRail->mID) {
-// 					component->setType(BaseRailTransporter::RailType::Power);
-// 				}
-// 				else {
-// 					component->setType(BaseRailTransporter::RailType::Activator);
-// 				}
-// 			}
-// 		 
-// 		}
-// 	}
-// 	 
-// 	else {
-// 		const Block* railBlock = Block::mBlocks[block.id];
-// 		if (railBlock && railBlock->getBlockState(BlockState::RailDirection).isInitialized()) {
-// 			auto dir = Block::mBlocks[block.id]->getBlockState(BlockState::RailDirection).get<DataID>(block.data);
-// 			if (dir >= 6) {
-// 				if (!region.getLevel().isClientSide()) {
-// 					auto& circuit = region.getDimension().getCircuitSystem();
-// 					if (circuit.isAvailableAt(pos) == false) {
-// 						circuit.create<ConsumerComponent>(pos, &region);
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+		if (!region.getLevel().isClientSide()) {
+			auto& circuit = region.getDimension().getCircuitSystem();
+			 
+			if (circuit.isAvailableAt(pos)) {
+				circuit.removeComponents(pos);
+			}
+
+			auto component = circuit.create<BaseRailTransporter>(pos, &region, facingDir);
+			if (component) {
+				if (block.id == Block::mGoldenRail->mID) {
+					component->setType(BaseRailTransporter::RailType::Power);
+				}
+				else {
+					component->setType(BaseRailTransporter::RailType::Activator);
+				}
+			}
+		 
+		}
+	}
+	 
+	else {
+		const Block* railBlock = Block::mBlocks[block.id];
+		if (railBlock && railBlock->getBlockState(BlockState::RailDirection).isInitialized()) {
+			auto dir = Block::mBlocks[block.id]->getBlockState(BlockState::RailDirection).get<DataID>(block.data);
+			if (dir >= 6) {
+				if (!region.getLevel().isClientSide()) {
+					auto& circuit = region.getDimension().getCircuitSystem();
+					if (circuit.isAvailableAt(pos) == false) {
+						circuit.create<ConsumerComponent>(pos, &region);
+					}
+				}
+			}
+		}
+	}
 }
 
 
@@ -271,21 +271,21 @@ bool isConnectedToRail(BlockSource &region, const BlockPos &pos)
 
 
 void BaseRailBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
-// 	if (region.getLevel().isClientSide() == false) {
-// 
-// 		//don't change the order the first time
-// 		if (isFirstTime == true) {
-// 			return;
-// 		}
-// 
-//  
-// 		auto& circuit = region.getDimension().getCircuitSystem();
-// 		circuit.lockGraph(true);
-// 		Rail rail(region, pos);
-// 		rail.place(strength != 0, true);
-// 	 
-// 		circuit.lockGraph(false);
-// 	}
+	if (region.getLevel().isClientSide() == false) {
+
+		//don't change the order the first time
+		if (isFirstTime == true) {
+			return;
+		}
+
+ 
+		auto& circuit = region.getDimension().getCircuitSystem();
+		circuit.lockGraph(true);
+		Rail rail(region, pos);
+		rail.place(strength != 0, true);
+	 
+		circuit.lockGraph(false);
+	}
 }
 
 

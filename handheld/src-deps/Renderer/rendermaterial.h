@@ -51,6 +51,8 @@ namespace mce
 			DISABLED,
 		} cullMode = CullMode::NORMAL;
 		unsigned int depthFunc = GL_LESS;
+		unsigned int blendSrc = GL_SRC_ALPHA;
+		unsigned int blendDst = GL_ONE_MINUS_SRC_ALPHA;
 		bool depthWrite = true;
 		bool stencilTest = false;
 		bool stencilWrite = false;

@@ -92,7 +92,8 @@ const Attribute Player::EXPERIENCE = Attribute("minecraft:player.experience", Re
 
 Player::Player(Level& level, GameType playerGameType)
 	: Mob(level)
-	, mPlayerGameType(playerGameType) {
+	, mPlayerGameType(playerGameType)
+	, mCooldowns(enum_cast(CooldownType::Count), 0) {
 	mCategories |= EntityCategory::Player;
 	registerAttributes();
 	resetPlayerLevel();
@@ -549,6 +550,7 @@ float Player::getSpeed() const {
 //}
 //
 void Player::normalTick() {
+	_tickCooldowns();
 	if (isUsingItem()) {
 		tickItemInUse();
 	}
@@ -673,13 +675,13 @@ void Player::normalTick() {
 //	Mob::onBounceStarted(bounceStartPos, block);
 //}
 //
-//void Player::_tickCooldowns() {
-//	for (auto& cooldown : mCooldowns) {
-//		if (cooldown > 0) {
-//			--cooldown;
-//		}
-//	}
-//}
+void Player::_tickCooldowns() {
+	for (auto& cooldown : mCooldowns) {
+		if (cooldown > 0) {
+			--cooldown;
+		}
+	}
+}
 //
 //int32_t Player::getPlayerIndex() const {
 //	return mEntityData.getInt(enum_cast(EntityDataIDs::PLAYER_INDEX));
@@ -2278,7 +2280,9 @@ void Player::setSpeed(float _speed) {
 //}
 
 ItemInstance* Player::getSelectedItem() const {
-// 	return mInventoryProxy->getSelectedItem();
+	if (mSelectedItemOverride && !mSelectedItemOverride->isNull() && mSelectedItemOverride->getStackSize() > 0) {
+		return mSelectedItemOverride;
+	}
 	return nullptr;
 }
 //void Player::openTextEdit(BlockEntity* blockEntity) {
@@ -2859,19 +2863,31 @@ void Player::resetPlayerLevel(void) {
 //	}
 //}
 //
-//void Player::startCooldown(Item* item) {
-//	if (item->getCooldownType() != CooldownType::None) {
-//		mCooldowns[enum_cast(item->getCooldownType())] = item->getCooldownTime();
-//	}
-//}
-//
-//int Player::getItemCooldownLeft(CooldownType type) const {
-//	if (type == CooldownType::None) {
-//		return 0;
-//	}
-//	return mCooldowns[enum_cast(type)];
-//}
-//
-//bool Player::isItemInCooldown(CooldownType type) const {
-//	return getItemCooldownLeft(type) > 0;
-//}
+void Player::startCooldown(Item* item) {
+	if (!item) {
+		return;
+	}
+	startCooldown(item->getCooldownType(), item->getCooldownTime());
+}
+
+void Player::startCooldown(CooldownType type, int ticks) {
+	if (type == CooldownType::None || ticks <= 0) {
+		return;
+	}
+	size_t idx = static_cast<size_t>(enum_cast(type));
+	if (idx < mCooldowns.size()) {
+		mCooldowns[idx] = ticks;
+	}
+}
+
+int Player::getItemCooldownLeft(CooldownType type) const {
+	if (type == CooldownType::None) {
+		return 0;
+	}
+	size_t idx = static_cast<size_t>(enum_cast(type));
+	return (idx < mCooldowns.size()) ? mCooldowns[idx] : 0;
+}
+
+bool Player::isItemInCooldown(CooldownType type) const {
+	return getItemCooldownLeft(type) > 0;
+}

@@ -18,9 +18,9 @@ void InBedScreen::init() {
 
 void InBedScreen::setupPositions() {
 	if (mLeaveBedButton) {
-		mLeaveBedButton->width = width / 3;
+		mLeaveBedButton->width = 128;
 		mLeaveBedButton->height = static_cast<int>(static_cast<float>(height) * 0.15f);
-		mLeaveBedButton->posY = height - static_cast<int>(static_cast<double>(mLeaveBedButton->height) * 1.5);
+		mLeaveBedButton->posY = height - static_cast<int>(static_cast<double>(mLeaveBedButton->height) * 2.0);
 		mLeaveBedButton->posX = width / 2 - mLeaveBedButton->width / 2;
 	}
 }
@@ -37,15 +37,7 @@ void InBedScreen::tick() {
 }
 
 void InBedScreen::render(int mouseX, int mouseY, float partialTicks) {
-	float progress = std::min(1.0f, mSleepTimer / 5.0f);
-	uint32_t alpha = static_cast<uint32_t>(96.0f + progress * 124.0f);
-	uint32_t fadeCol = (alpha << 24) | 0x050814;
-	fillGradient(0, 0, width, height, fadeCol, fadeCol);
-
-	if (font) {
-		drawCenteredString(font, "Sleeping...", width / 2, height / 2 - 20, 0xFFE8E8FF);
-	}
-
+	fill(0, 0, width, height, 0x80000000);
 	Screen::render(mouseX, mouseY, partialTicks);
 }
 

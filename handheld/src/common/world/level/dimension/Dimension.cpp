@@ -34,7 +34,7 @@
 #include "world/level/chunk/LevelChunk.h"
 #include "world/level/GeneratorType.h"
 #include "world/level/storage/SavedDataStorage.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/CircuitSystem.h"
 
 // #include "network/packet/MoveEntityPacket.h"
 // #include "network/packet/SetEntityMotionPacket.h"
@@ -60,7 +60,7 @@ Dimension::Dimension(Level& level, DimensionId dimId, Height height) : SavedData
 	, mId(dimId)
 	, mSkyDarken(Brightness::MIN)
 	, mLevel(level)
-// 	, mCircuitSystem(make_unique<CircuitSystem>())
+	, mCircuitSystem(make_unique<CircuitSystem>())
 	, mHeight(height)
  	, mSkyLightLayer(0, Brightness::MAX) 
 {
@@ -75,18 +75,18 @@ Dimension::Dimension(Level& level, DimensionId dimId, Height height) : SavedData
 	mWeather = make_unique<Weather>(*this);
 	mSeasons = make_unique<Seasons>(*this);
 
-	//memset(mMobsPerChunkSurface, 0, sizeof(mMobsPerChunkSurface));
-	//memset(mMobsPerChunkUnderground, 0, sizeof(mMobsPerChunkUnderground));
+	memset(mMobsPerChunkSurface, 0, sizeof(mMobsPerChunkSurface));
+	memset(mMobsPerChunkUnderground, 0, sizeof(mMobsPerChunkUnderground));
 
-	//mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Animal)] = 10;
-	//mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::WaterAnimal)] = 3;
-	//mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Monster)] = 20;
-	//mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Ambient)] = 0;
+	mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Animal)] = 10.0f;
+	mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::WaterAnimal)] = 3.0f;
+	mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Monster)] = 20.0f;
+	mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Ambient)] = 0.0f;
 
-	//mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Animal)] = 0;
-	//mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::WaterAnimal)] = 0;
-	//mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Monster)] = 30;
-	//mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Ambient)] = 9;
+	mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Animal)] = 0.0f;
+	mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::WaterAnimal)] = 0.0f;
+	mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Monster)] = 30.0f;
+	mMobsPerChunkUnderground[MobSpawnInfo::categoryID(EntityType::Ambient)] = 9.0f;
 
 	setDirty();
 }
@@ -166,15 +166,17 @@ void Dimension::removeWither(const EntityUniqueID& id) {
 }
 
 float Dimension::getPopCap(int catID, bool surface) const {
-// 	auto map = surface ? mMobsPerChunkSurface : mMobsPerChunkUnderground;
-// 	return map[catID];
-	return 0.0f;
+	if (catID < 0 || catID >= MobSpawnInfo::MOBCATEGORY_COUNT) {
+		return 0.0f;
+	}
+	auto map = surface ? mMobsPerChunkSurface : mMobsPerChunkUnderground;
+	return map[catID];
 }
 
 void Dimension::tickRedstone() {
 	//tick the circuit system with a valid region
 	if (mCircuitSystemTickRate >= CIRCUIT_TICK_RATE) {
-// 		mCircuitSystem->evaluate();
+		mCircuitSystem->evaluate();
 		mCircuitSystemTickRate = 0;
 	}
 	mCircuitSystemTickRate++;
@@ -532,9 +534,9 @@ Weather& Dimension::getWeather() const {
 	return *(mWeather.get());
 }
 
-// CircuitSystem& Dimension::getCircuitSystem() {
-// 	return *mCircuitSystem.get();
-// }
+CircuitSystem& Dimension::getCircuitSystem() {
+	return *mCircuitSystem.get();
+}
 
 EntityMap& Dimension::getEntityIdMap() {
 	return mEntityIdLookup;

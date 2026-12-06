@@ -7,14 +7,25 @@
 #include "world/level/block/DetectorRailBlock.h"
 #include "world/level/Level.h"
 #include "world/level/BlockSource.h"
-// #include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 #include "world/Container.h"
 #include "world/entity/Entity.h"
 // #include "world/entity/components/ContainerComponent.h"
+
+DetectorRailBlock::MinecartPresenceCallback DetectorRailBlock::sMinecartPresenceCb;
+DetectorRailBlock::MinecartComparatorCallback DetectorRailBlock::sMinecartComparatorCb;
+
+void DetectorRailBlock::setMinecartPresenceCallback(MinecartPresenceCallback cb) {
+	sMinecartPresenceCb = std::move(cb);
+}
+
+void DetectorRailBlock::setMinecartComparatorCallback(MinecartComparatorCallback cb) {
+	sMinecartComparatorCb = std::move(cb);
+}
 
 DetectorRailBlock::DetectorRailBlock(const std::string& nameId, int id) 
 	: BaseRailBlock(nameId, id, true) {
@@ -64,28 +75,36 @@ bool DetectorRailBlock::hasComparatorSignal() const {
 }
 
 int DetectorRailBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	const EntityList& entityList = region.getEntities(EntityType::Minecart, getSearchBB(pos));
-// 	for (auto& entity : entityList) {
-// 		auto container = entity->getContainerComponent();
-// 		if (container != nullptr) {
-// 			return container->mContainer->getRedstoneSignalFromContainer();
-// 		}
-// 	}
+	UNUSED_PARAMETER(dir, data);
+	if (sMinecartComparatorCb) {
+		return sMinecartComparatorCb(region, pos, getSearchBB(pos));
+	}
 
 	return Redstone::SIGNAL_NONE;
 }
 
+void DetectorRailBlock::updatePressedFromMinecarts(BlockSource& region, const BlockPos& pos) const {
+	if (!region.getLevel().isClientSide()) {
+		checkPressed(region, pos, region.getData(pos));
+	}
+}
+
 void DetectorRailBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
-// 		if (producer) {
-// 			int data = region.getData(pos);
-// 			if (Block::mDetectorRail->getBlockState(BlockState::RailDataBit).get<int>(data) != 0) {
-// 				producer->setStrength(Redstone::SIGNAL_MAX);
-// 			}
-// 			producer->allowAttachments(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
+		if (producer) {
+			int data = region.getData(pos);
+			if (Block::mDetectorRail->getBlockState(BlockState::RailDataBit).get<int>(data) != 0) {
+				producer->setStrength(Redstone::SIGNAL_MAX);
+			}
+			producer->allowAttachments(true);
+		}
+	}
+}
+
+void DetectorRailBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
+	BaseRailBlock::onPlace(region, pos);
+	onLoaded(region, pos);
 }
 
 void DetectorRailBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
@@ -93,8 +112,14 @@ void DetectorRailBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& po
 }
 
 void DetectorRailBlock::checkPressed(BlockSource& region, const BlockPos& pos, int state) const {
-	EntityList entities = region.getEntities(EntityType::Minecart, getSearchBB(pos));
-	bool shouldBePressed = !entities.empty();
+	const AABB bb = getSearchBB(pos);
+	bool shouldBePressed = false;
+	if (sMinecartPresenceCb) {
+		shouldBePressed = sMinecartPresenceCb(region, pos, bb);
+	} else {
+		EntityList entities = region.getEntities(EntityType::Minecart, bb);
+		shouldBePressed = !entities.empty();
+	}
 
 	handlePressed(region, pos, state, shouldBePressed);
 }
@@ -113,15 +138,17 @@ void DetectorRailBlock::handlePressed(BlockSource& region, const BlockPos& pos, 
 		region.setBlockAndData(pos, mID,data, Block::UPDATE_ALL);
 	}
 
-// 	if (shouldBePressed) {
-// 		region.getTickQueue(pos)->add(region, pos, mID, getTickDelay());
-// 	}
-// 
-// 	if (shouldBePressed != wasPressed) {
-// 		if (!region.getLevel().isClientSide()) {
-// 			region.getDimension().getCircuitSystem().setStrength(pos, shouldBePressed ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
-// 		}
-// 	}
+	if (shouldBePressed) {
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->add(region, pos, mID, getTickDelay());
+		}
+	}
+
+	if (shouldBePressed != wasPressed) {
+		if (!region.getLevel().isClientSide()) {
+			region.getDimension().getCircuitSystem().setStrength(pos, shouldBePressed ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_NONE);
+		}
+	}
 }
 
 AABB DetectorRailBlock::getSearchBB(BlockPos pos) const {

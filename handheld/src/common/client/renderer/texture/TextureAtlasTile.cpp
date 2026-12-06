@@ -59,7 +59,12 @@ uint32_t TextureAtlasTile::getActualWidth() const {
 }
 
 uint32_t TextureAtlasTile::getActualHeight() const {
-	return std::max((uint32_t)mTextureData->getImageDescription().mHeight, TextureAtlas::MIN_TILE_SIDE);
+	uint32_t w = static_cast<uint32_t>(mTextureData->getImageDescription().mWidth);
+	uint32_t h = static_cast<uint32_t>(mTextureData->getImageDescription().mHeight);
+	if (h > w) {
+		h = w;
+	}
+	return std::max(h, TextureAtlas::MIN_TILE_SIDE);
 }
 
 uint32_t TextureAtlasTile::getWidth() const {
@@ -67,7 +72,12 @@ uint32_t TextureAtlasTile::getWidth() const {
 }
 
 uint32_t TextureAtlasTile::getHeight() const {
-	return std::max((uint32_t)mTextureData->getImageDescription().mHeight * (quad ? 2 : 1), TextureAtlas::MIN_TILE_SIDE);
+	uint32_t w = static_cast<uint32_t>(mTextureData->getImageDescription().mWidth);
+	uint32_t h = static_cast<uint32_t>(mTextureData->getImageDescription().mHeight);
+	if (h > w) {
+		h = w;
+	}
+	return std::max(h * (quad ? 2 : 1), TextureAtlas::MIN_TILE_SIDE);
 }
 
 uint32_t TextureAtlasTile::getArea() const {

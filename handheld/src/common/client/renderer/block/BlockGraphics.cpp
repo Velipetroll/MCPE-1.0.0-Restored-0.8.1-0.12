@@ -570,7 +570,7 @@ void BlockGraphics::initBlocks() {
 	registerBlockGraphics(json, "seaLantern");
 
 	//registerBlockGraphics(json, "structure_block");
-	//registerBlockGraphics(json, "structure_void");
+	registerBlockGraphics(json, "structure_void");
 
 	//
 	// Special blocks for Pocket Edition is placed at high IDs
@@ -606,7 +606,8 @@ void BlockGraphics::initBlocks() {
             missingBlock = true;
             // NOTE (venvious): Using [i] as the name because having an empty name is not allowed
             // (Also having the same name is not allowed either)
-            registerBlockGraphics(json, Util::toString(i));
+            const std::string fallbackName = (Block::mBlocks[i] != nullptr) ? Block::mBlocks[i]->getRawNameId() : Util::toString(i);
+            registerBlockGraphics(json, fallbackName);
         }
         else {
             for(int j=0; j<6 && !missingBlock; ++j) {

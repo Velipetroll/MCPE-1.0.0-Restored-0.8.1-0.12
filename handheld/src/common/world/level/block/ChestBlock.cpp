@@ -6,7 +6,7 @@
 
 #include "world/level/block/ChestBlock.h"
 #include "world/level/block/entity/BlockEntity.h"
-// #include "world/level/block/entity/ChestBlockEntity.h"
+#include "world/level/block/entity/ChestBlockEntity.h"
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/level/material/Material.h"
@@ -17,8 +17,8 @@
 #include "world/item/Item.h"
 #include "world/redstone/Redstone.h"
 #include "Core/Debug/Log.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 // #include "world/level/Spawner.h"
 
 ChestBlock::ChestBlock(const std::string& nameId, int id, ChestBlock::ChestType type, MaterialType materialType)
@@ -59,17 +59,15 @@ int ChestBlock::getPlacementDataValue(Entity& by, const BlockPos& pos, FacingID 
 }
 
 void ChestBlock::updateSignalStrength(BlockSource& region, const BlockPos& pos, int strength) const {
-// 	if (!region.getLevel().isClientSide() && mType == TYPE_TRAP) {
-// 		strength = Math::clamp(strength, Redstone::SIGNAL_NONE, Redstone::SIGNAL_MAX);
-// 		 
-// 		region.getDimension().getCircuitSystem().setStrength(pos, strength);
-// 		
-// 		//need to get power for both chest
-// 		auto* chest = static_cast<ChestBlockEntity*>(region.getBlockEntity(pos));
-// 		if (chest && chest->isLargeChest()) {
-// 			region.getDimension().getCircuitSystem().setStrength(chest->getPairedChestPosition(), strength);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide() && mType == TYPE_TRAP) {
+		strength = Math::clamp(strength, Redstone::SIGNAL_NONE, Redstone::SIGNAL_MAX);
+		region.getDimension().getCircuitSystem().setStrength(pos, strength);
+		//need to get power for both chest
+		auto* chest = static_cast<ChestBlockEntity*>(region.getBlockEntity(pos));
+		if (chest && chest->isLargeChest()) {
+			region.getDimension().getCircuitSystem().setStrength(chest->getPairedChestPosition(), strength);
+		}
+	}
 }
 
 bool ChestBlock::hasComparatorSignal() const {
@@ -77,10 +75,10 @@ bool ChestBlock::hasComparatorSignal() const {
 }
 
 int ChestBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	auto container = (ChestBlockEntity*)region.getBlockEntity(pos);
-// 	if (container != nullptr) {
-// 		return container->getRedstoneSignalFromContainer();
-// 	}
+	auto container = static_cast<ChestBlockEntity*>(region.getBlockEntity(pos));
+	if (container != nullptr) {
+		return container->getRedstoneSignalFromContainer();
+	}
 
 	return EntityBlock::getComparatorSignal(region, pos, dir, data);
 }
@@ -95,17 +93,17 @@ FacingID ChestBlock::getMappedFace(FacingID face, int data) const {
 }
 
 void ChestBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (mType == TYPE_TRAP) {
-// 		if (!region.getLevel().isClientSide()) {
-// 			auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
-// 			if (producer) {
-// 				producer->setStrength(Redstone::SIGNAL_NONE);
-// 				producer->allowAttachments(true);
-// 				producer->setAllowPowerUp(true);
-// 				producer->setStopPower(true);
-// 			}
-// 		}
-// 	}
+	if (mType == TYPE_TRAP) {
+		if (!region.getLevel().isClientSide()) {
+			auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::DOWN);
+			if (producer) {
+				producer->setStrength(Redstone::SIGNAL_NONE);
+				producer->allowAttachments(true);
+				producer->setAllowPowerUp(true);
+				producer->setStopPower(true);
+			}
+		}
+	}
 
 	auto chest = region.getBlockAndData(pos);
 	int facing = chest.data;
@@ -113,6 +111,14 @@ void ChestBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
 		// Chest data contains the facing: If we have an invalid facing, set to default (2 = Facing::NORTH)
 		chest.data = Facing::NORTH;
 		region.setBlockAndData(pos, chest, Block::UPDATE_ALL);
+	}
+
+	if (mType != TYPE_ENDER) {
+		if (BlockEntity* be = region.getBlockEntity(pos)) {
+			if (be->getType() == BlockEntityType::Chest) {
+				static_cast<ChestBlockEntity*>(be)->tryPairWithNeighbors(region);
+			}
+		}
 	}
 }
 
@@ -127,36 +133,28 @@ void ChestBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 }
 
 void ChestBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	ChestBlockEntity* te = (ChestBlockEntity*) region.getBlockEntity(pos);
-// 
-// 	if (te != nullptr && te->getType() == BlockEntityType::Chest) {
-// 		te->unpair();
-// 		auto& level = region.getLevel();
-// 		if (!level.isClientSide()) {
-// 			for (int i = 0; i < te->getContainerSize(); i++) {
-// 				ItemInstance* item = te->getItem(i);
-// 				if (item != nullptr) {
-// 					Random random;
-// 					const float xo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float yo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float zo = random.nextFloat() * 0.8f + 0.1f;
-// 
-// 					while (!item->isEmptyStack()) {
-// 						int count = random.nextInt(21) + 10;
-// 						if (count > item->getStackSize()) {
-// 							count = item->getStackSize();
-// 						}
-// 						auto itemEntity = region.getLevel().getSpawner().spawnItem(region, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr), nullptr, Vec3(pos.x + xo, pos.y + yo, pos.z + zo), 10);
-// 						float pow = 0.05f;
-// 						itemEntity->mPosDelta.x = random.nextGaussian() * pow;
-// 						itemEntity->mPosDelta.y = random.nextGaussian() * pow + 0.2f;
-// 						itemEntity->mPosDelta.z = random.nextGaussian() * pow;
-// 						item->remove(count);
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+	ChestBlockEntity* te = static_cast<ChestBlockEntity*>(region.getBlockEntity(pos));
+
+	if (te != nullptr && te->getType() == BlockEntityType::Chest) {
+		te->unpair(region);
+		auto& level = region.getLevel();
+		if (!level.isClientSide()) {
+			for (int i = 0; i < te->getContainerSize(); i++) {
+				ItemInstance* item = te->getItem(i);
+				if (item != nullptr && !item->isNull()) {
+					Random& random = level.getRandom();
+					while (!item->isEmptyStack()) {
+						int count = random.nextInt(21) + 10;
+						if (count > item->getStackSize()) {
+							count = item->getStackSize();
+						}
+						popResource(region, pos, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr));
+						item->remove(count);
+					}
+				}
+			}
+		}
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
@@ -180,35 +178,35 @@ bool ChestBlock::use(Player& player, const BlockPos& pos) const {
 
 	BlockSource& region = player.getRegion();
 
-// 	//check if this chest can open at all
-// 	if (player.getLevel().isClientSide() || !chest->canOpen(region)) {
-// 		return true;
-// 	}
-// 
-// 	chest->openBy(player);
-// 
-// 	if (mType == TYPE_TRAP) {
-// 		int count = chest->getOpenCount();
-// 		if (chest->isLargeChest()) {
-// 			auto* chestOther = static_cast<ChestBlockEntity*>(region.getBlockEntity(chest->getPairedChestPosition()));
-// 			if (chestOther != nullptr) {
-// 				count += chestOther->getOpenCount();
-// 			}
-// 		}
-// 		updateSignalStrength(region, pos, count);
-// 	}
+	//check if this chest can open at all
+	if (player.getLevel().isClientSide() || !chest->canOpen(region)) {
+		return true;
+	}
+
+	chest->openBy(player);
+
+	if (mType == TYPE_TRAP) {
+		int count = chest->getOpenCount();
+		if (chest->isLargeChest()) {
+			auto* chestOther = static_cast<ChestBlockEntity*>(region.getBlockEntity(chest->getPairedChestPosition()));
+			if (chestOther != nullptr) {
+				count += chestOther->getOpenCount();
+			}
+		}
+		updateSignalStrength(region, pos, count);
+	}
 
 	return true;
 }
 
 bool ChestBlock::getSecondPart(BlockSource& region, const BlockPos& pos, BlockPos& out) const {
-// 	auto* chest = _teIfExisting(region, pos);
-// 	if (chest && !chest->isMainSubchest() && chest->isLargeChest() && mType != TYPE_TRAP) {
-// 		out = chest->getPairedChestPosition();
-// 		return true;
-// 	} else{
+	auto* chest = _teIfExisting(region, pos);
+	if (chest && !chest->isMainSubchest() && chest->isLargeChest() && mType != TYPE_TRAP) {
+		out = chest->getPairedChestPosition();
+		return true;
+	} else{
 		return false;
-// 	}
+	}
 }
 
 bool ChestBlock::isContainerBlock() const {
@@ -220,11 +218,11 @@ bool ChestBlock::canBeSilkTouched() const {
 }
 
 void ChestBlock::onMove(BlockSource& region, const BlockPos& from, const BlockPos& to) const {
-// 	auto* chest = _teIfExisting(region, from);
+	auto* chest = _teIfExisting(region, from);
 	// Forward message to entity who will do the actual logic
-// 	if(chest) {
-// 		chest->onMove(region, from, to);
-// 	}
+	if(chest) {
+		chest->onMove(region, from, to);
+	}
 }
 
 bool ChestBlock::detachesOnPistonMove(BlockSource& region, const BlockPos& pos) const {

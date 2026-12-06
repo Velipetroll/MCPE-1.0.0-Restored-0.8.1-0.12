@@ -5,15 +5,15 @@
 #pragma once
 
 #include "world/level/block/SlabBlock.h"
-//#include "world/item/AuxDataBlockItem.h"
+#include "world/item/AuxDataBlockItem.h"
 
 class WoodSlabBlock : public SlabBlock {
 public:
-// 	class Item : public AuxDataBlockItem {
-// 	public:
-// 		Item(const std::string & name, int id);
-// 		bool useOn(ItemInstance& instance, Entity& entity, int x, int y, int z, FacingID face, float clickX, float clickY, float clickZ) override;
-// 	};
+	class Item : public AuxDataBlockItem {
+	public:
+		Item(const std::string & name, int id);
+		bool useOn(ItemInstance& instance, Entity& entity, int x, int y, int z, FacingID face, float clickX, float clickY, float clickZ) override;
+	};
 
 	WoodSlabBlock(const std::string& nameId, int id, bool fullSize);
 

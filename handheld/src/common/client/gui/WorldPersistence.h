@@ -21,6 +21,7 @@ struct WorldMetadata {
 	float playerZ = 0.5f;
 	double playerYaw = 0.0;
 	double playerPitch = 0.0;
+	int playerDimension = 0;
 
 	int health = 20;
 	int hunger = 20;

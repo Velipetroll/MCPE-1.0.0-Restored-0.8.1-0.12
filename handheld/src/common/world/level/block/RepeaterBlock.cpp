@@ -10,8 +10,8 @@
 #include "world/level/BlockSource.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/level/Level.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/RepeaterCapacitor.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/RepeaterCapacitor.h"
 #include "world/redstone/Redstone.h"
 #include "world/level/material/Material.h"
 #include "world/Facing.h"
@@ -36,13 +36,13 @@ void RepeaterBlock::updateDelay(BlockSource &region, const BlockPos& pos, bool d
 		getBlockState(BlockState::RepeaterDelay).set(fb.data, delay);
 	}
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto component = circuit.getComponent<RepeaterCapacitor>(pos);
-// 		if (component != nullptr) {
-// 			component->setDelay(delay);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto component = circuit.getComponent<RepeaterCapacitor>(pos);
+		if (component != nullptr) {
+			component->setDelay(delay);
+		}
+	}
 
 	region.setBlockAndData(pos, fb, Block::UPDATE_ALL);
 
@@ -140,25 +140,31 @@ bool RepeaterBlock::isAlternateInput(const Block& block) const {
 
 
 void RepeaterBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
-// 	int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
-// 	auto component = static_cast<RepeaterCapacitor*>(region.getDimension().getCircuitSystem().create<RepeaterCapacitor>(pos, &region, dir));
-// 	if (component) {
-// 		component->allowAttachments(true);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
+		auto component = static_cast<RepeaterCapacitor*>(region.getDimension().getCircuitSystem().create<RepeaterCapacitor>(pos, &region, dir));
+		if (component) {
+			int delay = getBlockState(BlockState::RepeaterDelay).get<int>(region.getData(pos));
+			component->setDelay(delay);
+			component->allowAttachments(true);
+		}
+	}
 }
 
 void RepeaterBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
-// 	auto component = static_cast<RepeaterCapacitor*>(region.getDimension().getCircuitSystem().create<RepeaterCapacitor>(pos, &region, dir));
-// 	if (component) {
-// 		if (mOn) {
-// 			component->setStrength(Redstone::SIGNAL_MAX);
-// 		}
-// 
-// 		updateDelay(region, pos,false);
-// 
-// 		component->allowAttachments(true);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
+		auto component = static_cast<RepeaterCapacitor*>(region.getDimension().getCircuitSystem().create<RepeaterCapacitor>(pos, &region, dir));
+		if (component) {
+			if (mOn) {
+				component->setStrength(Redstone::SIGNAL_MAX);
+			}
+
+			updateDelay(region, pos, false);
+
+			component->allowAttachments(true);
+		}
+	}
 }
 
 bool RepeaterBlock::shouldConnectToRedstone(BlockSource& region, const BlockPos& pos, int direction) const {

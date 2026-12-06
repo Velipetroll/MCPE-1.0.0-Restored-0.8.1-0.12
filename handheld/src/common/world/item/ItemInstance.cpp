@@ -273,9 +273,9 @@ bool ItemInstance::wasJustBrewed() const {
 }
 
 void ItemInstance::startCoolDown(Player* player) {
-// 	if (mItem != nullptr && player != nullptr) {
-// 		player->startCooldown(mItem);
-// 	}
+	if (mItem != nullptr && player != nullptr) {
+		player->startCooldown(mItem);
+	}
 }
 
 bool ItemInstance::isEquivalentArmor(const ItemInstance& rhs) {

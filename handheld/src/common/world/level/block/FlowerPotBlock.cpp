@@ -7,7 +7,7 @@
 #include "world/level/block/FlowerPotBlock.h"
 #include "world/entity/player/Player.h"
 #include "world/Facing.h"
-// #include "world/level/block/entity/FlowerPotBlockEntity.h"
+#include "world/level/block/entity/FlowerPotBlockEntity.h"
 #include "world/level/BlockSource.h"
 #include "world/level/block/TallGrass.h"
 #include "world/item/Item.h"
@@ -57,25 +57,25 @@ bool FlowerPotBlock::use(Player& player, const BlockPos& pos) const {
 
 	auto &region = player.getRegion();
 	//Check to make sure the Pot is able to receive a plant.
-// 	auto pot_entity = getFlowerPotEntity(region, pos);
-// 	if (pot_entity == nullptr || pot_entity->getPlantItem() != nullptr) {
-// 		return false;
-// 	}
-// 
-// 	//Check to see if the block is a supported type
-// 	DataID data = static_cast<DataID>(item->getAuxValue());
-// 	
-// 	int plantType = 0;
-// 	if (block && block->getBlockState(BlockState::MappedType).isInitialized()) {
-// 		plantType = block->getBlockState(BlockState::MappedType).get<int>(data);
-// 	}
-// 
-// 	if (!isSupportedBlock(block, plantType)) {
-// 		return false;
-// 	}
-// 
-// 	pot_entity->setPlantItem(block, plantType);
-// 	pot_entity->setChanged();
+	auto pot_entity = getFlowerPotEntity(region, pos);
+	if (pot_entity == nullptr || pot_entity->getPlantItem() != nullptr) {
+		return false;
+	}
+
+	//Check to see if the block is a supported type
+	DataID data = static_cast<DataID>(item->getAuxValue());
+	
+	int plantType = 0;
+	if (block && block->getBlockState(BlockState::MappedType).isInitialized()) {
+		plantType = block->getBlockState(BlockState::MappedType).get<int>(data);
+	}
+
+	if (!isSupportedBlock(block, plantType)) {
+		return false;
+	}
+
+	pot_entity->setPlantItem(block, plantType);
+	pot_entity->setChanged();
 
 	//This line updates the region to know it needs to redraw.
 	//I used to pass data here, but when data was 0 for certain objects it wouldn't visually update until next the next
@@ -96,7 +96,9 @@ bool FlowerPotBlock::use(Player& player, const BlockPos& pos) const {
 
 void FlowerPotBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const BlockPos& neighborPos) const {
 	if(!canSurvive(region, pos)) {
-// 		spawnResources(region, pos, getFlowerPotEntity(region, pos)->getItemData());
+		if (auto* fpe = getFlowerPotEntity(region, pos)) {
+			spawnResources(region, pos, fpe->getItemData());
+		}
 		region.removeBlock(pos);
 	}
 }
@@ -131,33 +133,33 @@ bool FlowerPotBlock::isSupportedBlock(const Block* block, int plantType) const {
 }
 
 FlowerPotBlockEntity* FlowerPotBlock::getFlowerPotEntity(BlockSource& region, const BlockPos& pos) const {
-// 	BlockEntity* blockEntity = region.getBlockEntity(pos);
-// 	if (blockEntity != nullptr && blockEntity->getType() == BlockEntityType::FlowerPot) {
-// 		return static_cast<FlowerPotBlockEntity*>(blockEntity);
-// 	}
+	BlockEntity* blockEntity = region.getBlockEntity(pos);
+	if (blockEntity != nullptr && blockEntity->getType() == BlockEntityType::FlowerPot) {
+		return static_cast<FlowerPotBlockEntity*>(blockEntity);
+	}
 
 	return nullptr;
 }
 
 bool FlowerPotBlock::playerWillDestroy(Player& player, const BlockPos& pos, int data) const{
-// 	if (player.mAbilities.mInstabuild) {
-// 		FlowerPotBlockEntity* fpe = getFlowerPotEntity(player.getRegion(), pos);
-// 		if (fpe != nullptr) {
-// 			fpe->setPlantItem(nullptr, 0);
-// 		}
-// 	}
+	if (player.mAbilities.mInstabuild) {
+		FlowerPotBlockEntity* fpe = getFlowerPotEntity(player.getRegion(), pos);
+		if (fpe != nullptr) {
+			fpe->setPlantItem(nullptr, 0);
+		}
+	}
 
 	return EntityBlock::playerWillDestroy(player, pos, data);
 }
 
 void FlowerPotBlock::onRemove(BlockSource& region, const BlockPos& pos) const{
-// 	FlowerPotBlockEntity* fpe = getFlowerPotEntity(region, pos);
-// 	if (fpe != nullptr) {
-// 		const Block* plant = fpe->getPlantItem();
-// 		if (plant != nullptr) {
-// 			popResource(region, pos, ItemInstance(plant->mID, 1, fpe->getItemData()));
-// 		}
-// 	}
+	FlowerPotBlockEntity* fpe = getFlowerPotEntity(region, pos);
+	if (fpe != nullptr) {
+		const Block* plant = fpe->getPlantItem();
+		if (plant != nullptr) {
+			popResource(region, pos, ItemInstance(plant->mID, 1, fpe->getItemData()));
+		}
+	}
 
 	EntityBlock::onRemove(region, pos);
 }

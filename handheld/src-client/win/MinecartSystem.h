@@ -1,21 +1,26 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <vector>
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include "common/client/gui/GuiComponent.h"
 #include "client/game/MobSystem.h"
 #include "client/game/WorldLighting.h"
+#include "world/Container.h"
 #include "world/level/BlockSource.h"
 #include "world/level/block/Block.h"
 #include "world/level/block/BaseRailBlock.h"
+#include "world/level/block/DetectorRailBlock.h"
 #include "world/phys/AABB.h"
 #include "world/phys/Vec3.h"
 #include "world/item/Item.h"
+#include "world/item/ItemEnums.h"
 #include "world/item/ItemInstance.h"
 #include "nbt/CompoundTag.h"
 #include "nbt/ListTag.h"
@@ -249,8 +254,38 @@ struct MinecartEntity {
 	float riderFwdZ = 0.0f;
 	int riderMobId = 0;
 
+	MinecartType minecartType = MinecartType::Rideable;
+	int tntFuse = -1;
+
+	struct CargoContainer : public Container {
+		std::array<ItemInstance, 27> slots;
+		int size = 27;
+		explicit CargoContainer(int sz, const std::string& name, ContainerType ct)
+			: Container(ct, name, false), size(sz) {}
+		ItemInstance* getItem(int slot) const override {
+			if (slot < 0 || slot >= size) return nullptr;
+			return const_cast<ItemInstance*>(&slots[static_cast<size_t>(slot)]);
+		}
+		void setItem(int slot, const ItemInstance* item) override {
+			if (slot < 0 || slot >= size) return;
+			if (item && !item->isNull() && item->getStackSize() > 0) slots[static_cast<size_t>(slot)] = *item;
+			else slots[static_cast<size_t>(slot)].setNull();
+		}
+		void removeItem(int slot, int count) override {
+			if (slot < 0 || slot >= size) return;
+			slots[static_cast<size_t>(slot)].remove(count);
+			if (slots[static_cast<size_t>(slot)].getStackSize() <= 0) slots[static_cast<size_t>(slot)].setNull();
+		}
+		std::string getName() const override { return (size == 5) ? "Hopper Minecart" : "Chest Minecart"; }
+		int getContainerSize() const override { return size; }
+		int getMaxStackSize() const override { return 64; }
+		void startOpen(Player&) override {}
+		void stopOpen(Player&) override {}
+	};
+	std::shared_ptr<CargoContainer> cargo;
+
 	bool hasRider() const {
-		return riderIsPlayer || riderMobId > 0;
+		return riderIsPlayer || riderMobId > 0 || minecartType != MinecartType::Rideable;
 	}
 
 	float getRideHeight() const {
@@ -635,15 +670,26 @@ inline void clear() {
 	getNextEntityId() = 1;
 }
 
-inline MinecartEntity& spawnMinecart(float x, float y, float z) {
+inline MinecartEntity& spawnMinecart(float x, float y, float z, MinecartType type = MinecartType::Rideable) {
 	MinecartEntity mc;
 	mc.entityId = getNextEntityId()++;
+	mc.minecartType = type;
+	if (type == MinecartType::Chest) {
+		mc.cargo = std::make_shared<MinecartEntity::CargoContainer>(27, "Chest Minecart", ContainerType::MINECART_CHEST);
+	} else if (type == MinecartType::Hopper) {
+		mc.cargo = std::make_shared<MinecartEntity::CargoContainer>(5, "Hopper Minecart", ContainerType::MINECART_HOPPER);
+	}
 	mc.setPos(x, y, z);
 	mc.prevPosX = x;
 	mc.prevPosY = y;
 	mc.prevPosZ = z;
 	getMinecarts().push_back(mc);
 	return getMinecarts().back();
+}
+
+inline std::vector<Vec3>& getPendingTntExplosions() {
+	static std::vector<Vec3> pending;
+	return pending;
 }
 
 inline MinecartEntity* findById(int id) {
@@ -735,6 +781,27 @@ inline void tickAll(BlockSource& region,
 		MinecartEntity& mc = carts[i];
 		mc.riderIsPlayer = (ridingMinecartId == mc.entityId);
 		mc.tick(region);
+		if (Block::mDetectorRail) {
+			BlockPos bp(Math::floor(mc.posX), Math::floor(mc.posY), Math::floor(mc.posZ));
+			if (BaseRailBlock::isRail(region, bp.below())) bp = bp.below();
+			if (region.getBlockID(bp) == Block::mDetectorRail->mID && (region.getData(bp) & 8) == 0) {
+				static_cast<const DetectorRailBlock*>(Block::mDetectorRail)->updatePressedFromMinecarts(region, bp);
+			}
+		}
+		if (mc.minecartType == MinecartType::TNT) {
+			BlockPos bp(Math::floor(mc.posX), Math::floor(mc.posY), Math::floor(mc.posZ));
+			if (Block::mActivatorRail && region.getBlockID(bp) == Block::mActivatorRail->mID && (region.getData(bp) & 8) != 0) {
+				if (mc.tntFuse < 0) mc.tntFuse = 80;
+			}
+			if (mc.tntFuse > 0) {
+				--mc.tntFuse;
+			} else if (mc.tntFuse == 0) {
+				getPendingTntExplosions().push_back(Vec3(mc.posX, mc.posY + 0.5f, mc.posZ));
+				carts[i] = carts.back();
+				carts.pop_back();
+				continue;
+			}
+		}
 		if (mc.posY < -64.0f) {
 			if (ridingMinecartId == mc.entityId) {
 				ridingMinecartId = 0;
@@ -891,6 +958,21 @@ inline void renderAll(BlockSource& region, float alpha, float sunFactor) {
 		light = std::clamp(light, 0.25f, 1.0f);
 
 		model.render(-0.1f, 0.0625f, light);
+		if (e.minecartType != MinecartType::Rideable) {
+			const Block* cargoBlk = nullptr;
+			if (e.minecartType == MinecartType::Chest) cargoBlk = Block::mChest;
+			else if (e.minecartType == MinecartType::Hopper) cargoBlk = Block::mHopper;
+			else if (e.minecartType == MinecartType::TNT) cargoBlk = Block::mTNT;
+			if (cargoBlk) {
+				glPushMatrix();
+				glScalef(-1.0f, -1.0f, 1.0f);
+				glTranslatef(0.0f, 0.375f, 0.0f);
+				glScalef(0.75f, 0.75f, 0.75f);
+				GuiComponent::drawBlock3DModel(ItemInstance(cargoBlk->mID, 1, 0), light, false);
+				glPopMatrix();
+				GuiComponent::bindTexture("textures/entity/minecart.png");
+			}
+		}
 		glPopMatrix();
 	}
 
@@ -901,19 +983,43 @@ inline void renderAll(BlockSource& region, float alpha, float sunFactor) {
 
 inline Unique<CompoundTag> saveMinecartTag(const MinecartEntity& mc) {
 	auto tag = make_unique<CompoundTag>();
-	tag->putInt("id", 84);
+	int saveId = 84;
+	if (mc.minecartType == MinecartType::Hopper) saveId = 96;
+	else if (mc.minecartType == MinecartType::TNT) saveId = 97;
+	else if (mc.minecartType == MinecartType::Chest) saveId = 98;
+	tag->putInt("id", saveId);
 	tag->put("Pos", ListTagFloatAdder(mc.posX)(mc.posY)(mc.posZ).done());
 	tag->put("Motion", ListTagFloatAdder(mc.motionX)(mc.motionY)(mc.motionZ).done());
 	tag->put("Rotation", ListTagFloatAdder(mc.yaw)(mc.pitch).done());
+	if (mc.minecartType == MinecartType::TNT) {
+		tag->putInt("Fuse", mc.tntFuse);
+	}
+	if (mc.cargo) {
+		auto items = make_unique<ListTag>();
+		for (int i = 0; i < mc.cargo->size; ++i) {
+			ItemInstance it = mc.cargo->slots[static_cast<size_t>(i)];
+			if (it.isNull() || it.getStackSize() <= 0) continue;
+			auto itTag = it.save();
+			if (!itTag) continue;
+			itTag->putByte("Slot", static_cast<char>(i));
+			items->add(std::move(itTag));
+		}
+		tag->put("Items", std::move(items));
+	}
 	return tag;
 }
 
 inline bool loadMinecartTag(const CompoundTag& tag) {
-	if (tag.getInt("id") != 84) return false;
+	int tid = tag.getInt("id");
+	MinecartType mt = MinecartType::Rideable;
+	if (tid == 96) mt = MinecartType::Hopper;
+	else if (tid == 97) mt = MinecartType::TNT;
+	else if (tid == 98) mt = MinecartType::Chest;
+	else if (tid != 84) return false;
 	const ListTag* posList = tag.getList("Pos");
 	if (!posList || posList->size() < 3) return false;
 
-	MinecartEntity& mc = spawnMinecart(posList->getFloat(0), posList->getFloat(1), posList->getFloat(2));
+	MinecartEntity& mc = spawnMinecart(posList->getFloat(0), posList->getFloat(1), posList->getFloat(2), mt);
 	const ListTag* motList = tag.getList("Motion");
 	if (motList && motList->size() >= 3) {
 		mc.motionX = motList->getFloat(0);
@@ -924,6 +1030,24 @@ inline bool loadMinecartTag(const CompoundTag& tag) {
 	if (rotList && rotList->size() >= 2) {
 		mc.yaw = mc.prevYaw = rotList->getFloat(0);
 		mc.pitch = mc.prevPitch = rotList->getFloat(1);
+	}
+	if (mt == MinecartType::TNT && tag.contains("Fuse")) {
+		mc.tntFuse = tag.getInt("Fuse");
+	}
+	if (mc.cargo) {
+		if (const ListTag* items = tag.getList("Items")) {
+			for (size_t i = 0; i < items->size(); ++i) {
+				const CompoundTag* itTag = items->getCompound(i);
+				if (!itTag) continue;
+				const int slot = static_cast<uint8_t>(itTag->getByte("Slot"));
+				if (slot < 0 || slot >= mc.cargo->size) continue;
+				ItemInstance inst;
+				inst.load(*itTag);
+				if (!inst.isNull() && inst.isValid() && inst.getStackSize() > 0) {
+					mc.cargo->slots[static_cast<size_t>(slot)] = inst;
+				}
+			}
+		}
 	}
 	return true;
 }

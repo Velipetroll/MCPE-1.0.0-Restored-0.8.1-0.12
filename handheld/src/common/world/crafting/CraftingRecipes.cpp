@@ -1,7 +1,11 @@
 #include "world/crafting/CraftingRecipes.h"
+#include "world/effect/MobEffect.h"
+#include "world/item/ArmorItem.h"
 #include "world/item/Item.h"
+#include "world/item/alchemy/Potion.h"
 #include "world/level/block/Block.h"
 #include "world/level/material/Material.h"
+#include "Core/Utility/EnumCast.h"
 #include <unordered_map>
 #include <vector>
 
@@ -172,198 +176,15 @@ void Recipes::addShapeless(std::vector<ItemInstance> ingredients, const ItemInst
 }
 
 namespace {
-	class CraftingBlockItem : public Item {
-	public:
-		explicit CraftingBlockItem(const Block* block, const std::string& name)
-			: Item(name, static_cast<short>(block->mID) - 256) {
-			mBlockId = block->mID;
-		}
-	};
-
-	std::vector<std::unique_ptr<Item>>& getOwnedCraftingItems() {
-		static std::vector<std::unique_ptr<Item>> owned;
-		return owned;
-	}
-
-	Item* ensureItem(Item*& target, const char* name, short idOffset, int maxStack = 64, bool handEquipped = false, bool mirroredArt = false) {
-		if (target) {
-			if (handEquipped) target->setHandEquipped();
-			if (mirroredArt) target->setIsMirroredArt(true);
-			return target;
-		}
-		short actualId = static_cast<short>(256 + idOffset);
-		if (actualId >= 0 && actualId < Item::MAX_ITEMS && Item::mItems[actualId]) {
-			target = Item::mItems[actualId];
-			if (handEquipped) target->setHandEquipped();
-			if (mirroredArt) target->setIsMirroredArt(true);
-			return target;
-		}
-		auto item = std::make_unique<Item>(name, idOffset);
-		item->setMaxStackSize(static_cast<byte>(maxStack));
-		if (handEquipped) item->setHandEquipped();
-		if (mirroredArt) item->setIsMirroredArt(true);
-		target = item.get();
-		if (actualId >= 0 && actualId < Item::MAX_ITEMS) {
-			Item::mItems[actualId] = target;
-		}
-		getOwnedCraftingItems().push_back(std::move(item));
-		return target;
-	}
-
-	void ensureBlockItem(const Block* block, const char* name) {
-		if (!block) return;
-		int id = block->mID;
-		if (id > 0 && id < Item::MAX_ITEMS && !Item::mItems[id]) {
-			auto item = std::make_unique<CraftingBlockItem>(block, name);
-			Item::mItems[id] = item.get();
-			getOwnedCraftingItems().push_back(std::move(item));
-		}
-	}
-
 	void ensureCraftingItemsRegistered() {
+		MobEffect::initEffects();
+		Potion::initPotions();
 		if (!Block::mStone) {
 			Block::initBlocks();
 		}
-		if (!Item::mApple) {
-			Item::registerItems();
-		}
+		Item::addBlockItems();
+		Item::registerItems();
 		Item::initServerData();
-
-		// Register items that are commented out in Item::registerItems()
-		ensureItem(Item::mFlintAndSteel, "flint_and_steel", 3, 1)->setMaxDamage(64);
-		ensureItem(Item::mBow, "bow", 5, 1)->setMaxDamage(384);
-		ensureItem(Item::mArrow, "arrow", 6);
-		ensureItem(Item::mSign, "sign", 67, 16);
-		ensureItem(Item::mDoor_wood, "door_wood", 68, 1);
-		ensureItem(Item::mBucket, "bucket", 69, 16);
-		ensureItem(Item::mMinecart, "minecart", 72, 1);
-		ensureItem(Item::mSaddle, "saddle", 73, 1);
-		ensureItem(Item::mDoor_iron, "door_iron", 74, 1);
-		ensureItem(Item::mCoal, "coal", 7);
-		ensureItem(Item::mDiamond, "diamond", 8);
-		ensureItem(Item::mIronIngot, "iron_ingot", 9);
-		ensureItem(Item::mGoldIngot, "gold_ingot", 10);
-		ensureItem(Item::mStick, "stick", 24, 64, true, false);
-		ensureItem(Item::mBowl, "bowl", 25);
-		ensureItem(Item::mFeather, "feather", 32);
-		ensureItem(Item::mSulphur, "gunpowder", 33);
-		ensureItem(Item::mWheat, "wheat", 40);
-		ensureItem(Item::mFlint, "flint", 62);
-		ensureItem(Item::mPainting, "painting", 65);
-		ensureItem(Item::mRedStone, "redstone", 75);
-		ensureItem(Item::mSnowBall, "snowball", 76, 16);
-		ensureItem(Item::mBoat, "boat", 77, 1);
-		ensureItem(Item::mLeather, "leather", 78);
-		ensureItem(Item::mBrick, "brick", 80);
-		ensureItem(Item::mClay, "clay_ball", 81);
-		ensureItem(Item::mReeds, "reeds", 82);
-		ensureItem(Item::mPaper, "paper", 83);
-		ensureItem(Item::mBook, "book", 84);
-		ensureItem(Item::mSlimeBall, "slime_ball", 85);
-		ensureItem(Item::mEgg, "egg", 88, 16);
-		ensureItem(Item::mCompass, "compass", 89);
-		ensureItem(Item::mFishingRod, "fishing_rod", 90, 1, true, true);
-		ensureItem(Item::mClock, "clock", 91);
-		ensureItem(Item::mYellowDust, "glowstone_dust", 92);
-		ensureItem(Item::mDye_powder, "dye", 95);
-		ensureItem(Item::mBone, "bone", 96, 64, true, false);
-		ensureItem(Item::mSugar, "sugar", 97);
-		ensureItem(Item::mCake, "cake", 98, 1);
-		ensureItem(Item::mBed, "bed", 99, 1);
-		ensureItem(Item::mShears, "shears", 103, 1)->setMaxDamage(238);
-		ensureItem(Item::mMobPlacer, "spawn_egg", 127);
-		ensureItem(Item::mEmerald, "emerald", 132);
-		ensureItem(Item::mNetherbrick, "netherbrick", 149);
-		ensureItem(Item::mNetherQuartz, "quartz", 150);
-		ensureItem(Item::mDoor_spruce, "spruce_door", 171);
-		ensureItem(Item::mDoor_birch, "birch_door", 172);
-		ensureItem(Item::mDoor_jungle, "jungle_door", 173);
-		ensureItem(Item::mDoor_acacia, "acacia_door", 174);
-		ensureItem(Item::mDoor_darkoak, "dark_oak_door", 175);
-
-		ensureItem(Item::mHoe_wood, "wooden_hoe", 34, 1, true, false)->setMaxDamage(59);
-		ensureItem(Item::mHoe_stone, "stone_hoe", 35, 1, true, false)->setMaxDamage(131);
-		ensureItem(Item::mHoe_iron, "iron_hoe", 36, 1, true, false)->setMaxDamage(250);
-		ensureItem(Item::mHoe_diamond, "diamond_hoe", 37, 1, true, false)->setMaxDamage(1561);
-		ensureItem(Item::mHoe_gold, "golden_hoe", 38, 1, true, false)->setMaxDamage(32);
-
-		ensureItem(Item::mShovel_iron, "iron_shovel", 0, 1, true, false)->setMaxDamage(250);
-		ensureItem(Item::mPickAxe_iron, "iron_pickaxe", 1, 1, true, false)->setMaxDamage(250);
-		ensureItem(Item::mHatchet_iron, "iron_axe", 2, 1, true, false)->setMaxDamage(250);
-		ensureItem(Item::mSword_iron, "iron_sword", 11, 1, true, false)->setMaxDamage(250);
-
-		ensureItem(Item::mSword_wood, "wooden_sword", 12, 1, true, false)->setMaxDamage(59);
-		ensureItem(Item::mShovel_wood, "wooden_shovel", 13, 1, true, false)->setMaxDamage(59);
-		ensureItem(Item::mPickAxe_wood, "wooden_pickaxe", 14, 1, true, false)->setMaxDamage(59);
-		ensureItem(Item::mHatchet_wood, "wooden_axe", 15, 1, true, false)->setMaxDamage(59);
-
-		ensureItem(Item::mSword_stone, "stone_sword", 16, 1, true, false)->setMaxDamage(131);
-		ensureItem(Item::mShovel_stone, "stone_shovel", 17, 1, true, false)->setMaxDamage(131);
-		ensureItem(Item::mPickAxe_stone, "stone_pickaxe", 18, 1, true, false)->setMaxDamage(131);
-		ensureItem(Item::mHatchet_stone, "stone_axe", 19, 1, true, false)->setMaxDamage(131);
-
-		ensureItem(Item::mSword_diamond, "diamond_sword", 20, 1, true, false)->setMaxDamage(1561);
-		ensureItem(Item::mShovel_diamond, "diamond_shovel", 21, 1, true, false)->setMaxDamage(1561);
-		ensureItem(Item::mPickAxe_diamond, "diamond_pickaxe", 22, 1, true, false)->setMaxDamage(1561);
-		ensureItem(Item::mHatchet_diamond, "diamond_axe", 23, 1, true, false)->setMaxDamage(1561);
-
-		ensureItem(Item::mSword_gold, "golden_sword", 27, 1, true, false)->setMaxDamage(32);
-		ensureItem(Item::mShovel_gold, "golden_shovel", 28, 1, true, false)->setMaxDamage(32);
-		ensureItem(Item::mPickAxe_gold, "golden_pickaxe", 29, 1, true, false)->setMaxDamage(32);
-		ensureItem(Item::mHatchet_gold, "golden_axe", 30, 1, true, false)->setMaxDamage(32);
-
-		ensureItem(Item::mHelmet_cloth, "leather_helmet", 42, 1)->setMaxDamage(55);
-		ensureItem(Item::mChestplate_cloth, "leather_chestplate", 43, 1)->setMaxDamage(80);
-		ensureItem(Item::mLeggings_cloth, "leather_leggings", 44, 1)->setMaxDamage(75);
-		ensureItem(Item::mBoots_cloth, "leather_boots", 45, 1)->setMaxDamage(65);
-
-		ensureItem(Item::mHelmet_chain, "chainmail_helmet", 46, 1)->setMaxDamage(165);
-		ensureItem(Item::mChestplate_chain, "chainmail_chestplate", 47, 1)->setMaxDamage(240);
-		ensureItem(Item::mLeggings_chain, "chainmail_leggings", 48, 1)->setMaxDamage(225);
-		ensureItem(Item::mBoots_chain, "chainmail_boots", 49, 1)->setMaxDamage(195);
-
-		ensureItem(Item::mHelmet_iron, "iron_helmet", 50, 1)->setMaxDamage(165);
-		ensureItem(Item::mChestplate_iron, "iron_chestplate", 51, 1)->setMaxDamage(240);
-		ensureItem(Item::mLeggings_iron, "iron_leggings", 52, 1)->setMaxDamage(225);
-		ensureItem(Item::mBoots_iron, "iron_boots", 53, 1)->setMaxDamage(195);
-
-		ensureItem(Item::mHelmet_diamond, "diamond_helmet", 54, 1)->setMaxDamage(363);
-		ensureItem(Item::mChestplate_diamond, "diamond_chestplate", 55, 1)->setMaxDamage(528);
-		ensureItem(Item::mLeggings_diamond, "diamond_leggings", 56, 1)->setMaxDamage(495);
-		ensureItem(Item::mBoots_diamond, "diamond_boots", 57, 1)->setMaxDamage(429);
-
-		ensureItem(Item::mHelmet_gold, "golden_helmet", 58, 1)->setMaxDamage(77);
-		ensureItem(Item::mChestplate_gold, "golden_chestplate", 59, 1)->setMaxDamage(112);
-		ensureItem(Item::mLeggings_gold, "golden_leggings", 60, 1)->setMaxDamage(105);
-		ensureItem(Item::mBoots_gold, "golden_boots", 61, 1)->setMaxDamage(91);
-
-		// Register BlockItems for blocks used in crafting & inventory, plus all remaining blocks for drops
-		ensureBlockItem(Block::mStone, "stone");
-		ensureBlockItem(Block::mCobblestone, "cobblestone");
-		ensureBlockItem(Block::mWoodPlanks, "planks");
-		ensureBlockItem(Block::mLog, "log");
-		ensureBlockItem(Block::mSand, "sand");
-		ensureBlockItem(Block::mGlass, "glass");
-		ensureBlockItem(Block::mSandStone, "sandstone");
-		ensureBlockItem(Block::mTorch, "torch");
-		ensureBlockItem(Block::mChest, "chest");
-		ensureBlockItem(Block::mWorkBench, "crafting_table");
-		ensureBlockItem(Block::mFurnace, "furnace");
-		ensureBlockItem(Block::mStoneBrick, "stonebrick");
-		ensureBlockItem(Block::mGlassPane, "glass_pane");
-		ensureBlockItem(Block::mWoodenSlab, "wooden_slab");
-		ensureBlockItem(Block::mCobblestoneWall, "cobblestone_wall");
-		ensureBlockItem(Block::mStoneSlab, "stone_slab");
-		ensureBlockItem(Block::mStonecutterBench, "stonecutter");
-
-		if (Item::mMushroomStew) const_cast<Item*>(Item::mMushroomStew)->setMaxStackSize(1);
-		if (Item::mBeetrootSoup) const_cast<Item*>(Item::mBeetrootSoup)->setMaxStackSize(1);
-
-		for (int i = 1; i < 256; ++i) {
-			if (Block::mBlocks[i] && !Item::mItems[i]) {
-				ensureBlockItem(Block::mBlocks[i], Block::mBlocks[i]->getDescriptionId().c_str());
-			}
-		}
 	}
 }
 
@@ -692,7 +513,7 @@ void Recipes::init() {
 
 ItemInstance Recipes::findMatchingRecipe(const CraftingContainer& container, bool isStonecutter) const {
 	for (const auto& recipe : mRecipes) {
-		if (recipe && recipe->isStonecutter() == isStonecutter && recipe->matches(container)) {
+		if (recipe && (!isStonecutter || recipe->isStonecutter()) && recipe->matches(container)) {
 			return recipe->assemble(container);
 		}
 	}
@@ -833,6 +654,38 @@ namespace {
 			regBlock(Block::mNetherBrickStairs, "Nether Brick Stairs", "textures/blocks/nether_brick.png");
 			regBlock(Block::mQuartzStairs, "Quartz Stairs", "textures/blocks/quartz_block_side.png");
 			regBlock(Block::mLitRedStoneTorch, "Redstone Torch", "textures/blocks/redstone_torch_on.png");
+			regBlock(Block::mBeacon, "Beacon", "");
+			regBlock(Block::mStoneSlab2, "Red Sandstone Slab", "");
+			regBlock(Block::mPurpurStairs, "Purpur Stairs", "");
+			regBlock(Block::mChorusPlantBlock, "Chorus Plant", "textures/blocks/chorus_plant.png");
+			regBlock(Block::mChorusFlowerBlock, "Chorus Flower", "textures/blocks/chorus_flower.png");
+			regBlock(Block::mEndRod, "End Rod", "textures/blocks/end_rod.png");
+			regBlock(Block::mEndPortalFrame, "End Portal Frame", "");
+			regBlock(Block::mNote, "Note Block", "");
+			regBlock(Block::mLever, "Lever", "");
+			regBlock(Block::mUnlitRedStoneLamp, "Redstone Lamp", "");
+			regBlock(Block::mWoodPressurePlate, "Wooden Pressure Plate", "");
+			regBlock(Block::mStonePressurePlate, "Stone Pressure Plate", "");
+			regBlock(Block::mLightWeightedPressurePlate, "Weighted Pressure Plate (Light)", "");
+			regBlock(Block::mHeavyWeightedPressurePlate, "Weighted Pressure Plate (Heavy)", "");
+			regBlock(Block::mWoodButton, "Wooden Button", "");
+			regBlock(Block::mStoneButton, "Stone Button", "");
+			regBlock(Block::mDaylightDetector, "Daylight Sensor", "");
+			regBlock(Block::mTripwireHook, "Tripwire Hook", "");
+			regBlock(Block::mDispenser, "Dispenser", "");
+			regBlock(Block::mDropper, "Dropper", "");
+			regBlock(Block::mPiston, "Piston", "");
+			regBlock(Block::mStickyPiston, "Sticky Piston", "");
+			regBlock(Block::mObserver, "Observer", "");
+			regBlock(Block::mDragonEgg, "Dragon Egg", "textures/blocks/dragon_egg.png");
+			regBlock(Block::mMobSpawner, "Monster Spawner", "");
+			regBlock(Block::mEnchantingTable, "Enchantment Table", "");
+			regBlock(Block::mSlimeBlock, "Slime Block", "");
+			regBlock(Block::mEnderChest, "Ender Chest", "");
+			regBlock(Block::mMonsterStoneEgg, "Monster Egg", "");
+			regBlock(Block::mDoublePlant, "Tall Flower", "");
+			regBlock(Block::mBrownMushroomBlock, "Brown Mushroom Block", "");
+			regBlock(Block::mRedMushroomBlock, "Red Mushroom Block", "");
 
 			// Materials & misc items
 			regItem(Item::mArrow, "Arrow", "textures/items/arrow.png");
@@ -877,6 +730,7 @@ namespace {
 			regItem(Item::mBrick, "Brick", "textures/items/brick.png");
 			regItem(Item::mFlint, "Flint", "textures/items/flint.png");
 			regItem(Item::mLeather, "Leather", "textures/items/leather.png");
+			regItem(Item::mString, "String", "textures/items/string.png");
 			regItem(Item::mFeather, "Feather", "textures/items/feather.png");
 			regItem(Item::mSulphur, "Gunpowder", "textures/items/gunpowder.png");
 			regItem(Item::mRedStone, "Redstone", "textures/items/redstone_dust.png");
@@ -891,6 +745,12 @@ namespace {
 			regItem(Item::mNetherQuartz, "Nether Quartz", "textures/items/quartz.png");
 			regItem(Item::mSeeds_wheat, "Wheat Seeds", "textures/items/seeds_wheat.png");
 			regItem(Item::mShears, "Shears", "textures/items/shears.png");
+			regItem(Item::mEnderpearl, "Ender Pearl", "textures/items/ender_pearl.png");
+			regItem(Item::mGold_nugget, "Gold Nugget", "textures/items/gold_nugget.png");
+			regItem(Item::mPotion, "Potion", "textures/items/potion_bottle_drinkable.png");
+			regItem(Item::mExperiencePotionItem, "Bottle o' Enchanting", "textures/items/experience_bottle.png");
+			regItem(Item::mSplash_potion, "Splash Potion", "textures/items/potion_bottle_splash.png");
+			regItem(Item::mLingering_potion, "Lingering Potion", "textures/items/potion_bottle_lingering.png");
 
 			// Food items
 			regItem(Item::mApple, "Apple", "textures/items/apple.png");
@@ -981,9 +841,97 @@ namespace {
 			regItem(Item::mChestplate_gold, "Golden Chestplate", "textures/items/gold_chestplate.png");
 			regItem(Item::mLeggings_gold, "Golden Leggings", "textures/items/gold_leggings.png");
 			regItem(Item::mBoots_gold, "Golden Boots", "textures/items/gold_boots.png");
+
+			// Extra 1.0.2.1 Items & Gear
+			regItem(Item::mElytra, "Elytra", "textures/items/elytra.png");
+			regItem(Item::mShulkerShell, "Shulker Shell", "textures/items/shulker_shell.png");
+			regItem(Item::mEnderEye, "Eye of Ender", "textures/items/ender_eye.png");
+			regItem(Item::mEndCrystal, "End Crystal", "textures/items/end_crystal.png");
+			regItem(Item::mPrismarineShard, "Prismarine Shard", "textures/items/prismarine_shard.png");
+			regItem(Item::mPrismarineCrystals, "Prismarine Crystals", "textures/items/prismarine_crystals.png");
+			regItem(Item::mNetherStar, "Nether Star", "textures/items/nether_star.png");
+			regItem(Item::mEnchanted_book, "Enchanted Book", "textures/items/book_enchanted.png");
+			regItem(Item::mLead, "Lead", "textures/items/lead.png");
+			regItem(Item::mNameTag, "Name Tag", "textures/items/name_tag.png");
+			regItem(Item::mMagma_cream, "Magma Cream", "textures/items/magma_cream.png");
+			regItem(Item::mBlazeRod, "Blaze Rod", "textures/items/blaze_rod.png");
+			regItem(Item::mSpeckled_melon, "Glistering Melon", "textures/items/melon_speckled.png");
+			regItem(Item::mRabbitFoot, "Rabbit's Foot", "textures/items/rabbit_foot.png");
+			regItem(Item::mRabbitHide, "Rabbit Hide", "textures/items/rabbit_hide.png");
+			regItem(Item::mGhast_tear, "Ghast Tear", "textures/items/ghast_tear.png");
+			regItem(Item::mBlazePowder, "Blaze Powder", "textures/items/blaze_powder.png");
+			regItem(Item::mNether_wart, "Nether Wart", "textures/items/nether_wart.png");
+			regItem(Item::mFermented_spider_eye, "Fermented Spider Eye", "textures/items/spider_eye_fermented.png");
+			regItem(Item::mDragon_breath, "Dragon's Breath", "textures/items/dragons_breath.png");
+			regItem(Item::mSkull, "Skeleton Skull", "textures/items/skull_skeleton.png");
+			regItem(Item::mCarrotOnAStick, "Carrot on a Stick", "textures/items/carrot_on_a_stick.png");
+			regItem(Item::mChestMinecart, "Minecart with Chest", "textures/items/minecart_chest.png");
+			regItem(Item::mHopperMinecart, "Minecart with Hopper", "textures/items/minecart_hopper.png");
+			regItem(Item::mTNTMinecart, "Minecart with TNT", "textures/items/minecart_tnt.png");
+			regItem(Item::mSaddle, "Saddle", "textures/items/saddle.png");
+			regItem(Item::mLeatherHorseArmor, "Leather Horse Armor", "textures/items/leather_horse_armor.tga");
+			regItem(Item::mIronHorseArmor, "Iron Horse Armor", "textures/items/iron_horse_armor.png");
+			regItem(Item::mGoldHorseArmor, "Gold Horse Armor", "textures/items/gold_horse_armor.png");
+			regItem(Item::mDiamondHorseArmor, "Diamond Horse Armor", "textures/items/diamond_horse_armor.png");
+			regItem(Item::mFlowerPot, "Flower Pot", "textures/items/flower_pot.png");
+			regItem(Item::mFireCharge, "Fire Charge", "textures/items/fireball.png");
+			regItem(Item::mEmptyMap, "Empty Map", "textures/items/map_empty.png");
+			regItem(Item::mItemFrame, "Item Frame", "textures/items/item_frame.png");
+			regItem(Item::mBrewing_stand, "Brewing Stand", "textures/items/brewing_stand.png");
+			regItem(Item::mCauldron, "Cauldron", "textures/items/cauldron.png");
+			regItem(Item::mRepeater, "Redstone Repeater", "textures/items/repeater.png");
+			regItem(Item::mComparator, "Redstone Comparator", "textures/items/comparator.png");
+			regItem(Item::mHopper, "Hopper", "textures/items/hopper.png");
+			regItem(Item::mGlass_bottle, "Glass Bottle", "textures/items/potion_bottle_empty.png");
+			regItem(Item::mSeeds_pumpkin, "Pumpkin Seeds", "textures/items/seeds_pumpkin.png");
+			regItem(Item::mSeeds_melon, "Melon Seeds", "textures/items/seeds_melon.png");
+			regItem(Item::mSeeds_beetroot, "Beetroot Seeds", "textures/items/seeds_beetroot.png");
 		}
 		return map;
 	}
+}
+
+static std::string getPotionEffectLabel(const Potion* pot) {
+	if (!pot) return "Water";
+	const std::string& n = pot->getDescriptionId();
+	if (n == "water") return "Water Bottle";
+	if (n == "mundane" || n == "mundane.extended") return "Mundane";
+	if (n == "thick") return "Thick";
+	if (n == "awkward") return "Awkward";
+	if (n == "nightVision") return "Night Vision";
+	if (n == "invisibility") return "Invisibility";
+	if (n == "jump") return "Leaping";
+	if (n == "fireResistance") return "Fire Resistance";
+	if (n == "moveSpeed") return "Swiftness";
+	if (n == "moveSlowdown") return "Slowness";
+	if (n == "waterBreathing") return "Water Breathing";
+	if (n == "heal") return "Healing";
+	if (n == "harm") return "Harming";
+	if (n == "poison") return "Poison";
+	if (n == "regeneration") return "Regeneration";
+	if (n == "damageBoost") return "Strength";
+	if (n == "weakness") return "Weakness";
+	if (n == "wither") return "Decay";
+	return n;
+}
+
+static std::string prettifyRawName(const std::string& raw) {
+	std::string out;
+	bool capNext = true;
+	for (char c : raw) {
+		if (c == '_') {
+			out.push_back(' ');
+			capNext = true;
+		} else {
+			if (capNext && c >= 'a' && c <= 'z') {
+				out.push_back(static_cast<char>(c - 'a' + 'A'));
+			} else {
+				out.push_back(c);
+			}
+			capNext = false;
+		}
+	}
+	return out;
 }
 
 std::string getItemDisplayName(const ItemInstance& item) {
@@ -1014,12 +962,106 @@ std::string getItemDisplayName(const ItemInstance& item) {
 			case 11: return "Spawn Cow";
 			case 12: return "Spawn Pig";
 			case 13: return "Spawn Sheep";
+			case 14: return "Spawn Wolf";
+			case 15: return "Spawn Villager";
+			case 16: return "Spawn Mooshroom";
+			case 17: return "Spawn Squid";
+			case 18: return "Spawn Rabbit";
+			case 19: return "Spawn Bat";
+			case 22: return "Spawn Ocelot";
+			case 23: return "Spawn Horse";
+			case 24: return "Spawn Donkey";
+			case 25: return "Spawn Mule";
+			case 26: return "Spawn Skeleton Horse";
+			case 27: return "Spawn Zombie Horse";
+			case 28: return "Spawn Polar Bear";
 			case 32: return "Spawn Zombie";
 			case 33: return "Spawn Creeper";
 			case 34: return "Spawn Skeleton";
 			case 35: return "Spawn Spider";
+			case 36: return "Spawn Zombie Pigman";
+			case 37: return "Spawn Slime";
+			case 38: return "Spawn Enderman";
+			case 39: return "Spawn Silverfish";
+			case 40: return "Spawn Cave Spider";
+			case 41: return "Spawn Ghast";
+			case 42: return "Spawn Magma Cube";
+			case 43: return "Spawn Blaze";
+			case 44: return "Spawn Zombie Villager";
+			case 45: return "Spawn Witch";
+			case 46: return "Spawn Stray";
+			case 47: return "Spawn Husk";
+			case 48: return "Spawn Wither Skeleton";
+			case 49: return "Spawn Guardian";
+			case 50: return "Spawn Elder Guardian";
+			case 51: return "Spawn NPC";
+			case 54: return "Spawn Shulker";
+			case 55: return "Spawn Endermite";
 			default: return "Spawn Egg";
 		}
+	}
+	if ((Item::mPotion && id == Item::mPotion->getId()) ||
+	    (Item::mSplash_potion && id == Item::mSplash_potion->getId()) ||
+	    (Item::mLingering_potion && id == Item::mLingering_potion->getId())) {
+		auto pot = Potion::getPotion(aux);
+		if (pot) {
+			std::string prefix = (Item::mSplash_potion && id == Item::mSplash_potion->getId()) ? "Splash "
+			                   : (Item::mLingering_potion && id == Item::mLingering_potion->getId()) ? "Lingering " : "";
+			if (pot->getMobEffectId() == 0) {
+				if (pot->getPotionId() == 0) return prefix + "Water Bottle";
+				return prefix + getPotionEffectLabel(pot.get()) + " Potion";
+			}
+			std::string ampSuffix = (pot->getMobEffect().getAmplifier() > 0) ? " II" : "";
+			return prefix + "Potion of " + getPotionEffectLabel(pot.get()) + ampSuffix;
+		}
+	}
+	if (Item::mArrow && id == Item::mArrow->getId() && aux >= 6) {
+		if (auto pot = Potion::getPotion(aux - 1)) {
+			if (pot->getMobEffectId() != 0) {
+				std::string ampSuffix = (pot->getMobEffect().getAmplifier() > 0) ? " II" : "";
+				return "Arrow of " + getPotionEffectLabel(pot.get()) + ampSuffix;
+			}
+		}
+	}
+	if (Item::mSkull && id == Item::mSkull->getId()) {
+		static const char* skullNames[6] = {
+			"Skeleton Skull", "Wither Skeleton Skull", "Zombie Head", "Head", "Creeper Head", "Dragon Head"
+		};
+		if (aux >= 0 && aux < 6) return skullNames[aux];
+	}
+	if (Item::mBoat && id == Item::mBoat->getId()) {
+		static const char* boatNames[6] = {
+			"Oak Boat", "Spruce Boat", "Birch Boat", "Jungle Boat", "Acacia Boat", "Dark Oak Boat"
+		};
+		if (aux >= 0 && aux < 6) return boatNames[aux];
+	}
+	if (Block::mStone && id == Block::mStone->getId()) {
+		static const char* stoneNames[7] = {
+			"Stone", "Granite", "Polished Granite", "Diorite", "Polished Diorite", "Andesite", "Polished Andesite"
+		};
+		if (aux >= 0 && aux < 7) return stoneNames[aux];
+	}
+	if (Block::mPrismarine && id == Block::mPrismarine->getId()) {
+		static const char* prismNames[3] = { "Prismarine", "Prismarine Bricks", "Dark Prismarine" };
+		if (aux >= 0 && aux < 3) return prismNames[aux];
+	}
+	if (Block::mStainedClay && id == Block::mStainedClay->getId()) {
+		static const char* clayColors[16] = {
+			"White Terracotta", "Orange Terracotta", "Magenta Terracotta", "Light Blue Terracotta",
+			"Yellow Terracotta", "Lime Terracotta", "Pink Terracotta", "Gray Terracotta",
+			"Light Gray Terracotta", "Cyan Terracotta", "Purple Terracotta", "Blue Terracotta",
+			"Brown Terracotta", "Green Terracotta", "Red Terracotta", "Black Terracotta"
+		};
+		if (aux >= 0 && aux < 16) return clayColors[aux];
+	}
+	if (Block::mWoolCarpet && id == Block::mWoolCarpet->getId()) {
+		static const char* carpetColors[16] = {
+			"White Carpet", "Orange Carpet", "Magenta Carpet", "Light Blue Carpet",
+			"Yellow Carpet", "Lime Carpet", "Pink Carpet", "Gray Carpet",
+			"Light Gray Carpet", "Cyan Carpet", "Purple Carpet", "Blue Carpet",
+			"Brown Carpet", "Green Carpet", "Red Carpet", "Black Carpet"
+		};
+		if (aux >= 0 && aux < 16) return carpetColors[aux];
 	}
 	if (Block::mWool && id == Block::mWool->getId()) {
 		static const char* woolColors[16] = {
@@ -1040,6 +1082,11 @@ std::string getItemDisplayName(const ItemInstance& item) {
 	auto it = map.find(id);
 	if (it != map.end()) {
 		return it->second.name;
+	}
+	if (const Item* rawIt = item.getItem()) {
+		if (!rawIt->getRawNameId().empty()) {
+			return prettifyRawName(rawIt->getRawNameId());
+		}
 	}
 	return "Item #" + std::to_string(id);
 }
@@ -1101,12 +1148,101 @@ std::string getItemTexturePath(const ItemInstance& item) {
 			case 11: return "textures/items/egg_cow.png";
 			case 12: return "textures/items/egg_pig.png";
 			case 13: return "textures/items/egg_sheep.png";
+			case 14: return "textures/items/egg_wolf.png";
+			case 15: return "textures/items/egg_villager.png";
+			case 16: return "textures/items/egg_mushroomcow.png";
+			case 17: return "textures/items/egg_squid.png";
+			case 18: return "textures/items/egg_rabbit.png";
+			case 19: return "textures/items/egg_bat.png";
+			case 22: return "textures/items/egg_ocelot.png";
+			case 23: return "textures/items/egg_horse.png";
+			case 24: return "textures/items/egg_donkey.png";
+			case 25: return "textures/items/egg_mule.png";
+			case 26: return "textures/items/egg_skeletonhorse.png";
+			case 27: return "textures/items/egg_zombiehorse.png";
+			case 28: return "textures/items/egg_polarbear.png";
 			case 32: return "textures/items/egg_zombie.png";
 			case 33: return "textures/items/egg_creeper.png";
 			case 34: return "textures/items/egg_skeleton.png";
 			case 35: return "textures/items/egg_spider.png";
-			default: return "textures/items/spawn_egg.png";
+			case 36: return "textures/items/egg_pigzombie.png";
+			case 37: return "textures/items/egg_slime.png";
+			case 38: return "textures/items/egg_enderman.png";
+			case 39: return "textures/items/egg_silverfish.png";
+			case 40: return "textures/items/egg_cave_spider.png";
+			case 41: return "textures/items/egg_ghast.png";
+			case 42: return "textures/items/egg_lava_slime.png";
+			case 43: return "textures/items/egg_blaze.png";
+			case 44: return "textures/items/egg_zombie.png";
+			case 45: return "textures/items/egg_witch.png";
+			case 46: return "textures/items/egg_stray.png";
+			case 47: return "textures/items/egg_husk.png";
+			case 48: return "textures/items/egg_wither.png";
+			case 49: return "textures/items/egg_guardian.png";
+			case 50: return "textures/items/egg_elderguardian.png";
+			case 51: return "textures/items/egg_npc.png";
+			case 54: return "textures/items/egg_shulker.png";
+			case 55: return "textures/items/egg_endermite.png";
+			default: return "textures/items/egg_null.png";
 		}
+	}
+	if ((Item::mPotion && id == Item::mPotion->getId()) ||
+	    (Item::mSplash_potion && id == Item::mSplash_potion->getId()) ||
+	    (Item::mLingering_potion && id == Item::mLingering_potion->getId())) {
+		const bool isSplash = (Item::mSplash_potion && id == Item::mSplash_potion->getId());
+		const bool isLinger = (Item::mLingering_potion && id == Item::mLingering_potion->getId());
+		const char* prefix = isSplash ? "textures/items/potion_bottle_splash"
+		                   : (isLinger ? "textures/items/potion_bottle_lingering" : "textures/items/potion_bottle");
+		auto pot = Potion::getPotion(aux);
+		if (!pot || pot->getMobEffectId() == 0) {
+			return isSplash ? "textures/items/potion_bottle_splash.png"
+			     : (isLinger ? "textures/items/potion_bottle_lingering.png" : "textures/items/potion_bottle_drinkable.png");
+		}
+		const std::string& pName = pot->getDescriptionId();
+		if (pName == "jump" || pName == "nightVision" || pName == "invisibility" ||
+		    pName == "fireResistance" || pName == "moveSpeed" || pName == "moveSlowdown" ||
+		    pName == "waterBreathing" || pName == "heal" || pName == "harm" ||
+		    pName == "poison" || pName == "regeneration" || pName == "damageBoost" ||
+		    pName == "weakness" || pName == "wither") {
+			return std::string(prefix) + "_" + pName + ".png";
+		}
+		return isSplash ? "textures/items/potion_bottle_splash.png"
+		     : (isLinger ? "textures/items/potion_bottle_lingering.png" : "textures/items/potion_bottle_drinkable.png");
+	}
+	if (Item::mArrow && id == Item::mArrow->getId() && aux >= 6) {
+		if (auto pot = Potion::getPotion(aux - 1)) {
+			const std::string& pName = pot->getDescriptionId();
+			if (pName == "nightVision") return "textures/items/tipped_arrow_nightvision.png";
+			if (pName == "invisibility") return "textures/items/tipped_arrow_invisibility.png";
+			if (pName == "jump") return "textures/items/tipped_arrow_leaping.png";
+			if (pName == "fireResistance") return "textures/items/tipped_arrow_fireres.png";
+			if (pName == "moveSpeed") return "textures/items/tipped_arrow_swift.png";
+			if (pName == "moveSlowdown") return "textures/items/tipped_arrow_slow.png";
+			if (pName == "waterBreathing") return "textures/items/tipped_arrow_waterbreathing.png";
+			if (pName == "heal") return "textures/items/tipped_arrow_healing.png";
+			if (pName == "harm") return "textures/items/tipped_arrow_harm.png";
+			if (pName == "poison") return "textures/items/tipped_arrow_poison.png";
+			if (pName == "regeneration") return "textures/items/tipped_arrow_regen.png";
+			if (pName == "damageBoost") return "textures/items/tipped_arrow_strength.png";
+			if (pName == "weakness") return "textures/items/tipped_arrow_weakness.png";
+		}
+		return "textures/items/tipped_arrow.png";
+	}
+	if (Item::mSkull && id == Item::mSkull->getId()) {
+		static const char* skullTex[6] = {
+			"textures/items/skull_skeleton.png", "textures/items/skull_wither.png",
+			"textures/items/skull_zombie.png", "textures/items/skull_steve.png",
+			"textures/items/skull_creeper.png", "textures/items/skull_dragon.png"
+		};
+		if (aux >= 0 && aux < 6) return skullTex[aux];
+	}
+	if (Item::mBoat && id == Item::mBoat->getId()) {
+		static const char* boatTex[6] = {
+			"textures/items/boat_oak.png", "textures/items/boat_spruce.png",
+			"textures/items/boat_birch.png", "textures/items/boat_jungle.png",
+			"textures/items/boat_acacia.png", "textures/items/boat_darkoak.png"
+		};
+		if (aux >= 0 && aux < 6) return boatTex[aux];
 	}
 	if ((Block::mWool && id == Block::mWool->getId()) || (Block::mWoolCarpet && id == Block::mWoolCarpet->getId())) {
 		static const char* woolTex[16] = {
@@ -1305,9 +1441,8 @@ namespace {
 
 int getArmorSlotForItem(const ItemInstance& item) {
 	if (item.isNull()) return -1;
-	int id = item.getId();
-	for (const auto& entry : getArmorTable()) {
-		if (entry.item && id == entry.item->getId()) return entry.slot;
+	if (const ArmorItem* armor = dynamic_cast<const ArmorItem*>(item.getItem())) {
+		return enum_cast(armor->mSlot);
 	}
 	return -1;
 }

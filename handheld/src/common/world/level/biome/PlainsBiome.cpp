@@ -15,6 +15,7 @@ PlainsBiome::PlainsBiome(int id) :
 	setTemperatureAndDownfall(0.8f, 0.4f);
 	setDepthAndScale(HEIGHTS_LOWLANDS);
 	_friendlies.insert(_friendlies.end(), MobSpawnerData(EntityType::Horse, 5, 2, 6, MobSpawnUtils::spawnHorseHerd));
+	_friendlies.insert(_friendlies.end(), MobSpawnerData(EntityType::Donkey, 1, 1, 3));
 
 	decorator->treeCount = 0.05f;
 	decorator->flowerCount = 4;

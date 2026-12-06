@@ -18,8 +18,8 @@
 #include "world/level/block/ButtonBlock.h"
 #include "world/phys/AABB.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 
 LeverBlock::LeverBlock(const std::string& nameId, int id)
 	: Block(nameId, id, Material::getMaterial(MaterialType::Decoration)) {
@@ -218,9 +218,9 @@ bool LeverBlock::use(Player& player, const BlockPos& pos) const {
 	region.setBlockAndData(pos, data, Block::UPDATE_ALL, &player);
 	region.updateNeighborsAt(pos - Facing::DIRECTION[_getFacingFromData(data.data)]);
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().setStrength(pos,getSignal(region, pos, data.data));
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().setStrength(pos,getSignal(region, pos, data.data));
+	}
 	
 	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, Vec3(pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.5f), bOpen ? 600 : 500);
 
@@ -228,17 +228,17 @@ bool LeverBlock::use(Player& player, const BlockPos& pos) const {
 }
 
 void LeverBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	FullBlock data = region.getBlockAndData(pos);
-// 	FacingID facing = _getFacingFromData(data.data);
-// 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto component = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::OPPOSITE_FACING[facing]); 
-// 		if (component) {
-// 			component->setStrength(getSignal(region, pos, data.data));
-// 			component->allowAttachments(true);
-// 			component->setAllowPowerUp(true);
-// 		}
-// 	}
+	FullBlock data = region.getBlockAndData(pos);
+	FacingID facing = _getFacingFromData(data.data);
+
+	if (!region.getLevel().isClientSide()) {
+		auto component = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::OPPOSITE_FACING[facing]); 
+		if (component) {
+			component->setStrength(getSignal(region, pos, data.data));
+			component->allowAttachments(true);
+			component->setAllowPowerUp(true);
+		}
+	}
 }
 
 void LeverBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
@@ -247,9 +247,9 @@ void LeverBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 
 void LeverBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().removeComponents(pos);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().removeComponents(pos);
+	}
 	Block::onRemove(region, pos/*, oldTileID*/);
 }
 

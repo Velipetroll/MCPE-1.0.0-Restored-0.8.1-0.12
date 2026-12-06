@@ -94,7 +94,7 @@ bool CactusBlock::canSurvive(BlockSource& region, const BlockPos& pos) const {
 }
 
 void CactusBlock::entityInside(BlockSource& region, const BlockPos& pos, Entity& entity) const {
-// 	entity.mInsideBlockId = region.getBlockID(pos);
+	entity.mInsideBlockId = region.getBlockID(pos);
 }
 
 bool CactusBlock::canBeSilkTouched() const {

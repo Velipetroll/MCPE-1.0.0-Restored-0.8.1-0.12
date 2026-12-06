@@ -324,6 +324,14 @@ public:
 
 	using ParticleCallback = void(*)(ParticleType id, const Vec3& pos, const Vec3& dir, int data);
 	static void setParticleCallback(ParticleCallback cb);
+	using LevelEventCallback = void(*)(LevelEvent type, const Vec3& pos, int data);
+	static void setLevelEventCallback(LevelEventCallback cb);
+	using SoundCallback = void(*)(const std::string& name, const Vec3& pos, float volume, float pitch);
+	static void setSoundCallback(SoundCallback cb);
+	static void playSoundAt(const std::string& name, const Vec3& pos, float volume = 1.0f, float pitch = 1.0f);
+	using HopperPullItemCallback = bool(*)(const BlockPos& hopperPos, ItemInstance& outSingleItem);
+	static void setHopperPullItemCallback(HopperPullItemCallback cb);
+	static bool pullWorldItemForHopper(const BlockPos& hopperPos, ItemInstance& outSingleItem);
 	Particle* addParticle(ParticleType id, const Vec3& pos, const Vec3& dir, int data = 0);
 
 	//void playSound(LevelSoundEvent type, Vec3 const& pos, int blockID = -1, EntityType entityType = EntityType::Undefined, bool isBabyMob = false, bool isGlobal = false);
@@ -351,6 +359,8 @@ public:
 
 	void forEachPlayer(std::function<bool(Player&)> callback);
 	void forEachPlayer(std::function<bool(const Player&)> callback) const;
+	void registerActivePlayer(Player* player);
+	void unregisterActivePlayer(Player* player);
 
 	//Player* findPlayer(std::function<bool(const Player&)> pred) const;
 

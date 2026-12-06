@@ -10,6 +10,7 @@ struct GuiTextureInfo {
 	unsigned int id = 0;
 	int width = 0;
 	int height = 0;
+	bool hasElytraTexture = false;
 };
 
 class GuiComponent {
@@ -31,10 +32,12 @@ public:
 
 	static bool bindTexture(const std::string& relativePath);
 	static GuiTextureInfo loadTexture(const std::string& relativePath);
+	static void invalidateTexture(const std::string& relativePath);
 	static std::string resolveAssetPath(const std::string& relativePath);
 
 	static bool isBlock3D(const ItemInstance& item);
 	static void drawBlock3DModel(const ItemInstance& item, float shade = 1.0f, bool isGui = true);
+	static void drawBlock3DModelRGB(const ItemInstance& item, float lightR, float lightG, float lightB, bool isGui = true);
 	static void getItemSpritePathAndTint(const ItemInstance& item, std::string& outTex, uint32_t& outTint);
 	static void setCompassClockState(float playerX, float playerZ, float playerYaw, float spawnX, float spawnZ, double worldTime);
 	static int getCompassFrame();

@@ -11,6 +11,9 @@ public:
 		_friendlies.clear();
 
 		_waterFriendlies.insert(_waterFriendlies.end(), MobSpawnerData(EntityType::Squid, 10, 1, 2));
+		if (id == 24) {
+			_waterFriendlies.insert(_waterFriendlies.end(), MobSpawnerData(EntityType::Guardian, 1, 2, 4));
+		}
 	}
 
 	BiomeTempCategory getTemperatureCategory() const override {

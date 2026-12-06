@@ -63,7 +63,7 @@ void EndPortalFrameBlock::addAABBs(BlockSource& region, const BlockPos& pos, con
 	int data = region.getData(pos);
 	if (hasEye(data)) {
 		shape.set(5.0f / 16.0f, 13.0f / 16.0f, 5.0f / 16.0f, 11.0f / 16.0f, 1, 11.0f / 16.0f);
-		addAABB(shape, intersectTestBox, inoutBoxes);
+		addAABB(shape.move(Vec3(pos)), intersectTestBox, inoutBoxes);
 	}
 }
 
@@ -116,8 +116,8 @@ bool EndPortalFrameBlock::use(Player& player, const BlockPos& pos) const {
 
 	// place the ender eye
 	eyeData |= EndPortalFrameBlock::EYE_BIT;
-	region.setBlockAndData(pos, FullBlock(mID, eyeData), Block::UPDATE_CLIENTS);
-// 	player.useItem(*instance);
+	region.setBlockAndData(pos, FullBlock(mID, eyeData), Block::UPDATE_ALL);
+	player.useItem(*instance);
 
 	tryCreatePortal(region, pos);
 
@@ -156,7 +156,7 @@ void EndPortalFrameBlock::createPortal(BlockSource& region, const BlockPos& orig
 	for (int i = -1; i <= 1; ++i) {
 		for (int j = -1; j <= 1; ++j) {
 			BlockPos pos = origin + BlockPos(i, 0, j);
-			region.setBlock(pos, Block::mEndPortal->mID, Block::UPDATE_CLIENTS);
+			region.setBlock(pos, Block::mEndPortal->mID, Block::UPDATE_ALL);
 		}
 	}
 }

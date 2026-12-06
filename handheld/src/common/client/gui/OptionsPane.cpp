@@ -11,6 +11,13 @@ OptionsItem::OptionsItem(const std::string& label, GuiElement* control)
 	}
 }
 
+OptionsItem::OptionsItem(std::function<std::string()> dynamicLabel, GuiElement* control)
+	: GuiElement(0, 0, 200, 20), mDynamicLabel(std::move(dynamicLabel)), mControl(control) {
+	if (mControl && mControl->height > height) {
+		height = mControl->height;
+	}
+}
+
 OptionsItem::~OptionsItem() {
 	delete mControl;
 }
@@ -29,7 +36,8 @@ void OptionsItem::tick(GuiContext* ctx) {
 void OptionsItem::render(GuiContext* ctx, int mouseX, int mouseY) {
 	if (!visible) return;
 	if (ctx && ctx->font) {
-		ctx->font->drawShadow(mLabel, posX, posY + (height - 8) / 2, 0xFFBBBBBB);
+		std::string lbl = mDynamicLabel ? mDynamicLabel() : mLabel;
+		ctx->font->drawShadow(lbl, posX, posY + (height - 8) / 2, 0xFFBBBBBB);
 	}
 	if (mControl) {
 		mControl->render(ctx, mouseX, mouseY);
@@ -54,6 +62,11 @@ OptionsGroup::~OptionsGroup() {
 
 OptionsGroup* OptionsGroup::addOptionItem(const std::string& label, GuiElement* control) {
 	mItems.push_back(new OptionsItem(label, control));
+	return this;
+}
+
+OptionsGroup* OptionsGroup::addOptionItem(std::function<std::string()> dynamicLabel, GuiElement* control) {
+	mItems.push_back(new OptionsItem(std::move(dynamicLabel), control));
 	return this;
 }
 

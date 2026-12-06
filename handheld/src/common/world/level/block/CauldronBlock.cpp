@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/CauldronBlock.h"
-// #include "world/level/block/entity/CauldronBlockEntity.h"
+#include "world/level/block/entity/CauldronBlockEntity.h"
 #include "world/level/material/Material.h"
 #include "world/level/BlockSource.h"
 #include "world/level/Level.h"
@@ -17,10 +17,10 @@
 #include "world/Facing.h"
 #include "world/item/Item.h"
 #include "world/item/ItemInstance.h"
-// #include "world/item/ArmorItem.h"
-// #include "world/item/HorseArmorItem.h"
-// #include "world/item/DyePowderItem.h"
-// #include "world/item/PotionItem.h"
+#include "world/item/ArmorItem.h"
+#include "world/item/HorseArmorItem.h"
+#include "world/item/DyePowderItem.h"
+#include "world/item/PotionItem.h"
 // #include "world/entity/ParticleType.h"
 // #include "network/packet/EventPacket.h"
 // #include "network/PacketSender.h"
@@ -93,241 +93,228 @@ bool CauldronBlock::use(Player& player, const BlockPos& pos) const {
 		return true;
 	}
 
-// 	ItemInstance *itemInstance = player.getSelectedItem();
-// 
-// 	CauldronBlockEntity *blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
-// 
-// 	// should never happen, but just in case....
-// 	DEBUG_ASSERT((blockEntity != nullptr), "Attempting to use a Cauldron that doesn't exist!!");
-// 	if (blockEntity == nullptr) {
-// 		return false;
-// 	}
-// 
-// 	DataID data = region.getData(pos);
-// 	int fillLevel = getBlockState(BlockState::FillLevel).get<int>(data);
-// 	bool isEmpty = fillLevel == 0;
-// 	bool isFull = fillLevel >= MAX_FILL_LEVEL;
-// 	bool isPotion = !isEmpty && blockEntity != nullptr && blockEntity->getPotionId() >= 0;
-// 	bool isWater = !isEmpty && !isPotion;
-// 	bool isCleanWater = isWater && blockEntity != nullptr && !blockEntity->hasCustomColor();
-// 
-// 	// send CauldronUsed event
-// 	short contentsType;
-// 	if (blockEntity->hasCustomColor()) {
-// 		contentsType = -2;  //  -2 is dye
-// 	}
-// 	else {
-// 		contentsType = blockEntity->getPotionId(); // returns -1 if its water or empty, otherwise the id of the potion type
-// 	}
-// 
-// 	uint32_t contentsColor = blockEntity->getCustomColor().toARGB();
-// 
-// 	EventPacket cauldronUsedPacket(&player, contentsType, contentsColor, fillLevel);
-// 	player.sendEventPacket(cauldronUsedPacket);
-// 
-// 	if (itemInstance != nullptr) {
-// 		const Item* item = itemInstance->getItem();
-// 		if (item == Item::mBucket && itemInstance->getAuxValue() == Block::mFlowingWater->mID) {
-// 			ItemInstance emptyBucket(Item::mBucket, 1);
-// 			if (isWater || isEmpty) {
-// 				_useInventory(player, itemInstance, emptyBucket);
-// 
-// 				blockEntity->setPotionId(-1);
-// 				blockEntity->setCustomColor(Color::NIL);
-// 				setWaterLevel(region, pos, data, MAX_FILL_LEVEL - 1, &player);	// Force a refresh, in case we were already full.
-// 				setWaterLevel(region, pos, data, MAX_FILL_LEVEL, &player);
-// 
-// 				if (!isFull || !isCleanWater) {
-// 					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillWater);
-// 				}
-// 				isFull = true;
-// 
-// 				return true;
-// 			}
-// 			else if (isPotion) {
-// 				_useInventory(player, itemInstance, emptyBucket);
-// 				_explodeCauldronContents(region, pos, data);
-// 				return true;
-// 			}
-// 		}
-// 		else if (item == Item::mBucket && itemInstance->getAuxValue() == 0) {
-// 			if (isFull && isWater) {
-// 				ItemInstance waterBucket(Item::mBucket, 1, Block::mFlowingWater->mID);
-// 				_useInventory(player, itemInstance, waterBucket);
-// 
-// 				isFull = false;
-// 				isEmpty = true;
-// 				isWater = false;
-// 				blockEntity->setPotionId(-1);
-// 				blockEntity->setCustomColor(Color::NIL);
-// 				setWaterLevel(region, pos, data, MIN_FILL_LEVEL, &player);
-// 
-// 				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakeWater);
-// 				return true;
-// 			}
-// 		}
-// 		else if (item == Item::mGlass_bottle && fillLevel >= 2) {
-// 			if (isWater) {
-// 				ItemInstance potion(Item::mPotion, 1, 0);
-// 				_useInventory(player, itemInstance, potion);
-// 				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakeWater);
-// 			}
-// 			else if (isPotion) { // Shouldn't be possible to not be true
-// 				// Scoop some potion out of the cauldron
-// 				ItemInstance potion(Potion::getBasePotion(blockEntity->getPotionType()), 1, blockEntity->getPotionId());
-// 				_useInventory(player, itemInstance, potion);
-// 				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakePotion);
-// 			}
-// 
-// 			isEmpty = fillLevel <= 2;
-// 			isWater = isWater && !isEmpty;
-// 			isCleanWater = isCleanWater && !isEmpty;
-// 			isPotion = isPotion && !isEmpty;
-// 
-// 			if (isEmpty) {
-// 				blockEntity->setPotionId(-1);
-// 				blockEntity->setCustomColor(Color::NIL);
-// 			}
-// 			setWaterLevel(region, pos, data, fillLevel - 2, &player);
-// 			return true;
-// 		}
-// 		else if (item == Item::mArrow && itemInstance->getAuxValue() == 0 && !isEmpty && isPotion && blockEntity->getPotionId() >= 5) {
-// 			//This is where we create tipped arrows
-// 			//Each quarter of the cauldron will give up to 16 arrows
-// 			auto tippedAuxId = blockEntity->getPotionId();
-// 
-// 			int fill = std::max(fillLevel > 2 ? fillLevel - 2 : 1, 0);
-// 			int maxConvertCount = fill * 16;
-// 			int convertCount = std::min(maxConvertCount, (int)itemInstance->getStackSize());
-// 			int fillChange = (convertCount + 15) / 16;
-// 			int fillRes = fillLevel - fillChange;
-// 
-// 			ItemInstance tippedArrows(Item::mArrow, convertCount, tippedAuxId + 1);
-// 			_useInventory(player, itemInstance, tippedArrows, convertCount);
-// 
-// 			setWaterLevel(region, pos, data, fillRes > 2 ? fillRes : 0, &player);
-// 
-// 			return true;
-// 		}
-// 		else if (item == Item::mPotion || item == Item::mSplash_potion || item == Item::mLingering_potion) {
-// 			short potionId = itemInstance->getAuxValue();
-// 			auto potion = static_cast<const PotionItem*>(item);
-// 
-// 			if (potionId > 0) {
-// 				bool matchingPotion = isPotion && (blockEntity->getPotionId() == potionId);
-// 				if (isEmpty || (!isFull && matchingPotion)) {
-// 					blockEntity->setPotionId(potionId);
-// 					blockEntity->setPotionType(potion->getPotionType());
-// 
-// 					setWaterLevel(region, pos, data, fillLevel + 2, &player);
-// 					isPotion = true;
-// 					isFull = fillLevel + 2 >= MAX_FILL_LEVEL;
-// 
-// 					ItemInstance bottle(Item::mGlass_bottle, 1, 0);
-// 					_useInventory(player, itemInstance, bottle);
-// 					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillPotion);
-// 					return true;
-// 				}
-// 				else if (!isEmpty && !matchingPotion) {
-// 					isFull = false;
-// 					isEmpty = true;
-// 					isPotion = false;
-// 					isWater = false;
-// 
-// 					ItemInstance bottle(Item::mGlass_bottle, 1, 0);
-// 					_useInventory(player, itemInstance, bottle);
-// 					_explodeCauldronContents(region, pos, data);
-// 					blockEntity->setPotionId(-1);
-// 					blockEntity->setCustomColor(Color::NIL);
-// 					return true;
-// 				}
-// 			}
-// 			else if (potionId == 0) {	// water bottle
-// 				ItemInstance emptyBottle(Item::mGlass_bottle, 1);
-// 				if (isWater || isEmpty) {
-// 					_useInventory(player, itemInstance, emptyBottle);
-// 
-// 					isWater = true;
-// 					isFull = data + 2 >= MAX_FILL_LEVEL;
-// 					blockEntity->setPotionId(-1);
-// 					blockEntity->setCustomColor(Color::NIL);
-// 					setWaterLevel(region, pos, data, data + 2, &player);
-// 
-// 					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillWater);
-// 					return true;
-// 				}
-// 				else if (isPotion) {
-// 					_useInventory(player, itemInstance, emptyBottle);
-// 					_explodeCauldronContents(region, pos, data);
-// 					return true;
-// 				}
-// 			}
-// 		}
-// 		else if (!isEmpty && isWater && ItemInstance::isArmorItem(itemInstance)) {
-// 			ArmorItem& armor = static_cast<ArmorItem&>(*itemInstance->getItem());
-// 			if (armor.mModelIndex == 0) {
-// 				if (!isCleanWater) {
-// 					if (armor.mModelIndex == 0) {
-// 						armor.setColor(*itemInstance, blockEntity->getCustomColor());
-// 						setWaterLevel(region, pos, data, fillLevel - 1, &player);
-// 						isEmpty = fillLevel <= 1;
-// 						_setSelectedItemOrAdd(player, *itemInstance);
-// 						_spawnCauldronEvent(region, pos, LevelEvent::CauldronDyeArmor);
-// 					}
-// 				}
-// 				else {
-// 					armor.clearColor(*itemInstance);
-// 					setWaterLevel(region, pos, data, fillLevel - 1, &player);
-// 					isEmpty = fillLevel <= 1;
-// 					_setSelectedItemOrAdd(player, *itemInstance);
-// 					_spawnCauldronEvent(region, pos, LevelEvent::CauldronCleanArmor);
-// 				}
-// 
-// 				if (isEmpty) {
-// 					blockEntity->setPotionId(-1);
-// 					blockEntity->setCustomColor(Color::NIL);
-// 				}
-// 				return true;
-// 			}
-// 		}
-// 		else if (!isEmpty && isWater && ItemInstance::isHorseArmorItem(itemInstance)) {
-// 			HorseArmorItem& armor = static_cast<HorseArmorItem&>(*itemInstance->getItem());
-// 			if (!isCleanWater) {
-// 					armor.setColor(*itemInstance, blockEntity->getCustomColor());
-// 					setWaterLevel(region, pos, data, fillLevel - 1, &player);
-// 					isEmpty = fillLevel <= 1;
-// 					_setSelectedItemOrAdd(player, *itemInstance);
-// 					_spawnCauldronEvent(region, pos, LevelEvent::CauldronDyeArmor);
-// 			}
-// 			else {
-// 				armor.clearColor(*itemInstance);
-// 				setWaterLevel(region, pos, data, fillLevel - 1, &player);
-// 				isEmpty = fillLevel <= 1;
-// 				_setSelectedItemOrAdd(player, *itemInstance);
-// 				_spawnCauldronEvent(region, pos, LevelEvent::CauldronCleanArmor);
-// 			}
-// 
-// 			if (isEmpty) {
-// 				blockEntity->setPotionId(-1);
-// 				blockEntity->setCustomColor(Color::NIL);
-// 			}
-// 			return true;
-// 		}
-// 		else if (!isEmpty && isWater && itemInstance->getItem() == Item::mDye_powder) {
-// 			ItemInstance singleDye(*itemInstance);
-// 
-// 			if (!player.isInCreativeMode()) {
-// 				_decrementStack(player, itemInstance);
-// 			}
-// 			singleDye.setStackSize(1);
-// 			blockEntity->setItem(CauldronBlockEntity::SLOT_DYES, &singleDye);
-// 			blockEntity->mixDyes();
-// 			// This forces the block to retessellate :(
-// 			setWaterLevel(region, pos, data, fillLevel - 1, &player);
-// 			setWaterLevel(region, pos, data, fillLevel, &player);
-// 			_spawnCauldronEvent(region, pos, LevelEvent::CauldronAddDye);
-// 		}
-// 	}
+	ItemInstance *itemInstance = player.getSelectedItem();
+
+	CauldronBlockEntity *blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
+
+	// should never happen, but just in case....
+	DEBUG_ASSERT((blockEntity != nullptr), "Attempting to use a Cauldron that doesn't exist!!");
+	if (blockEntity == nullptr) {
+		return false;
+	}
+
+	DataID data = region.getData(pos);
+	int fillLevel = getBlockState(BlockState::FillLevel).get<int>(data);
+	bool isEmpty = fillLevel == 0;
+	bool isFull = fillLevel >= MAX_FILL_LEVEL;
+	bool isPotion = !isEmpty && blockEntity != nullptr && blockEntity->getPotionId() >= 0;
+	bool isWater = !isEmpty && !isPotion;
+	bool isCleanWater = isWater && blockEntity != nullptr && !blockEntity->hasCustomColor();
+
+	if (itemInstance != nullptr) {
+		const Item* item = itemInstance->getItem();
+		if (item == Item::mBucket && itemInstance->getAuxValue() == Block::mFlowingWater->mID) {
+			ItemInstance emptyBucket(Item::mBucket, 1);
+			if (isWater || isEmpty) {
+				_useInventory(player, itemInstance, emptyBucket);
+
+				blockEntity->setPotionId(-1);
+				blockEntity->setCustomColor(Color::NIL);
+				setWaterLevel(region, pos, data, MAX_FILL_LEVEL - 1, &player);	// Force a refresh, in case we were already full.
+				setWaterLevel(region, pos, data, MAX_FILL_LEVEL, &player);
+
+				if (!isFull || !isCleanWater) {
+					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillWater);
+				}
+				isFull = true;
+
+				return true;
+			}
+			else if (isPotion) {
+				_useInventory(player, itemInstance, emptyBucket);
+				_explodeCauldronContents(region, pos, data);
+				return true;
+			}
+		}
+		else if (item == Item::mBucket && itemInstance->getAuxValue() == 0) {
+			if (isFull && isWater) {
+				ItemInstance waterBucket(Item::mBucket, 1, Block::mFlowingWater->mID);
+				_useInventory(player, itemInstance, waterBucket);
+
+				isFull = false;
+				isEmpty = true;
+				isWater = false;
+				blockEntity->setPotionId(-1);
+				blockEntity->setCustomColor(Color::NIL);
+				setWaterLevel(region, pos, data, MIN_FILL_LEVEL, &player);
+
+				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakeWater);
+				return true;
+			}
+		}
+		else if (item == Item::mGlass_bottle && fillLevel >= 2) {
+			if (isWater) {
+				ItemInstance potion(Item::mPotion, 1, 0);
+				_useInventory(player, itemInstance, potion);
+				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakeWater);
+			}
+			else if (isPotion) { // Shouldn't be possible to not be true
+				Item* potionItem = Item::mPotion;
+				if (blockEntity->getPotionType() == Potion::PotionType::Splash) {
+					potionItem = Item::mSplash_potion;
+				} else if (blockEntity->getPotionType() == Potion::PotionType::Lingering) {
+					potionItem = Item::mLingering_potion;
+				}
+				ItemInstance potion(potionItem, 1, blockEntity->getPotionId());
+				_useInventory(player, itemInstance, potion);
+				_spawnCauldronEvent(region, pos, LevelEvent::CauldronTakePotion);
+			}
+
+			isEmpty = fillLevel <= 2;
+			isWater = isWater && !isEmpty;
+			isCleanWater = isCleanWater && !isEmpty;
+			isPotion = isPotion && !isEmpty;
+
+			if (isEmpty) {
+				blockEntity->setPotionId(-1);
+				blockEntity->setCustomColor(Color::NIL);
+			}
+			setWaterLevel(region, pos, data, fillLevel - 2, &player);
+			return true;
+		}
+		else if (item == Item::mArrow && itemInstance->getAuxValue() == 0 && !isEmpty && isPotion && blockEntity->getPotionId() >= 5) {
+			auto tippedAuxId = blockEntity->getPotionId();
+
+			int fill = std::max(fillLevel > 2 ? fillLevel - 2 : 1, 0);
+			int maxConvertCount = fill * 16;
+			int convertCount = std::min(maxConvertCount, (int)itemInstance->getStackSize());
+			int fillChange = (convertCount + 15) / 16;
+			int fillRes = fillLevel - fillChange;
+
+			ItemInstance tippedArrows(Item::mArrow, convertCount, tippedAuxId + 1);
+			_useInventory(player, itemInstance, tippedArrows, convertCount);
+
+			setWaterLevel(region, pos, data, fillRes > 2 ? fillRes : 0, &player);
+
+			return true;
+		}
+		else if (item == Item::mPotion || item == Item::mSplash_potion || item == Item::mLingering_potion) {
+			short potionId = itemInstance->getAuxValue();
+			auto potion = static_cast<const PotionItem*>(item);
+
+			if (potionId > 0) {
+				bool matchingPotion = isPotion && (blockEntity->getPotionId() == potionId);
+				if (isEmpty || (!isFull && matchingPotion)) {
+					blockEntity->setPotionId(potionId);
+					blockEntity->setPotionType(potion->getPotionType());
+
+					setWaterLevel(region, pos, data, fillLevel + 2, &player);
+					isPotion = true;
+					isFull = fillLevel + 2 >= MAX_FILL_LEVEL;
+
+					ItemInstance bottle(Item::mGlass_bottle, 1, 0);
+					_useInventory(player, itemInstance, bottle);
+					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillPotion);
+					return true;
+				}
+				else if (!isEmpty && !matchingPotion) {
+					isFull = false;
+					isEmpty = true;
+					isPotion = false;
+					isWater = false;
+
+					ItemInstance bottle(Item::mGlass_bottle, 1, 0);
+					_useInventory(player, itemInstance, bottle);
+					_explodeCauldronContents(region, pos, data);
+					blockEntity->setPotionId(-1);
+					blockEntity->setCustomColor(Color::NIL);
+					return true;
+				}
+			}
+			else if (potionId == 0) {	// water bottle
+				ItemInstance emptyBottle(Item::mGlass_bottle, 1);
+				if (isWater || isEmpty) {
+					_useInventory(player, itemInstance, emptyBottle);
+
+					isWater = true;
+					isFull = data + 2 >= MAX_FILL_LEVEL;
+					blockEntity->setPotionId(-1);
+					blockEntity->setCustomColor(Color::NIL);
+					setWaterLevel(region, pos, data, data + 2, &player);
+
+					_spawnCauldronEvent(region, pos, LevelEvent::CauldronFillWater);
+					return true;
+				}
+				else if (isPotion) {
+					_useInventory(player, itemInstance, emptyBottle);
+					_explodeCauldronContents(region, pos, data);
+					return true;
+				}
+			}
+		}
+		else if (!isEmpty && isWater && ItemInstance::isArmorItem(itemInstance)) {
+			ArmorItem& armor = static_cast<ArmorItem&>(*itemInstance->getItem());
+			if (armor.mModelIndex == 0) {
+				if (!isCleanWater) {
+					armor.setColor(*itemInstance, blockEntity->getCustomColor());
+					setWaterLevel(region, pos, data, fillLevel - 1, &player);
+					isEmpty = fillLevel <= 1;
+					_setSelectedItemOrAdd(player, *itemInstance);
+					_spawnCauldronEvent(region, pos, LevelEvent::CauldronDyeArmor);
+				}
+				else {
+					armor.clearColor(*itemInstance);
+					setWaterLevel(region, pos, data, fillLevel - 1, &player);
+					isEmpty = fillLevel <= 1;
+					_setSelectedItemOrAdd(player, *itemInstance);
+					_spawnCauldronEvent(region, pos, LevelEvent::CauldronCleanArmor);
+				}
+
+				if (isEmpty) {
+					blockEntity->setPotionId(-1);
+					blockEntity->setCustomColor(Color::NIL);
+				}
+				return true;
+			}
+		}
+		else if (!isEmpty && isWater && ItemInstance::isHorseArmorItem(itemInstance)) {
+			HorseArmorItem& armor = static_cast<HorseArmorItem&>(*itemInstance->getItem());
+			if (!isCleanWater) {
+				armor.setColor(*itemInstance, blockEntity->getCustomColor());
+				setWaterLevel(region, pos, data, fillLevel - 1, &player);
+				isEmpty = fillLevel <= 1;
+				_setSelectedItemOrAdd(player, *itemInstance);
+				_spawnCauldronEvent(region, pos, LevelEvent::CauldronDyeArmor);
+			}
+			else {
+				armor.clearColor(*itemInstance);
+				setWaterLevel(region, pos, data, fillLevel - 1, &player);
+				isEmpty = fillLevel <= 1;
+				_setSelectedItemOrAdd(player, *itemInstance);
+				_spawnCauldronEvent(region, pos, LevelEvent::CauldronCleanArmor);
+			}
+
+			if (isEmpty) {
+				blockEntity->setPotionId(-1);
+				blockEntity->setCustomColor(Color::NIL);
+			}
+			return true;
+		}
+		else if (!isEmpty && isWater && itemInstance->getItem() == Item::mDye_powder) {
+			ItemInstance singleDye(*itemInstance);
+
+			if (!player.isCreative()) {
+				_decrementStack(player, itemInstance);
+			}
+			singleDye.setStackSize(1);
+			blockEntity->setItem(CauldronBlockEntity::SLOT_DYES, &singleDye);
+			blockEntity->mixDyes();
+			// This forces the block to retessellate :(
+			setWaterLevel(region, pos, data, fillLevel - 1, &player);
+			setWaterLevel(region, pos, data, fillLevel, &player);
+			_spawnCauldronEvent(region, pos, LevelEvent::CauldronAddDye);
+		}
+	}
 
 	return true;
 }
@@ -351,13 +338,13 @@ void CauldronBlock::handleRain(BlockSource& region, const BlockPos& pos, float d
 	int fillLevel = data;
 
 	// Don't fill up dirty water cauldrons or potion cauldrons from getting rained on.
-// 	CauldronBlockEntity *blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
-// 	if (blockEntity != nullptr && fillLevel > 0) {
-// 		if (blockEntity->getPotionId() >= 0 ||
-// 			blockEntity->hasCustomColor()) {
-// 			return;
-// 		}
-// 	}
+	CauldronBlockEntity *blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
+	if (blockEntity != nullptr && fillLevel > 0) {
+		if (blockEntity->getPotionId() >= 0 ||
+			blockEntity->hasCustomColor()) {
+			return;
+		}
+	}
 
 	if (data < MAX_FILL_LEVEL) {
 		region.setBlockAndData(pos, FullBlock(mID, data + 1), Block::UPDATE_ALL);
@@ -386,40 +373,25 @@ ItemInstance CauldronBlock::getSilkTouchItemInstance(DataID data) const {
 }
 
 void CauldronBlock::_useInventory(Player& player, ItemInstance* current, ItemInstance& replaceWith, int useCount) const {
-// 	//Dont' remove the players in hand item if we're in instabuild mode
-// 	if (!player.mAbilities.mInstabuild) {
-// 		current->remove(useCount);
-// 		if (current->isEmptyStack()) {
-// 			*current = replaceWith;
-// 			if (!player.isLocalPlayer()) {
-// 				player.sendInventory();
-// 			}
-// 			return;
-// 		}
-// 	}
-// 
-// 	if (player.isLocalPlayer()) {
-// 		if (!player.getSupplies().add(replaceWith)) {
-// 			player.drop(replaceWith, false);
-// 		}
-// 	}
-// 	else {
-// 		player.sendInventory();
-// 		AddItemPacket packet(&replaceWith);
-// 		player.getRegion().getLevel().getPacketSender()->send(player.mOwner, packet);
-// 	}
+	if (!player.mAbilities.mInstabuild) {
+		current->remove(useCount);
+		if (current->isEmptyStack()) {
+			*current = replaceWith;
+			return;
+		}
+	}
+
+	if (player.mOnAddItem && player.mOnAddItem(replaceWith)) {
+		return;
+	}
+	popResource(player.getRegion(), BlockPos(player.mPos), replaceWith);
 }
 
 void CauldronBlock::_setSelectedItemOrAdd(Player& player, ItemInstance& newSelected) const {
-// 	ItemInstance *currentItem = player.getSelectedItem();
-// 	if (currentItem != nullptr) {
-// 		*currentItem = newSelected;
-// 	}
-// 
-	//if (!player.isLocalPlayer()) {
-	//	ReplaceItemInSlotPacket packet(newSelected, player.getSupplies().getSelectedSlot().mSlot);
-	//	player.getRegion().getLevel().getPacketSender()->send(player.mOwner, packet);
-	//}
+	ItemInstance *currentItem = player.getSelectedItem();
+	if (currentItem != nullptr) {
+		*currentItem = newSelected;
+	}
 }
 
 void CauldronBlock::_decrementStack(Player& player, ItemInstance* current) const {
@@ -436,15 +408,15 @@ void CauldronBlock::_explodeCauldronContents(BlockSource& region, const BlockPos
 }
 
 void CauldronBlock::_spawnCauldronEvent(BlockSource& region, const BlockPos& pos, LevelEvent levelEvent) const {
-// 	CauldronBlockEntity* blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
-// 	int fillLevel = getBlockState(BlockState::FillLevel).get<int>(region.getData(pos));
-// 	if (blockEntity != nullptr && blockEntity->getType() == BlockEntityType::Cauldron) {
-// 		float height = 6.0f / 16.0f + fillLevel * 2.0f / 16.0f;
-// 		Level& level = region.getLevel();
-// 		Vec3 eventPos(pos);
-// 		eventPos += Vec3(0.5f, height, 0.5f);
-// 		level.broadcastLevelEvent(levelEvent, eventPos, blockEntity->getColor().toARGB());
-// 	}
+	CauldronBlockEntity* blockEntity = static_cast<CauldronBlockEntity*>(region.getBlockEntity(pos));
+	int fillLevel = getBlockState(BlockState::FillLevel).get<int>(region.getData(pos));
+	if (blockEntity != nullptr && blockEntity->getType() == BlockEntityType::Cauldron) {
+		float height = 6.0f / 16.0f + fillLevel * 2.0f / 16.0f;
+		Level& level = region.getLevel();
+		Vec3 eventPos(pos);
+		eventPos += Vec3(0.5f, height, 0.5f);
+		level.broadcastLevelEvent(levelEvent, eventPos, blockEntity->getColor().toARGB());
+	}
 }
 
 void CauldronBlock::animateTick(BlockSource& region, const BlockPos& pos, Random& random) const {

@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/HopperBlock.h"
-// #include "world/level/block/entity/HopperBlockEntity.h"
+#include "world/level/block/entity/HopperBlockEntity.h"
 #include "world/Container.h"
 #include "world/item/ItemInstance.h"
 // #include "world/entity/item/ItemEntity.h"
@@ -19,8 +19,8 @@
 #include "world/level/BlockSource.h"
 #include "world/entity/player/Player.h"
 #include "world/Facing.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 // #include "world/level/Spawner.h"
 
 int HopperBlock::getAttachedFace(int data) {
@@ -33,9 +33,9 @@ bool HopperBlock::isTurnedOn(int data) {
 	return !bToggleEnabled;
 }
 
-// HopperBlockEntity* HopperBlock::getHopperBlockEntity(BlockSource& region, const BlockPos& pos) {
-// 	return static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
-// }
+HopperBlockEntity* HopperBlock::getHopperBlockEntity(BlockSource& region, const BlockPos& pos) {
+	return static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
+}
 
 HopperBlock::HopperBlock(const std::string& nameId, int id)
 	: EntityBlock(nameId, id, Material::getMaterial(MaterialType::Metal)) {
@@ -58,65 +58,55 @@ void HopperBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
 
 	_installCircuit(region, pos);
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		HopperBlockEntity* hopper = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
-// 		if (hopper != nullptr) {
-// 			hopper->checkForSmeltEverythingAchievement(region);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		HopperBlockEntity* hopper = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
+		if (hopper != nullptr) {
+			hopper->checkForSmeltEverythingAchievement(region);
+		}
+	}
 }
 
 void HopperBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		Container* container = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
-// 		if (container != nullptr) {
-// 			Random& random = region.getLevel().getRandom();
-// 
-// 			for (int i = 0; i < container->getContainerSize(); i++) {
-// 				ItemInstance *item = container->getItem(i);
-// 				if (item != nullptr && !item->isNull() && item->getStackSize() > 0) {
-// 					float xo = random.nextFloat() * 0.8f + 0.1f;
-// 					float yo = random.nextFloat() * 0.8f + 0.1f;
-// 					float zo = random.nextFloat() * 0.8f + 0.1f;
-// 
-// 					while (item->getStackSize() > 0) {
-// 						int count = random.nextInt(21) + 10;
-// 						if (count > item->getStackSize()) {
-// 							count = item->getStackSize();
-// 						}
-// 
-// 						item->setStackSize(item->getStackSize() - count);
-// 
-// 						auto itemEntity = region.getLevel().getSpawner().spawnItem(region, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr), nullptr, Vec3(pos.x + xo, pos.y + yo, pos.z + zo), 10);
-// 
-// 						float pow = 0.05f;
-// 						float offx = random.nextGaussian() * pow;
-// 						float offy = random.nextGaussian() * pow + 0.2f;
-// 						float offz = random.nextGaussian() * pow;
-// 						itemEntity->mPosDelta = Vec3(offx, offy, offz);
-// 					}
-// 				}
-// 			}
-// 		}
-// 
-// 		region.getDimension().getCircuitSystem().removeComponents(pos);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		Container* container = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
+		if (container != nullptr) {
+			Random& random = region.getLevel().getRandom();
+
+			for (int i = 0; i < container->getContainerSize(); i++) {
+				ItemInstance *item = container->getItem(i);
+				if (item != nullptr && !item->isNull() && item->getStackSize() > 0) {
+					while (item->getStackSize() > 0) {
+						int count = random.nextInt(21) + 10;
+						if (count > item->getStackSize()) {
+							count = item->getStackSize();
+						}
+
+						item->setStackSize(item->getStackSize() - count);
+						popResource(region, pos, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr));
+					}
+				}
+			}
+		}
+
+		region.getDimension().getCircuitSystem().removeComponents(pos);
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
 
 void HopperBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
+	UNUSED_PARAMETER(isFirstTime);
 	FullBlock fb = region.getBlockAndData(pos);
 
 	bool shouldBeOn = strength == 0;
 	bool isOn = isTurnedOn(fb.data);
 
 	if (shouldBeOn != isOn) {
-// 		auto& circuit = region.getDimension().getCircuitSystem();
-// 		circuit.lockGraph(true);
+		auto& circuit = region.getDimension().getCircuitSystem();
+		circuit.lockGraph(true);
 		getBlockState(BlockState::ToggleBit).set(fb.data, shouldBeOn ? false : true);
 		region.setBlockAndData(pos, fb, UPDATE_NONE);
-// 		circuit.lockGraph(false);
+		circuit.lockGraph(false);
 	}
 }
 
@@ -179,10 +169,10 @@ bool HopperBlock::hasComparatorSignal() const {
 }
 
 int HopperBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	auto container = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
-// 	if (container != nullptr) {
-// 		return container->getRedstoneSignalFromContainer();
-// 	}
+	auto container = static_cast<HopperBlockEntity*>(region.getBlockEntity(pos));
+	if (container != nullptr) {
+		return container->getRedstoneSignalFromContainer();
+	}
 
 	return Block::getComparatorSignal(region, pos, dir, data);
 }
@@ -200,8 +190,10 @@ bool HopperBlock::canBeSilkTouched() const {
 }
 
 void HopperBlock::_installCircuit(BlockSource& region, const BlockPos& pos) const {
-// 	auto consumer = region.getDimension().getCircuitSystem().create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 	if (consumer != nullptr) {
-// 		consumer->setAllowPowerUp(true);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto consumer = region.getDimension().getCircuitSystem().create<ConsumerComponent>(pos, &region, Facing::DOWN);
+		if (consumer != nullptr) {
+			consumer->setAllowPowerUp(true);
+		}
+	}
 }

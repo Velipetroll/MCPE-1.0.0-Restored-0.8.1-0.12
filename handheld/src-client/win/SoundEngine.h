@@ -52,6 +52,51 @@ enum SoundId {
     SND_DIG_GRAVEL,
     SND_DIG_CLOTH,
     SND_DIG_GLASS,
+    SND_STEP_SNOW,
+    SND_DIG_SNOW,
+    SND_JUMP_SNOW,
+    SND_STEP_SLIME,
+    SND_DIG_SLIME,
+    SND_JUMP_SLIME,
+    SND_STEP_LADDER,
+    SND_ANVIL_LAND,
+    SND_ANVIL_USE,
+    SND_ANVIL_BREAK,
+    SND_JUMP_STONE,
+    SND_JUMP_WOOD,
+    SND_JUMP_GRASS,
+    SND_JUMP_GRAVEL,
+    SND_JUMP_SAND,
+    SND_JUMP_CLOTH,
+    SND_PISTON_OUT,
+    SND_PISTON_IN,
+    SND_CHEST_OPEN,
+    SND_CHEST_CLOSED,
+    SND_DOOR_CLOSE,
+    SND_FIRE,
+    SND_IGNITE,
+    SND_LIQUID_WATER,
+    SND_LIQUID_LAVA,
+    SND_LIQUID_LAVAPOP,
+    SND_BUCKET_FILL_WATER,
+    SND_BUCKET_EMPTY_WATER,
+    SND_BUCKET_FILL_LAVA,
+    SND_BUCKET_EMPTY_LAVA,
+    SND_BOW_HIT,
+    SND_POP,
+    SND_GLASS,
+    SND_ENDERMAN_PORTAL,
+    SND_FUSE,
+    SND_ITEM_BREAK,
+    SND_SPIDER_SAY,
+    SND_SPIDER_DEATH,
+    SND_SPIDER_STEP,
+    SND_PIGZOMBIE_SAY,
+    SND_PIGZOMBIE_HURT,
+    SND_PIGZOMBIE_DEATH,
+    SND_PIGZOMBIE_ANGRY,
+    SND_CREEPER_SAY,
+    SND_CREEPER_DEATH,
     SND_COUNT
 };
 
@@ -96,7 +141,8 @@ inline std::string normalizeEntityKey(const std::string& raw) {
         { "zombiepigman",   "pigzombie" },
         { "pigzombie",      "pigzombie" },
         { "magmacube",      "lavaslime" },
-        { "mooshroom",      "mushroomcow" },
+        { "mooshroom",      "cow" },
+        { "mushroomcow",    "cow" },
         { "wither",         "witherboss" },
         { "enderdragon",    "dragon" },
         { "xporb",          "experienceorb" },
@@ -164,6 +210,51 @@ inline const char* legacySoundName(SoundId id) {
         case SND_DIG_GRAVEL:  return "dig.gravel";
         case SND_DIG_CLOTH:   return "dig.cloth";
         case SND_DIG_GLASS:   return "random.glass";
+        case SND_STEP_SNOW:          return "step.snow";
+        case SND_DIG_SNOW:           return "dig.snow";
+        case SND_JUMP_SNOW:          return "jump.snow";
+        case SND_STEP_SLIME:         return "step.slime";
+        case SND_DIG_SLIME:          return "mob.slime.big";
+        case SND_JUMP_SLIME:         return "jump.slime";
+        case SND_STEP_LADDER:        return "step.ladder";
+        case SND_ANVIL_LAND:         return "random.anvil_land";
+        case SND_ANVIL_USE:          return "random.anvil_use";
+        case SND_ANVIL_BREAK:        return "random.anvil_break";
+        case SND_JUMP_STONE:         return "jump.stone";
+        case SND_JUMP_WOOD:          return "jump.wood";
+        case SND_JUMP_GRASS:         return "jump.grass";
+        case SND_JUMP_GRAVEL:        return "jump.gravel";
+        case SND_JUMP_SAND:          return "jump.sand";
+        case SND_JUMP_CLOTH:         return "jump.cloth";
+        case SND_PISTON_OUT:         return "tile.piston.out";
+        case SND_PISTON_IN:          return "tile.piston.in";
+        case SND_CHEST_OPEN:         return "random.chestopen";
+        case SND_CHEST_CLOSED:       return "random.chestclosed";
+        case SND_DOOR_CLOSE:         return "random.door_close";
+        case SND_FIRE:               return "fire.fire";
+        case SND_IGNITE:             return "fire.ignite";
+        case SND_LIQUID_WATER:       return "liquid.water";
+        case SND_LIQUID_LAVA:        return "liquid.lava";
+        case SND_LIQUID_LAVAPOP:     return "liquid.lavapop";
+        case SND_BUCKET_FILL_WATER:  return "bucket.fill_water";
+        case SND_BUCKET_EMPTY_WATER: return "bucket.empty_water";
+        case SND_BUCKET_FILL_LAVA:   return "bucket.fill_lava";
+        case SND_BUCKET_EMPTY_LAVA:  return "bucket.empty_lava";
+        case SND_BOW_HIT:            return "random.bowhit";
+        case SND_POP:                return "random.pop";
+        case SND_GLASS:              return "random.glass";
+        case SND_ENDERMAN_PORTAL:    return "mob.endermen.portal";
+        case SND_FUSE:               return "random.fuse";
+        case SND_ITEM_BREAK:         return "random.break";
+        case SND_SPIDER_SAY:         return "mob.spider.say";
+        case SND_SPIDER_DEATH:       return "mob.spider.death";
+        case SND_SPIDER_STEP:        return "mob.spider.step";
+        case SND_PIGZOMBIE_SAY:      return "mob.zombiepig.zpig";
+        case SND_PIGZOMBIE_HURT:     return "mob.zombiepig.zpighurt";
+        case SND_PIGZOMBIE_DEATH:    return "mob.zombiepig.zpigdeath";
+        case SND_PIGZOMBIE_ANGRY:    return "mob.zombiepig.zpigangry";
+        case SND_CREEPER_SAY:        return "mob.creeper.say";
+        case SND_CREEPER_DEATH:      return "mob.creeper.death";
         default:              return "";
     }
 }
@@ -314,7 +405,17 @@ struct SoundRepository {
     }
 
     bool get(const std::string& name, SoundItem& outItem, std::mt19937& rng) const {
-        auto it = events.find(detail::toLower(name));
+        std::string key = detail::toLower(name);
+        auto it = events.find(key);
+        if (it == events.end() || it->second.loadedIndices.empty()) {
+            const char* fallback = nullptr;
+            if (key == "jump.ladder") fallback = "step.ladder";
+            else if (key == "step.anvil") fallback = "step.stone";
+            else if (key == "jump.anvil") fallback = "jump.stone";
+            if (fallback) {
+                it = events.find(fallback);
+            }
+        }
         if (it == events.end()) return false;
         const SoundEventEntry& evt = it->second;
         if (evt.loadedIndices.empty()) return false;

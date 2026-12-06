@@ -6,7 +6,7 @@
 #include "common_header.h"
 
 #include "PistonBlock.h"
-// #include "world/level/block/entity/PistonBlockEntity.h"
+#include "world/level/block/entity/PistonBlockEntity.h"
 
 #include "world/Facing.h"
 #include "world/entity/Mob.h"
@@ -17,8 +17,8 @@
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/PistonConsumer.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/PistonConsumer.h"
 
 const BlockPos PistonBlock::ARM_DIRECTION_OFFSETS[6] {
 	{0.0f, -1.0f, 0.0f},		// DOWN = 0,
@@ -131,18 +131,20 @@ int PistonBlock::getPlacementDataValue(Entity& by, const BlockPos& pos, FacingID
 }
 
 void PistonBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if(!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		FullBlock block = region.getBlockAndData(pos);
-// 		FacingID facing = PistonBlock::getFacing(block.data);
-// 		auto component = circuit.create<PistonConsumer>(pos, &region, facing);
-// 		component->setBlockPowerFace(facing);
-// 		
-// 		PistonBlockEntity* piston = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
-// 		if (piston != nullptr) {
-// 			component->setStrength(piston->isExpanded() ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		FullBlock block = region.getBlockAndData(pos);
+		FacingID facing = PistonBlock::getFacing(block.data);
+		auto component = circuit.create<PistonConsumer>(pos, &region, facing);
+		if (component) {
+			component->setBlockPowerFace(facing);
+		}
+		
+		PistonBlockEntity* piston = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
+		if (component && piston != nullptr) {
+			component->setStrength(piston->isExpanded() ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
+		}
+	}
 }
 
 void PistonBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
@@ -182,23 +184,22 @@ void PistonBlock::spawnResources(BlockSource& region, const BlockPos& pos, int d
 //
 
 void PistonBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const BlockPos& neighborPos) const {
-	// cant do the second part check here; no entity
-// 	int data = region.getData(pos);
-// 	BlockPos headPos = pos + getFacingDir(data);
-// 
-// 	if(headPos == neighborPos) {
-// 		if(region.getBlockID(neighborPos) != Block::mPistonArm->mID) {
-// 			PistonBlockEntity* arm = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
-// 			if (arm) {
-// 				if (!arm->isRetracting()) { // Removal of the arm while retracting is intended
-// 					if (arm->getProgress(0.0f) > 0.0001f) {
-// 						spawnResources(region, pos, data, 1.0f, 0);
-// 						region.setBlock(pos, BlockID::AIR, Block::UPDATE_ALL);
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+	int data = region.getData(pos);
+	BlockPos headPos = pos + getFacingDir(data);
+
+	if(headPos == neighborPos) {
+		if(region.getBlockID(neighborPos) != Block::mPistonArm->mID) {
+			PistonBlockEntity* arm = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
+			if (arm) {
+				if (!arm->isRetracting()) { // Removal of the arm while retracting is intended
+					if (arm->getProgress(0.0f) > 0.0001f) {
+						spawnResources(region, pos, data, 1.0f, 0);
+						region.setBlock(pos, BlockID::AIR, Block::UPDATE_ALL);
+					}
+				}
+			}
+		}
+	}
 }
 
 bool PistonBlock::canBeSilkTouched() const {
@@ -206,14 +207,14 @@ bool PistonBlock::canBeSilkTouched() const {
 }
 
 bool PistonBlock::getSecondPart(BlockSource& region, const BlockPos& pos, BlockPos& out) const {
-// 	// retracted pistons do not have a second part
-// 	PistonBlockEntity* pistonEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
-// 	if(pistonEntity && pistonEntity->getProgress(1.0f) == 0.0f) {
-// 		return false;
-// 	}
-// 
-// 	int data = region.getData(pos);
-// 	out = pos + getFacingDir(data);
+	// retracted pistons do not have a second part
+	PistonBlockEntity* pistonEntity = static_cast<PistonBlockEntity*>(region.getBlockEntity(pos));
+	if(pistonEntity && pistonEntity->getProgress(1.0f) == 0.0f) {
+		return false;
+	}
+
+	int data = region.getData(pos);
+	out = pos + getFacingDir(data);
 	return true;
 }
 

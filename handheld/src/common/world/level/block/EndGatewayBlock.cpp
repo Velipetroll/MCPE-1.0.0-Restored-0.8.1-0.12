@@ -8,7 +8,7 @@
 // #include "world/entity/ParticleType.h"
 #include "world/entity/Entity.h"
 #include "world/level/block/entity/BlockEntity.h"
-// #include "world/level/block/entity/EndGatewayBlockEntity.h"
+#include "world/level/block/entity/EndGatewayBlockEntity.h"
 
 EndGatewayBlock::EndGatewayBlock(const std::string& nameId, int id)
 	: EntityBlock(nameId, id, Material::getMaterial(MaterialType::Portal)) {
@@ -31,10 +31,10 @@ bool EndGatewayBlock::addCollisionShapes(BlockSource& region, const BlockPos& po
 		if (!blockEntity || !(blockEntity->getType() == BlockEntityType::EndGateway)) {
 			return false;
 		}
-// 		const EndGatewayBlockEntity* gateway = static_cast<const EndGatewayBlockEntity*>(blockEntity);
-// 		if (!gateway->canTeleport(entity, region)) {
-// 			return Block::addCollisionShapes(region, pos, intersectTestBox, inoutBoxes, entity);
-// 		}
+		const EndGatewayBlockEntity* gateway = static_cast<const EndGatewayBlockEntity*>(blockEntity);
+		if (!gateway->canTeleport(entity, region)) {
+			return Block::addCollisionShapes(region, pos, intersectTestBox, inoutBoxes, entity);
+		}
 	}
 	return false;
 }

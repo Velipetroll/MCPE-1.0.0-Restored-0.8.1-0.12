@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/SkullBlock.h"
-// #include "world/level/block/entity/SkullBlockEntity.h"
+#include "world/level/block/entity/SkullBlockEntity.h"
 #include "world/level/material/Material.h"
 #include "world/Facing.h"
 #include "world/level/Level.h"
@@ -15,8 +15,8 @@
 #include "world/level/BlockPatternBuilder.h"
 // #include "world/entity/boss/WitherBoss.h"
 // #include "world/level/Spawner.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/level/dimension/Dimension.h"
 
 SkullBlock::SkullBlock(const std::string& nameId, int id)
@@ -48,8 +48,10 @@ std::string SkullBlock::getTypeDescriptionId(int data) {
 }
 
 ItemInstance SkullBlock::asItemInstance(BlockSource& region, const BlockPos& pos, int blockData) const {
-	SkullBlockEntity* entity = (SkullBlockEntity*)region.getBlockEntity(pos);
-// 	return ItemInstance(Item::mSkull->getId(), 1, enum_cast(entity->getSkullType()));
+	SkullBlockEntity* entity = static_cast<SkullBlockEntity*>(region.getBlockEntity(pos));
+	if (entity != nullptr) {
+		return ItemInstance(Item::mSkull->getId(), 1, enum_cast(entity->getSkullType()));
+	}
 	return ItemInstance(Item::mSkull->getId(), 1, 0);
 }
 
@@ -87,12 +89,12 @@ DataID SkullBlock::getSpawnResourcesAuxValue(DataID data) const {
 }
 
 bool SkullBlock::_witherSkullTester(BlockSource& region, const BlockPos& pos, BlockID id) const {
-// 	if (id == Block::mSkull->mID) {
-// 		auto skull = static_cast<SkullBlockEntity*>(region.getBlockEntity(pos));
-// 		if (skull != nullptr) {
-// 			return skull->getSkullType() == SkullBlockEntity::SkullType::WITHER;
-// 		}
-// 	}
+	if (id == Block::mSkull->mID) {
+		auto skull = static_cast<SkullBlockEntity*>(region.getBlockEntity(pos));
+		if (skull != nullptr) {
+			return skull->getSkullType() == SkullBlockEntity::SkullType::WITHER;
+		}
+	}
 
 	return false;
 }
@@ -135,9 +137,8 @@ void SkullBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
 
 	FullBlock t = region.getBlockAndData(pos);
 	if(!getBlockState(BlockState::NoDropBit).getBool(t.data)) {
-// 		SkullBlockEntity* entity = (SkullBlockEntity*)region.getBlockEntity(pos);
-// 		ItemInstance item(Item::mSkull->getId(), 1, enum_cast(entity->getSkullType()));
-		ItemInstance item(Item::mSkull->getId(), 1, 0);
+		SkullBlockEntity* entity = static_cast<SkullBlockEntity*>(region.getBlockEntity(pos));
+		ItemInstance item(Item::mSkull->getId(), 1, entity ? enum_cast(entity->getSkullType()) : 0);
 
 		/*@Todo: make owner work
 		  if (entity.getSkullType() == SkullBlockEntity.TYPE_CHAR && entity.getOwnerProfile() != null) {
@@ -149,7 +150,9 @@ void SkullBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
 
 		popResource(region, pos, item);
 	}
-// 	region.getDimension().getCircuitSystem().removeComponents(pos);
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().removeComponents(pos);
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
@@ -225,13 +228,13 @@ int SkullBlock::getPlacementDataValue(Entity& by, const BlockPos& pos, FacingID 
 }
 
 void SkullBlock::_updatedDragonCircuit(BlockSource& region, const BlockPos& pos) const {
-// 	if (region.getLevel().isClientSide()) {
-// 		return;
-// 	}
-// 
-// 	auto &circuit = region.getDimension().getCircuitSystem();
-// 	auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 	if (consumer) {
-// 		consumer->setAcceptHalfPulse(true);
-// 	}
+	if (region.getLevel().isClientSide()) {
+		return;
+	}
+
+	auto &circuit = region.getDimension().getCircuitSystem();
+	auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+	if (consumer) {
+		consumer->setAcceptHalfPulse(true);
+	}
 }

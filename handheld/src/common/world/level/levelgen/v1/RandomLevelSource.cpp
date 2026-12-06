@@ -636,7 +636,7 @@ void RandomLevelSource::_fixWaterAlongEdges(LevelChunk& lc, BlockSource& source,
 			if (source.getBlockID(p) == Block::mStillWater->mID) {
 				if (wasAir) {
 					source.setBlockAndData(p, Block::mFlowingWater->mID, 0);
-// 					instaTickQueue.add(source, p, Block::mFlowingWater->mID, 1);
+					instaTickQueue.add(source, p, Block::mFlowingWater->mID, 1);
 					wasAir = false;
 				}
 			}

@@ -123,17 +123,17 @@ void MobEffect::initEffects() {
 	DAMAGE_RESISTANCE = makeEffect(11, "resistance", "potion.resistance", false, 0x99453A, 14);
 	FIRE_RESISTANCE = makeEffect(12, "fire_resistance", "potion.fireResistance", false, 0xE49A3A, 15);
 	WATER_BREATHING = makeEffect(13, "water_breathing", "potion.waterBreathing", false, 0x2E5299, 16);
-	INVISIBILITY = makeEffect(14, "invisibility", "potion.invisibility", false, 0x7F8392, 17);
+	INVISIBILITY = makeEffect(14, "invisibility", "potion.invisibility", false, 0x7F8392, 8);
 	BLINDNESS = makeEffect(15, "blindness", "potion.blindness", true, 0x1F1F23, 13);
 	NIGHT_VISION = makeEffect(16, "night_vision", "potion.nightVision", false, 0x1F1FA1, 12);
 	HUNGER = makeEffect(17, "hunger", "potion.hunger", true, 0x587653, 9);
 	WEAKNESS = makeEffect(18, "weakness", "potion.weakness", true, 0x484D48, 5);
 	POISON = makeEffect(19, "poison", "potion.poison", true, 0x4E9331, 6);
-	WITHER = makeEffect(20, "wither", "potion.wither", true, 0x352A27, 19);
+	WITHER = makeEffect(20, "wither", "potion.wither", true, 0x352A27, 17);
 	HEALTH_BOOST = makeEffect(21, "health_boost", "potion.healthBoost", false, 0xF87D23, 18);
-	ABSORPTION = makeEffect(22, "absorption", "potion.absorption", false, 0x2552A5, 20);
+	ABSORPTION = makeEffect(22, "absorption", "potion.absorption", false, 0x2552A5, 18);
 	SATURATION = makeEffect(23, "saturation", "potion.saturation", false, 0xF82423, -1);
-	LEVITATION = makeEffect(24, "levitation", "potion.levitation", true, 0xCEFFFF, 22);
+	LEVITATION = makeEffect(24, "levitation", "potion.levitation", true, 0xCEFFFF, 19);
 }
 
 void MobEffect::teardownEffects() {

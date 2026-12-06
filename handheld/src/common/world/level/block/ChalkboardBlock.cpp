@@ -13,7 +13,7 @@
 #include "world/item/Item.h"
 #include "world/item/ItemInstance.h"
 #include "world/level/BlockSource.h"
-// #include "world/level/block/entity/ChalkboardBlockEntity.h"
+#include "world/level/block/entity/ChalkboardBlockEntity.h"
 #include "world/level/material/Material.h"
 #include "world/level/Level.h"
 // #include "world/level/Spawner.h"
@@ -39,16 +39,7 @@ bool ChalkboardBlock::playerWillDestroy(Player& player, const BlockPos& pos, int
 	if(!player.isCreative() && blockEntity) {
 		auto& level = player.getLevel();
 		if (!level.isClientSide()) {
-			Random random;
-			const float xo = random.nextFloat() * 0.8f + 0.1f;
-			const float yo = random.nextFloat() * 0.8f + 0.1f;
-			const float zo = random.nextFloat() * 0.8f + 0.1f;
-
-// 			auto itemEntity = level.getSpawner().spawnItem(player.getRegion(), ItemInstance(Item::mChalkboard, 1, enum_cast(blockEntity->getChalkboardSize())), nullptr, Vec3(pos.x + xo, pos.y + yo, pos.z + zo), 10);
-// 			static const float pow = 0.05f;
-// 			itemEntity->mPosDelta.x = random.nextGaussian() * pow;
-// 			itemEntity->mPosDelta.y = random.nextGaussian() * pow + 0.2f;
-// 			itemEntity->mPosDelta.z = random.nextGaussian() * pow;
+			popResource(region, pos, ItemInstance(Item::mChalkboard, 1, enum_cast(blockEntity->getChalkboardSize())));
 		}
 	}
 	return EntityBlock::playerWillDestroy(player, pos, data);
@@ -57,10 +48,10 @@ bool ChalkboardBlock::playerWillDestroy(Player& player, const BlockPos& pos, int
 const AABB& ChalkboardBlock::getVisualShape(BlockSource& region, const BlockPos& pos, AABB& bufferAABB, bool isClipping) const {
 	ChalkboardBlockEntity* blockEntity = getBlockEntity(region, pos);
 	DEBUG_ASSERT(blockEntity, "Chalkboard block with no BlockEntity");
-// 	if (blockEntity && blockEntity->isBaseChalkboard()) {
-// 		int dir = getBlockState(BlockState::Direction).get<int>(region.getData(pos));
-// 		_getShape(blockEntity->getChalkboardSize(), blockEntity->isOnGround(), dir, bufferAABB);
-// 	}
+	if (blockEntity && blockEntity->isBaseChalkboard()) {
+		int dir = getBlockState(BlockState::Direction).get<int>(region.getData(pos));
+		_getShape(blockEntity->getChalkboardSize(), blockEntity->isOnGround(), dir, bufferAABB);
+	}
 
 	return bufferAABB;
 }
@@ -77,9 +68,9 @@ void ChalkboardBlock::_getShape(ChalkboardSize size, bool isOnGround, int dir, A
 
 	if (!isOnGround) {
 		// Make non-1x1 full block size for convenience
-// 		if (size != ChalkboardSize::OnebyOne) {
-// 			heightBottom = 0.f;
-// 		}
+		if (size != ChalkboardSize::OnebyOne) {
+			heightBottom = 0.f;
+		}
 
 		if (dir == Direction::NORTH) {
 			bufferValue.set(widthLeft, heightBottom, 1 - depth, widthRight, heightTop, 1);
@@ -97,22 +88,22 @@ void ChalkboardBlock::_getShape(ChalkboardSize size, bool isOnGround, int dir, A
 }
 
 const AABB& ChalkboardBlock::getAABB(BlockSource& region, const BlockPos& pos, AABB& bufferValue, int optionalData, bool isClipping, int clipData) const {
-// 	ChalkboardBlockEntity* blockEntity = getBlockEntity(region, pos);
-// 	if (blockEntity != nullptr) {
-// 		if (isClipping) {
-// 			const bool isOnGround = blockEntity->isOnGround();
-// 
-// 			if (isOnGround) {
-// 				bufferValue.set(Vec3::ZERO, Vec3::ONE);
-// 			}
-// 			else {
-// 				int dir = getBlockState(BlockState::Direction).get<int>(region.getData(pos));
-// 				_getShape(blockEntity->getChalkboardSize(), isOnGround, dir, bufferValue);
-// 			}
-// 
-// 			return bufferValue.move(Vec3(pos));
-// 		}
-// 	}
+	ChalkboardBlockEntity* blockEntity = getBlockEntity(region, pos);
+	if (blockEntity != nullptr) {
+		if (isClipping) {
+			const bool isOnGround = blockEntity->isOnGround();
+
+			if (isOnGround) {
+				bufferValue.set(Vec3::ZERO, Vec3::ONE);
+			}
+			else {
+				int dir = getBlockState(BlockState::Direction).get<int>(region.getData(pos));
+				_getShape(blockEntity->getChalkboardSize(), isOnGround, dir, bufferValue);
+			}
+
+			return bufferValue.move(Vec3(pos));
+		}
+	}
 
 	return AABB::EMPTY;
 }
@@ -122,13 +113,11 @@ bool ChalkboardBlock::checkIsPathable(Entity& entity, const BlockPos& lastPathPo
 }
 
 ItemInstance ChalkboardBlock::asItemInstance(BlockSource& region, const BlockPos& pos, int) const {
-	//TODO: rherlitz
-	int data = 0;
-// 	int data = enum_cast(ChalkboardSize::OnebyOne);
-// 	ChalkboardBlockEntity* blockEntity = getBlockEntity(region, pos);
-// 	if (blockEntity != nullptr) {
-// 		data = enum_cast(blockEntity->getChalkboardSize());
-// 	}
+	int data = enum_cast(ChalkboardSize::OnebyOne);
+	ChalkboardBlockEntity* blockEntity = getBlockEntity(region, pos);
+	if (blockEntity != nullptr) {
+		data = enum_cast(blockEntity->getChalkboardSize());
+	}
 
 	return ItemInstance(Item::mChalkboard, 1, data);
 }
@@ -143,23 +132,23 @@ void ChalkboardBlock::neighborChanged(BlockSource& region, const BlockPos& pos, 
 		// Remove if our block entity is gone
 		remove = true;
 	}
-// 	else {
-// 		// Remove if our base was destroyed
-// 		ChalkboardBlockEntity* baseEntity = currentChalkboard->getBaseChalkboard(region);
-// 		if (baseEntity == nullptr) {
-// 			remove = true;
-// 		}
-// 		else {
-// 			// Remove if any of our siblings were destroyed
-// 			const std::vector<BlockPos> siblings = ChalkboardBlockEntity::calculateAllBlocks(baseEntity->getPosition(), baseEntity->getChalkboardSize(), baseEntity->getRotation(region));
-// 			for (const BlockPos& siblingPos : siblings) {
-// 				if (getBlockEntity(region, siblingPos) == nullptr) {
-// 					remove = true;
-// 					break;
-// 				}
-// 			}
-// 		}
-// 	}
+	else {
+		// Remove if our base was destroyed
+		ChalkboardBlockEntity* baseEntity = currentChalkboard->getBaseChalkboard(region);
+		if (baseEntity == nullptr) {
+			remove = true;
+		}
+		else {
+			// Remove if any of our siblings were destroyed
+			const std::vector<BlockPos> siblings = ChalkboardBlockEntity::calculateAllBlocks(baseEntity->getPosition(), baseEntity->getChalkboardSize(), baseEntity->getRotation(region));
+			for (const BlockPos& siblingPos : siblings) {
+				if (getBlockEntity(region, siblingPos) == nullptr) {
+					remove = true;
+					break;
+				}
+			}
+		}
+	}
 
 	if (remove) {
 		region.setBlock(pos, BlockID::AIR, Block::UPDATE_ALL);
@@ -172,10 +161,10 @@ int ChalkboardBlock::getVariant(int data) const {
 }
 
 ChalkboardBlockEntity* ChalkboardBlock::getBlockEntity(BlockSource& region, const BlockPos& pos) {
-// 	BlockEntity* currentBlockEntity = region.getBlockEntity(pos);
-// 	if ((currentBlockEntity != nullptr) && (currentBlockEntity->getType() == BlockEntityType::Chalkboard)) {
-// 		return static_cast<ChalkboardBlockEntity*>(currentBlockEntity);
-// 	}
+	BlockEntity* currentBlockEntity = region.getBlockEntity(pos);
+	if ((currentBlockEntity != nullptr) && (currentBlockEntity->getType() == BlockEntityType::Chalkboard)) {
+		return static_cast<ChalkboardBlockEntity*>(currentBlockEntity);
+	}
 	return nullptr;
 }
 

@@ -68,6 +68,7 @@ void DeathScreen::buttonClicked(Button* button) {
 	if (!context || !button || mTickCounter <= 29) return;
 	if (button->id == 1) {
 		context->resetSurvivalStats();
+		context->invulnerableTime = 60; // MCPE 1.0.2.1 Player::mSpawnInvulnerableTime = 60 ticks (3s)
 		context->resetXp();
 		if (context->localPlayer) {
 			context->localPlayer->mHasDroppedExperience = false;

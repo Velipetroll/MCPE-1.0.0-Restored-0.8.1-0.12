@@ -812,15 +812,15 @@ const EntityList& BlockSource::getEntities(EntityType entityTypeId, const AABB& 
 		}
 	}
 
-// 	if (EntityClassTree::isTypeInstanceOf(EntityType::Player, entityTypeId)) {
-// 		getLevel().forEachPlayer([this, &except, &bb](Player& player) {
-// 			if (&player != except && player.getDimensionId() == getDimensionId() && player.intersects(bb.min, bb.max)) {
-// 				mTempEntityList.push_back(&player);
-// 			}
-// 
-// 			return true;
-// 		});
-// 	}
+	if (EntityClassTree::isTypeInstanceOf(EntityType::Player, entityTypeId)) {
+		getLevel().forEachPlayer([this, &except, &bb](Player& player) {
+			if (&player != except && player.getDimensionId() == getDimensionId() && player.mBB.intersectsInner(bb)) {
+				mTempEntityList.push_back(&player);
+			}
+
+			return true;
+		});
+	}
 
 	return mTempEntityList;
 }
@@ -1488,15 +1488,10 @@ void BlockSource::fireBrightnessChanged( const BlockPos& pos ){
 
 void BlockSource::fireBlockEntityChanged(BlockEntity& te) {
 	DEBUG_ASSERT_MAIN_THREAD;
-// 	LevelChunk* c = getChunkAt(te.getPosition());
-// 	if (c && shouldFireEvents(*c)) {
-// 		//mark the chunk as dirty
-// 		c->onBlockEntityChanged();
-// 
-// 		for(size_t i = 0; i < mListeners.size(); ++i) {
-// 			mListeners[i]->onBlockEntityChanged(*this, te);
-// 		}
-// 	}
+	LevelChunk* c = getChunkAt(te.getPosition());
+	if (c) {
+		c->onBlockEntityChanged();
+	}
 }
 
 void BlockSource::fireBlockEntityRemoved(Unique<BlockEntity> te){

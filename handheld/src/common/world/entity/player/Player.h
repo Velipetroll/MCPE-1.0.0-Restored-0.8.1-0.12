@@ -127,6 +127,7 @@ public:
 	std::function<void(const ItemInstance&)> mOnCompleteUsingItem;
 	std::function<void(float volume)> mOnLevelUpSound;
 	std::function<void(const Vec3& pos, int count)> mOnSpawnExperienceOrb;
+	std::function<bool(const ItemInstance&)> mOnAddItem;
 
 	virtual void die(const EntityDamageSource& source) override;
 	virtual void resetPos(bool clearMore);
@@ -360,6 +361,7 @@ public:
 //	virtual void sendInventory() const override;
 //	void sendInventorySlot(int slot) const;
 	ItemInstance* getSelectedItem() const;
+	void setSelectedItemPtr(ItemInstance* ptr) const { mSelectedItemOverride = ptr; }
 //
 //	int getAttackDamage();
 //
@@ -498,9 +500,10 @@ public:
 //	virtual bool canBePulledIntoVehicle() const override;
 //	virtual void feed(int itemId) override;
 //
-//	virtual void startCooldown(Item* item);
-//	virtual int getItemCooldownLeft(CooldownType type) const;
-//	virtual bool isItemInCooldown(CooldownType type) const;
+	virtual void startCooldown(Item* item);
+	void startCooldown(CooldownType type, int ticks);
+	virtual int getItemCooldownLeft(CooldownType type) const;
+	virtual bool isItemInCooldown(CooldownType type) const;
 //	void fireDimensionChangedEvent(DimensionId destinationDimension);
 //
 //	int getDirection() const;
@@ -529,7 +532,7 @@ public:
 //
 //	virtual void onBounceStarted(const BlockPos& bounceStartPos, const FullBlock& block) override;
 //
-//	void _tickCooldowns();
+	void _tickCooldowns();
 //
 //private:
 //
@@ -676,7 +679,8 @@ private:
 //	int mChunkRadius = 4;
 //	LoopingSoundHandle mElytraLoop;
 //
-//	std::vector<int> mCooldowns;
+	std::vector<int> mCooldowns;
+	mutable ItemInstance* mSelectedItemOverride = nullptr;
 };
 
 void replaceCurrentItem(Player& player, ItemInstance& newItem);

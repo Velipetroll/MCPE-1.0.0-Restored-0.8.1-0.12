@@ -10,6 +10,7 @@
 #include "TextureGroup.h"
 #include "world/level/BlockPos.h"
 #include "world/level/BlockSource.h"
+#include "world/level/dimension/Dimension.h"
 #include "util/Math.h"
 
 namespace ParticleSystem {
@@ -20,7 +21,13 @@ enum class ParticleType {
     Smoke,
     Explode,
     Heart,
-    ItemBreak
+    ItemBreak,
+    Bubble,
+    WaterSplash,
+    WaterWake,
+    Portal,
+    WitchSpell,
+    DragonBreath
 };
 
 struct Particle {
@@ -110,10 +117,12 @@ inline bool stepParticle(Particle& p, BlockSource* region) {
         return false;
     }
 
-    if (p.type == ParticleType::Terrain) {
-        p.vy -= p.gravity * 0.04f;
+    if (p.type == ParticleType::Terrain || p.type == ParticleType::ItemBreak || p.type == ParticleType::WaterSplash) {
+        p.vy -= (p.type == ParticleType::WaterSplash ? 0.04f : p.gravity * 0.04f);
     } else if (p.type == ParticleType::Smoke || p.type == ParticleType::Explode) {
         p.vy += 0.004f;
+    } else if (p.type == ParticleType::Bubble) {
+        p.vy += 0.002f;
     }
 
     bool hitY = false;
@@ -131,6 +140,12 @@ inline bool stepParticle(Particle& p, BlockSource* region) {
         drag = 0.9f;
     } else if (p.type == ParticleType::Heart) {
         drag = 0.86f;
+    } else if (p.type == ParticleType::Bubble) {
+        drag = 0.85f;
+    } else if (p.type == ParticleType::WaterWake) {
+        drag = 0.96f;
+    } else if (p.type == ParticleType::Portal) {
+        drag = 0.92f;
     }
 
     p.vx *= drag;
@@ -389,6 +404,173 @@ inline void spawnFurnaceSmoke(float x, float y, float z, BlockSource* region = n
     spawnFlame(x, y, z, 0.0f, 0.0f, 0.0f);
 }
 
+inline void spawnLargeSmoke(float x, float y, float z, float motX = 0.0f, float motY = 0.0f, float motZ = 0.0f, BlockSource* region = nullptr) {
+    spawnSmoke(x, y, z, motX, motY, motZ, 250, region);
+}
+
+inline void spawnWitchSpell(float x, float y, float z, BlockSource* region = nullptr) {
+    auto& ps = getParticles();
+    if (ps.size() > 800) return;
+    Particle p;
+    initParticleBase(p, x, y, z, 0.0f, 0.0f, 0.0f);
+    p.type = ParticleType::WitchSpell;
+    p.noclip = false;
+    p.vx *= 0.04f;
+    p.vy = rand01() * 0.08f + 0.04f;
+    p.vz *= 0.04f;
+    float tint = rand01() * 0.35f + 0.55f;
+    p.r = tint;
+    p.g = rand01() * 0.08f;
+    p.b = tint;
+    p.a = 1.0f;
+    p.scale *= 0.75f;
+    p.initScale = p.scale;
+    p.maxAliveTime = static_cast<int>(8.0f / (rand01() * 0.8f + 0.2f));
+    if (stepParticle(p, region)) {
+        ps.push_back(p);
+    }
+}
+
+inline void spawnDragonBreath(float x, float y, float z, BlockSource* region = nullptr) {
+    auto& ps = getParticles();
+    if (ps.size() > 800) return;
+    Particle p;
+    initParticleBase(p, x, y, z, randSigned() * 0.08f, rand01() * 0.06f + 0.02f, randSigned() * 0.08f);
+    p.type = ParticleType::DragonBreath;
+    p.noclip = true;
+    p.r = 0.86f;
+    p.g = 0.0f;
+    p.b = 0.94f;
+    p.a = 0.95f;
+    p.scale *= 1.15f;
+    p.initScale = p.scale;
+    p.maxAliveTime = 16 + (std::rand() % 16);
+    if (stepParticle(p, region)) {
+        ps.push_back(p);
+    }
+}
+
+inline void spawnItemBreak(float x, float y, float z, const std::string& itemTexPath, int count = 8, BlockSource* region = nullptr) {
+    if (itemTexPath.empty() || count <= 0) return;
+    auto& ps = getParticles();
+    for (int i = 0; i < count; ++i) {
+        if (ps.size() > 800) break;
+        Particle p;
+        initParticleBase(p, x, y, z, randSigned() * 0.1f, rand01() * 0.1f + 0.05f, randSigned() * 0.1f);
+        p.type = ParticleType::ItemBreak;
+        p.scale *= 0.5f;
+        p.initScale = p.scale;
+        p.gravity = 1.0f;
+        p.itemTexPath = itemTexPath;
+        p.u0 = rand01() * 0.75f;
+        p.v0 = rand01() * 0.75f;
+        p.u1 = p.u0 + 0.25f;
+        p.v1 = p.v0 + 0.25f;
+        p.hasTexture = true;
+        float shade = 0.85f + rand01() * 0.15f;
+        p.r = shade;
+        p.g = shade;
+        p.b = shade;
+        p.a = 1.0f;
+        if (stepParticle(p, region)) {
+            ps.push_back(p);
+        }
+    }
+}
+
+inline void spawnSlimeParticles(float x, float y, float z, int count, BlockSource* region) {
+    spawnItemBreak(x, y, z, "textures/items/slimeball.png", count, region);
+}
+
+inline void spawnPortal(float x, float y, float z, int count = 16) {
+    auto& ps = getParticles();
+    for (int i = 0; i < count; ++i) {
+        if (ps.size() > 800) break;
+        Particle p;
+        initParticleBase(p, x + randSigned() * 0.4f, y + rand01() * 1.2f, z + randSigned() * 0.4f,
+                         randSigned() * 0.2f, (rand01() - 0.5f) * 0.2f, randSigned() * 0.2f);
+        p.type = ParticleType::Portal;
+        p.noclip = true;
+        p.gravity = 0.0f;
+        p.r = 0.6f + rand01() * 0.3f;
+        p.g = 0.1f + rand01() * 0.2f;
+        p.b = 0.8f + rand01() * 0.2f;
+        p.a = 1.0f;
+        p.scale = (rand01() * 0.2f + 0.5f);
+        p.initScale = p.scale;
+        p.maxAliveTime = static_cast<int>(rand01() * 10.0f) + 30;
+        if (stepParticle(p, nullptr)) {
+            ps.push_back(p);
+        }
+    }
+}
+
+inline void spawnBubble(float x, float y, float z, float vx = 0.0f, float vy = 0.0f, float vz = 0.0f) {
+    auto& ps = getParticles();
+    if (ps.size() > 800) return;
+    Particle p;
+    initParticleBase(p, x, y, z, 0.0f, 0.0f, 0.0f);
+    p.type = ParticleType::Bubble;
+    p.noclip = true;
+    p.gravity = 0.0f;
+    p.vx = vx * 0.2f + (rand01() * 2.0f - 1.0f) * 0.02f;
+    p.vy = vy * 0.2f + rand01() * 0.04f + 0.04f;
+    p.vz = vz * 0.2f + (rand01() * 2.0f - 1.0f) * 0.02f;
+    p.r = p.g = p.b = p.a = 1.0f;
+    p.scale = rand01() * 0.4f + 0.6f;
+    p.initScale = p.scale;
+    p.maxAliveTime = static_cast<int>(8.0f / (rand01() * 0.8f + 0.2f));
+    if (stepParticle(p, nullptr)) {
+        ps.push_back(p);
+    }
+}
+
+inline void spawnWaterSplash(float x, float y, float z, float vx = 0.0f, float vy = 0.0f, float vz = 0.0f, BlockSource* region = nullptr) {
+    auto& ps = getParticles();
+    if (ps.size() > 800) return;
+    Particle p;
+    initParticleBase(p, x, y, z, 0.0f, 0.0f, 0.0f);
+    p.type = ParticleType::WaterSplash;
+    p.noclip = false;
+    p.gravity = 0.04f;
+    p.vx = vx + (rand01() * 2.0f - 1.0f) * 0.14f;
+    p.vy = (vy != 0.0f) ? vy : (rand01() * 0.16f + 0.08f);
+    p.vz = vz + (rand01() * 2.0f - 1.0f) * 0.14f;
+    p.r = 1.0f;
+    p.g = 1.0f;
+    p.b = 1.0f;
+    p.a = 1.0f;
+    p.scale = rand01() * 0.45f + 0.65f;
+    p.initScale = p.scale;
+    p.maxAliveTime = static_cast<int>(8.0f / (rand01() * 0.8f + 0.2f));
+    if (stepParticle(p, region)) {
+        ps.push_back(p);
+    }
+}
+
+inline void spawnWaterWake(float x, float y, float z, float vx = 0.0f, float vy = 0.0f, float vz = 0.0f) {
+    auto& ps = getParticles();
+    if (ps.size() > 800) return;
+    Particle p;
+    initParticleBase(p, x, y, z, 0.0f, 0.0f, 0.0f);
+    p.type = ParticleType::WaterWake;
+    p.noclip = true;
+    p.gravity = 0.0f;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.r = 0.78f;
+    p.g = 0.90f;
+    p.b = 1.0f;
+    p.a = 0.9f;
+    p.scale = 0.7f + rand01() * 0.35f;
+    p.initScale = p.scale;
+    p.maxAliveTime = 12 + (std::rand() % 6);
+    if (stepParticle(p, nullptr)) {
+        ps.push_back(p);
+    }
+}
+
 inline void spawnExplosion(float x, float y, float z, float radius = 3.5f, BlockSource* region = nullptr) {
     // Matches MCPE 0.8.1 Explosion::finalizeExplosion radial outward velocity
     for (int i = 0; i < 24; ++i) {
@@ -433,7 +615,59 @@ inline void tick(float dt, BlockSource* region = nullptr) {
     }
 }
 
-inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = nullptr) {
+inline void sampleParticleLightRGB(BlockSource* region, float px, float py, float pz, float sunFactor, ParticleType type,
+                                   float& outR, float& outG, float& outB) {
+    if (!region || type == ParticleType::Flame) {
+        outR = 1.0f;
+        outG = 1.0f;
+        outB = 1.0f;
+        return;
+    }
+
+    const DimensionId dimId = region->getDimension().getId();
+    const float amb = (dimId == DimensionId::Nether) ? 0.10f : 0.06f;
+
+    BlockPos bp(Math::floor(px), Math::floor(py), Math::floor(pz));
+    int sky = 15;
+    int blk = 0;
+    if (bp.y < 0) {
+        sky = 0;
+        blk = 0;
+    } else if (bp.y < 128) {
+        BrightnessPair l = region->getLightColor(bp);
+        if (l.sky == 0 && l.block == 0 && bp.y + 1 < 128 && region->isSolidBlockingBlock(bp)) {
+            l = region->getLightColor(bp.above());
+        }
+        sky = static_cast<int>(l.sky);
+        blk = static_cast<int>(l.block);
+    }
+
+    const float clampedSun = std::max(0.0f, std::min(1.0f, sunFactor));
+    const float skyEff = (dimId == DimensionId::Nether || dimId == DimensionId::TheEnd)
+        ? 0.0f
+        : ((sky == 0 ? 0.0f : std::pow(0.82f, static_cast<float>(15 - sky))) * clampedSun);
+    const float skyR = skyEff * (0.72f + 0.28f * clampedSun);
+    const float skyG = skyEff * (0.78f + 0.22f * clampedSun);
+    const float skyB = skyEff;
+
+    const float blkEff = (blk == 0 ? 0.0f : std::pow(0.80f, static_cast<float>(15 - blk)));
+    const float blkR = blkEff * 1.00f;
+    const float blkG = blkEff * 0.88f;
+    const float blkB = blkEff * 0.70f;
+
+    outR = std::min(1.0f, std::max({ amb, skyR, blkR }) + std::min(skyR, blkR) * 0.15f);
+    outG = std::min(1.0f, std::max({ amb, skyG, blkG }) + std::min(skyG, blkG) * 0.12f);
+    outB = std::min(1.0f, std::max({ amb, skyB, blkB }) + std::min(skyB, blkB) * 0.10f);
+
+    if (type == ParticleType::Portal || type == ParticleType::DragonBreath) {
+        outR = std::max(outR, 0.45f);
+        outG = std::max(outG, 0.45f);
+        outB = std::max(outB, 0.45f);
+    }
+}
+
+inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = nullptr,
+                   BlockSource* region = nullptr, float sunFactor = 1.0f) {
     auto& ps = getParticles();
     if (ps.empty()) return;
 
@@ -502,6 +736,41 @@ inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = n
                 u1 = 1.0f / 16.0f;
                 v0 = 5.0f / 16.0f;
                 v1 = 6.0f / 16.0f;
+            } else if (p.type == ParticleType::Bubble) {
+                u0 = 0.0f;
+                u1 = 1.0f / 16.0f;
+                v0 = 2.0f / 16.0f;
+                v1 = 3.0f / 16.0f;
+            } else if (p.type == ParticleType::WaterSplash) {
+                int frame = std::clamp((p.ticksAlive * 2) / std::max(1, p.maxAliveTime), 0, 1);
+                u0 = static_cast<float>(frame) / 16.0f;
+                u1 = static_cast<float>(frame + 1) / 16.0f;
+                v0 = 1.0f / 16.0f;
+                v1 = 2.0f / 16.0f;
+            } else if (p.type == ParticleType::WaterWake) {
+                int frame = std::clamp((p.ticksAlive * 4) / std::max(1, p.maxAliveTime), 0, 3);
+                u0 = static_cast<float>(3 + frame) / 16.0f;
+                u1 = static_cast<float>(4 + frame) / 16.0f;
+                v0 = 1.0f / 16.0f;
+                v1 = 2.0f / 16.0f;
+            } else if (p.type == ParticleType::Portal) {
+                float frac = (static_cast<float>(p.ticksAlive) + partialTicks) / static_cast<float>(std::max(1, p.maxAliveTime));
+                float f = 1.0f - std::clamp(frac, 0.0f, 1.0f);
+                f = 1.0f - f * f;
+                renderScale = p.initScale * std::max(0.0f, 1.0f - f);
+                int frame = 7 - (8 * p.ticksAlive / std::max(1, p.maxAliveTime));
+                frame = std::max(0, std::min(7, frame));
+                u0 = static_cast<float>(frame) / 16.0f;
+                u1 = static_cast<float>(frame + 1) / 16.0f;
+                v0 = 0.0f;
+                v1 = 1.0f / 16.0f;
+            } else if (p.type == ParticleType::WitchSpell || p.type == ParticleType::DragonBreath) {
+                int frame = 7 - (8 * p.ticksAlive / std::max(1, p.maxAliveTime));
+                frame = std::max(0, std::min(7, frame));
+                u0 = static_cast<float>(frame) / 16.0f;
+                u1 = static_cast<float>(frame + 1) / 16.0f;
+                v0 = 8.0f / 16.0f;
+                v1 = 9.0f / 16.0f;
             }
 
             float px = p.prevX + (p.x - p.prevX) * partialTicks;
@@ -509,7 +778,9 @@ inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = n
             float pz = p.prevZ + (p.z - p.prevZ) * partialTicks;
             float s = renderScale * 0.1f;
 
-            glColor4f(p.r, p.g, p.b, 1.0f);
+            float lr = 1.0f, lg = 1.0f, lb = 1.0f;
+            sampleParticleLightRGB(region, px, py, pz, sunFactor, p.type, lr, lg, lb);
+            glColor4f(p.r * lr, p.g * lg, p.b * lb, 1.0f);
 
             float x0 = px - (rx + ux) * s, y0 = py - (ry + uy) * s, z0 = pz - (rz + uz) * s;
             float x1 = px + (rx - ux) * s, y1 = py + (ry - uy) * s, z1 = pz + (rz - uz) * s;
@@ -545,7 +816,9 @@ inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = n
             float pz = p.prevZ + (p.z - p.prevZ) * partialTicks;
             float s = p.scale * 0.1f;
 
-            glColor4f(p.r, p.g, p.b, 1.0f);
+            float lr = 1.0f, lg = 1.0f, lb = 1.0f;
+            sampleParticleLightRGB(region, px, py, pz, sunFactor, p.type, lr, lg, lb);
+            glColor4f(p.r * lr, p.g * lg, p.b * lb, 1.0f);
 
             float x0 = px - (rx + ux) * s, y0 = py - (ry + uy) * s, z0 = pz - (rz + uz) * s;
             float x1 = px + (rx - ux) * s, y1 = py + (ry - uy) * s, z1 = pz + (rz - uz) * s;
@@ -570,7 +843,9 @@ inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = n
         float pz = p.prevZ + (p.z - p.prevZ) * partialTicks;
         float s = p.scale * 0.1f;
 
-        glColor4f(p.r, p.g, p.b, 1.0f);
+        float lr = 1.0f, lg = 1.0f, lb = 1.0f;
+        sampleParticleLightRGB(region, px, py, pz, sunFactor, p.type, lr, lg, lb);
+        glColor4f(p.r * lr, p.g * lg, p.b * lb, 1.0f);
 
         float x0 = px - (rx + ux) * s, y0 = py - (ry + uy) * s, z0 = pz - (rz + uz) * s;
         float x1 = px + (rx - ux) * s, y1 = py + (ry - uy) * s, z1 = pz + (rz - uz) * s;
@@ -600,8 +875,10 @@ inline void render(float yawDeg, float pitchDeg, mce::TextureGroup* texGroup = n
         float x2 = px + (rx + ux) * s, y2 = py + (ry + uy) * s, z2 = pz + (rz + uz) * s;
         float x3 = px - (rx - ux) * s, y3 = py - (ry - uy) * s, z3 = pz - (rz - uz) * s;
 
+        float lr = 1.0f, lg = 1.0f, lb = 1.0f;
+        sampleParticleLightRGB(region, px, py, pz, sunFactor, p.type, lr, lg, lb);
         glBegin(GL_QUADS);
-        glColor4f(p.r, p.g, p.b, 1.0f);
+        glColor4f(p.r * lr, p.g * lg, p.b * lb, 1.0f);
         glTexCoord2f(p.u0, p.v1); glVertex3f(x0, y0, z0);
         glTexCoord2f(p.u1, p.v1); glVertex3f(x1, y1, z1);
         glTexCoord2f(p.u1, p.v0); glVertex3f(x2, y2, z2);

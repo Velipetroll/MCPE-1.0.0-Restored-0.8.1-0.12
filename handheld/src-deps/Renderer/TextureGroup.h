@@ -108,15 +108,20 @@ namespace mce
 		optional_ref<TexturePair> getTexturePair(const ResourceLocation&loc)
 		{
 			auto n = mlll.find(loc);
-			if (n != mlll.end())
+			if (n != mlll.end() && n->second.tex.texid != 0 && n->second.tex.texid != static_cast<unsigned int>(-1))
 			{
 				return optional_ref<TexturePair>(n->second);
-			} 
+			}
 			else
 			{
 				mlll[loc].dt = std::move(mcperes_loadTexture(loc));
 				TextureDescription md = mlll[loc].dt.getImageDescription();
-				mlll[loc].tex.createTexture(RenderContextImmediate::get(), md);
+				auto& pixels = mlll[loc].dt.getDataPackedModify();
+				if (md.mWidth > 0 && md.mHeight > 0 && !pixels.empty())
+				{
+					mlll[loc].tex.createTexture(RenderContextImmediate::get(), md);
+					mlll[loc].tex.subBuffer(RenderContextImmediate::get(), pixels.data(), 0, 0, md.mWidth, md.mHeight, 0);
+				}
 				return optional_ref<TexturePair>(mlll[loc]);
 			}
 		}

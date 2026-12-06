@@ -14,6 +14,7 @@ TheEndDimension::TheEndDimension(Level& level) :
 // 	mSkyLightLayer.setSurrounding(Brightness::MAX);
 
 	mSeaLevel = 0;
+	mMobsPerChunkSurface[MobSpawnInfo::categoryID(EntityType::Monster)] += 60.0f;
  	mBiomeSource = ThreadLocal<BiomeSource>([&level] {
  		return make_unique<FixedBiomeSource>(level.getSeed(),Biome::sky->mId);
  	});
@@ -48,11 +49,11 @@ float TheEndDimension::getTimeOfDay(int time, float a) const {
 }
 
 Color TheEndDimension::getFogColor(float br) const {
-	return Color(0.2f, 0.03f, 0.03f);
+	return Color(0.0442907f, 0.0327751f, 0.0487197f, 0.15f);
 }
 
 float TheEndDimension::getFogDistanceScale() const {
-	return 0.4f;
+	return 1.0f;
 }
 
 bool TheEndDimension::isFoggyAt(int x, int z) const {

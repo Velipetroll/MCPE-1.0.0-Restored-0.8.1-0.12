@@ -1,7 +1,5 @@
 #include "StartMenuScreen.h"
-#include "PlayScreen.h"
-#include "SelectWorldScreen.h"
-#include "OptionsScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "GuiContext.h"
 #include "Options.h"
@@ -160,15 +158,11 @@ void StartMenuScreen::buttonClicked(Button* button) {
 	if (!context || !button) return;
 	bool touch = context->options && context->options->useTouchUI;
 	if (button->id == 1) {
-		if (touch) {
-			context->setScreen(new PlayScreen(true));
-		} else {
-			context->setScreen(new SelectWorldScreen());
-		}
+		ScreenFactory::openPlay(context, true);
 	} else if (button->id == 4 && touch) {
-		context->setScreen(new PlayScreen(false));
+		ScreenFactory::openPlay(context, false);
 	} else if (button->id == 2) {
-		context->setScreen(new OptionsScreen(false));
+		ScreenFactory::openOptions(context, false);
 	} else if (button->id == 3) {
 		context->requestQuit();
 	}

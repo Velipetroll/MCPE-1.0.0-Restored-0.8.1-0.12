@@ -13,6 +13,8 @@
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/redstone/Redstone.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/TransporterComponent.h"
 #include "world/item/Item.h"
 #include "world/item/ItemInstance.h"
 #include "PistonBlock.h"
@@ -68,13 +70,15 @@ bool RedStoneWireBlock::mayPlace(BlockSource& region, const BlockPos& pos) const
 }
 
 void RedStoneWireBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-	UNUSED_PARAMETER(region, pos);
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().create<TransporterComponent>(pos, &region, Facing::DOWN);
+	}
 }
 
 void RedStoneWireBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 	Block::onPlace(region, pos);
+	onLoaded(region, pos);
 	if (!region.getLevel().isClientSide()) {
-		_updatePower(region, pos);
 		_notifyWireNeighbors(region, pos);
 	}
 }
@@ -83,21 +87,18 @@ void RedStoneWireBlock::onRemove(BlockSource& region, const BlockPos& pos) const
 	Block::onRemove(region, pos);
 	if (!region.getLevel().isClientSide()) {
 		_notifyWireNeighbors(region, pos);
-		static const BlockPos offsets[4] = { BlockPos(1,0,0), BlockPos(-1,0,0), BlockPos(0,0,1), BlockPos(0,0,-1) };
-		for (const auto& o : offsets) {
-			BlockPos np = pos + o;
-			if (region.getBlockID(np) == mID) _updatePower(region, np);
-			if (region.getBlockID(np.above()) == mID) _updatePower(region, np.above());
-			if (region.getBlockID(np.below()) == mID) _updatePower(region, np.below());
-		}
 	}
 }
 
 void RedStoneWireBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
 	UNUSED_PARAMETER(isFirstTime);
 	if (!region.getLevel().isClientSide()) {
+		auto& circuit = region.getDimension().getCircuitSystem();
+		circuit.lockGraph(true);
 		FullBlock fullBlock = region.getBlockAndData(pos);
 		region.setBlockAndData(pos, fullBlock.id, static_cast<DataID>(strength & 0xF), Block::UPDATE_ALL);
+		circuit.lockGraph(false);
+		_notifyWireNeighbors(region, pos);
 	}
 }
 
@@ -107,8 +108,6 @@ void RedStoneWireBlock::neighborChanged(BlockSource& region, const BlockPos& pos
 		if (!canSurvive(region, pos)) {
 			spawnResources(region, pos, 0, 1);
 			region.removeBlock(pos);
-		} else if (!sUpdatingWirePower) {
-			_updatePower(region, pos);
 		}
 	}
 }

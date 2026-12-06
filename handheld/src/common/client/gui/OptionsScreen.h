@@ -23,7 +23,6 @@ private:
 	Button* mInvertMouseButton = nullptr;
 	Button* mViewBobbingButton = nullptr;
 	Button* mFancyGraphicsButton = nullptr;
-	Button* mUiStyleButton = nullptr;
 	Button* mThirdPersonButton = nullptr;
 	Button* mServerVisibleButton = nullptr;
 	Button* mLeftHandedButton = nullptr;
@@ -40,6 +39,7 @@ private:
 	Slider* mGuiScaleSlider = nullptr;
 	Slider* mDifficultySlider = nullptr;
 	Slider* mFpsLimitSlider = nullptr;
+	Slider* mUiStyleSlider = nullptr;
 
 	int mSelectedCategory = 0;
 	std::vector<Button*> mCategoryButtons;

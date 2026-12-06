@@ -39,6 +39,21 @@ Slider::Slider(Options* options, Options::Option option, const std::vector<int>&
 	}
 }
 
+int Slider::getCurrentStepValue() const {
+	if (mIsStepSlider && !mSteps.empty()) {
+		int idx = std::max(0, std::min(static_cast<int>(mSteps.size()) - 1, mSelectedStep));
+		return mSteps[idx];
+	}
+	return mOptions ? mOptions->getIntValue(mOption) : 0;
+}
+
+void Slider::updateSelectedStepFromProgress() {
+	if (mIsStepSlider && mSteps.size() > 1) {
+		int idx = static_cast<int>(std::round(mProgress * static_cast<float>(mSteps.size() - 1)));
+		mSelectedStep = std::max(0, std::min(static_cast<int>(mSteps.size()) - 1, idx));
+	}
+}
+
 void Slider::mouseClicked(GuiContext* ctx, int x, int y, int button) {
 	if (!active || !visible || button != 0) return;
 	if (pointInside(x, y)) {
@@ -47,26 +62,37 @@ void Slider::mouseClicked(GuiContext* ctx, int x, int y, int button) {
 		if (width > 10) {
 			mProgress = std::max(0.0f, std::min(1.0f, static_cast<float>(x - (posX + 5)) / static_cast<float>(width - 10)));
 		}
-		setOption(ctx);
+		updateSelectedStepFromProgress();
+		if (!deferCommitUntilRelease()) {
+			setOption(ctx);
+		}
 	}
 }
 
 void Slider::mouseReleased(GuiContext* ctx, int x, int y, int button) {
 	if (!mDragging) return;
 	mDragging = false;
-	if (mIsStepSlider && mSteps.size() > 1) {
-		int idx = static_cast<int>(std::round(mProgress * static_cast<float>(mSteps.size() - 1)));
-		idx = std::max(0, std::min(static_cast<int>(mSteps.size()) - 1, idx));
-		mSelectedStep = idx;
-		mProgress = static_cast<float>(idx) / static_cast<float>(mSteps.size() - 1);
+	if (width > 10) {
+		mProgress = std::max(0.0f, std::min(1.0f, static_cast<float>(x - (posX + 5)) / static_cast<float>(width - 10)));
 	}
+	if (mIsStepSlider && mSteps.size() > 1) {
+		updateSelectedStepFromProgress();
+		mProgress = static_cast<float>(mSelectedStep) / static_cast<float>(mSteps.size() - 1);
+	}
+	int prevVal = (mOptions && deferCommitUntilRelease()) ? mOptions->getIntValue(mOption) : -1;
 	setOption(ctx);
+	if (deferCommitUntilRelease() && ctx && mOptions && mOptions->getIntValue(mOption) != prevVal) {
+		ctx->playUISound("random.click", 1.0f, 1.0f);
+	}
 }
 
 void Slider::tick(GuiContext* ctx) {
 	if (mDragging && width > 10) {
 		mProgress = std::max(0.0f, std::min(1.0f, static_cast<float>(mLastMouseX - (posX + 5)) / static_cast<float>(width - 10)));
-		setOption(ctx);
+		updateSelectedStepFromProgress();
+		if (!deferCommitUntilRelease()) {
+			setOption(ctx);
+		}
 	}
 }
 
@@ -91,7 +117,10 @@ void Slider::render(GuiContext* ctx, int mouseX, int mouseY) {
 
 	if (mDragging && width > 10) {
 		mProgress = std::max(0.0f, std::min(1.0f, static_cast<float>(mouseX - (posX + 5)) / static_cast<float>(width - 10)));
-		setOption(ctx);
+		updateSelectedStepFromProgress();
+		if (!deferCommitUntilRelease()) {
+			setOption(ctx);
+		}
 	}
 
 	Options* opts = mOptions ? mOptions : (ctx ? ctx->options : nullptr);
@@ -115,7 +144,9 @@ void Slider::render(GuiContext* ctx, int mouseX, int mouseY) {
 			fill(knobX, posY, knobX + 8, posY + height, 0xFFAAAAAA);
 		}
 		if (opts && ctx && ctx->font) {
-			std::string label = opts->getMessage(mOption);
+			std::string label = (mOption == Options::Option::UI_STYLE)
+				? (std::string("UI Style: ") + Options::getUIStylePresetName(getCurrentStepValue()))
+				: opts->getMessage(mOption);
 			drawCenteredString(ctx->font, label, posX + width / 2, posY + (height - 8) / 2, 0xFFFFFFFF);
 		}
 		return;

@@ -14,8 +14,8 @@
 // #include "world/entity/ai/village/Villages.h"
 #include "world/Facing.h"
 #include "world/level/BlockSource.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/redstone/Redstone.h"
 
 DoorBlock::DoorBlock(const std::string& nameId, int id, const Material& material, DoorType type)
@@ -219,29 +219,22 @@ void DoorBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const 
 			return;
 		}
 	}
-
-	if (!region.getLevel().isClientSide()) {
-		bool powered = region.hasNeighborSignal(pos) || (isUpper(data) ? region.hasNeighborSignal(pos.below()) : region.hasNeighborSignal(pos.above()));
-		if (isOpen(region, pos) != powered) {
-			setOpen(region, pos, powered, nullptr);
-		}
-	}
 }
 
 void DoorBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {
 
 	if (!region.getLevel().isClientSide() && !isFirstTime) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
+		auto &circuit = region.getDimension().getCircuitSystem();
 		bool isDoorOpen = isOpen(region, pos);
 		bool strengthUpper = false;
 		bool strengthBelow = false;
 
 		if (isUpper(region.getData(pos))) {
 			strengthUpper = (strength > 0);
-// 			strengthBelow = (circuit.getStrength(pos.below()) > 0);
+			strengthBelow = (circuit.getStrength(pos.below()) > 0);
 		}
 		else {
-// 			strengthUpper = (circuit.getStrength(pos.above()) > 0);
+			strengthUpper = (circuit.getStrength(pos.above()) > 0);
 			strengthBelow = (strength > 0);
 		}
 
@@ -294,24 +287,24 @@ bool DoorBlock::mayPlace(BlockSource& region, const BlockPos& pos) const {
 }
 
 void DoorBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 		if (consumer) {
-// 			bool isDoorOpen = isOpen(region, pos);
-// 			bool isAttachedDoorOpen = false;
-// 
-// 			if (isUpper(region.getData(pos))) {
-// 				isAttachedDoorOpen = (circuit.getStrength(pos.below()) > 0);
-// 			}
-// 			else {
-// 				isAttachedDoorOpen = (circuit.getStrength(pos.above()) > 0);
-// 			}
-// 
-// 			consumer->setStrength((isDoorOpen || isAttachedDoorOpen) ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
-// 			consumer->setAcceptHalfPulse(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+		if (consumer) {
+			bool isDoorOpen = isOpen(region, pos);
+			bool isAttachedDoorOpen = false;
+
+			if (isUpper(region.getData(pos))) {
+				isAttachedDoorOpen = (circuit.getStrength(pos.below()) > 0);
+			}
+			else {
+				isAttachedDoorOpen = (circuit.getStrength(pos.above()) > 0);
+			}
+
+			consumer->setStrength((isDoorOpen || isAttachedDoorOpen) ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
+			consumer->setAcceptHalfPulse(true);
+		}
+	}
 }
 
 void DoorBlock::onPlace(BlockSource& region, const BlockPos& pos) const {

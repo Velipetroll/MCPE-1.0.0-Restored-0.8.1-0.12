@@ -226,7 +226,7 @@ Biome::Biome( int id, BiomeType biomeType, Unique<BiomeDecorator> customDecorato
 	_enemies.insert(_enemies.end(), MobSpawnerData(EntityType::Slime, 100, 1, 1));
 	_enemies.insert(_enemies.end(), MobSpawnerData(EntityType::EnderMan, 10, 1, 2));
 	_enemies.insert(_enemies.end(), MobSpawnerData(EntityType::Witch, 5, 1, 1));
-	_enemies.insert(_enemies.end(), MobSpawnerData(EntityType::Bat, 10, 2, 2));
+	_ambientFriendlies.insert(_ambientFriendlies.end(), MobSpawnerData(EntityType::Bat, 10, 2, 2));
 	
 	setDepthAndScale(HEIGHTS_DEFAULT);
 
@@ -394,6 +394,9 @@ MobList& Biome::getMobs(EntityType category){
 	}
 	if (EntityClassTree::isTypeInstanceOf(category, EntityType::WaterAnimal)) {
 		return _waterFriendlies;
+	}
+	if (EntityClassTree::isTypeInstanceOf(category, EntityType::Ambient)) {
+		return _ambientFriendlies;
 	}
 
 	DEBUG_FAIL("Unknown category");

@@ -10,10 +10,11 @@
 #include "world/entity/Mob.h"
 #include "world/entity/player/Player.h"
 #include "world/level/Level.h"
+#include "world/level/dimension/Dimension.h"
 #include "../BlockSource.h"
 
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/PulseComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/PulseComponent.h"
 
 ObserverBlock::ObserverBlock(const std::string& nameId, int id)
 	: Block(nameId, id, Material::getMaterial(MaterialType::Stone))
@@ -55,45 +56,48 @@ int ObserverBlock::getPlacementDataValue(Entity& by, const BlockPos& pos, Facing
 }
 
 void ObserverBlock::neighborChanged(BlockSource& region, const BlockPos& pos, const BlockPos& neighborPos) const {
+	if (!region.getLevel().isClientSide()) {
+		// update when signal is in front:
+		DataID data = region.getData(pos);
+		int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		// update when signal is in front:
-// 		DataID data = region.getData(pos);
-// 		int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
-// 
-// 		if(pos.neighbor(dir) != neighborPos) {
-// 			return;
-// 		}
-// 
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto component = circuit.getComponent<PulseCapacitor>(pos);
-// 		if (component != nullptr) {
-// 			component->setStrength(1);
-// 		}
-// 	}
+		if (pos.neighbor(dir) != neighborPos) {
+			return;
+		}
+
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto component = circuit.getComponent<PulseCapacitor>(pos);
+		if (component != nullptr) {
+			component->setStrength(1);
+		}
+	}
 }
 
 void ObserverBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
-// 	DataID data = region.getData(pos);
-// 	int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
-// 
-// 	auto component = static_cast<PulseCapacitor*>(region.getDimension().getCircuitSystem().create<PulseCapacitor>(pos, &region, dir));
-// 	if (component) {
-// 		component->allowAttachments(true);
-// 		component->setAllowPowerUp(true);
-// 		component->setStrength(1); // juan pulse on placement
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		DataID data = region.getData(pos);
+		int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
+
+		auto component = static_cast<PulseCapacitor*>(region.getDimension().getCircuitSystem().create<PulseCapacitor>(pos, &region, dir));
+		if (component) {
+			component->allowAttachments(true);
+			component->setAllowPowerUp(true);
+			component->setStrength(1); // pulse on placement
+		}
+	}
 }
 
 void ObserverBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	DataID data = region.getData(pos);
-// 	int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
-// 
-// 	auto component = static_cast<PulseCapacitor*>(region.getDimension().getCircuitSystem().create<PulseCapacitor>(pos, &region, dir));
-// 	if (component) {
-// 		component->allowAttachments(true);
-// 		component->setAllowPowerUp(true);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		DataID data = region.getData(pos);
+		int dir = getBlockState(BlockState::FacingDirection).get<int>(data);
+
+		auto component = static_cast<PulseCapacitor*>(region.getDimension().getCircuitSystem().create<PulseCapacitor>(pos, &region, dir));
+		if (component) {
+			component->allowAttachments(true);
+			component->setAllowPowerUp(true);
+		}
+	}
 }
 
 void ObserverBlock::onRedstoneUpdate(BlockSource& region, const BlockPos& pos, int strength, bool isFirstTime) const {

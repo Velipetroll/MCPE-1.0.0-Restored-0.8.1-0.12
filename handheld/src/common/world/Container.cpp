@@ -50,40 +50,46 @@ void Container::removeContentChangeListener(ContainerContentChangeListener* list
 }
 
 void Container::addItem(ItemInstance* item) {
-// 	int size = getContainerSize();
-// 	for (int i : range(size)) {
-// 		if (item->isNull() || item->getStackSize() <= 0) {
-// 			return;
-// 		}
-// 
-// 		ItemInstance* slotItem = getItem(i);
-// 		if (slotItem == nullptr || slotItem->isNull()) {
-// 			setItem(i, item);
-// 			return;
-// 		} else if (ItemInstance::isStackable(slotItem, item)) {
-// 			if (slotItem->getStackSize() != slotItem->getMaxStackSize()) {
-// 				int newStackSize = slotItem->getStackSize() + item->getStackSize();
-// 				if (newStackSize > slotItem->getMaxStackSize()) {
-// 					item->setStackSize(newStackSize - slotItem->getMaxStackSize());
-// 					slotItem->setStackSize(slotItem->getMaxStackSize());
-// 				} else {
-// 					item->setStackSize(0);
-// 					slotItem->setStackSize(newStackSize);
-// 				}
-// 			}
-// 		}
-// 	}
+	if (!item) return;
+	int size = getContainerSize();
+	for (int i = 0; i < size; ++i) {
+		if (item->isNull() || item->getStackSize() <= 0) {
+			return;
+		}
+
+		ItemInstance* slotItem = getItem(i);
+		if (slotItem == nullptr || slotItem->isNull()) {
+			setItem(i, item);
+			item->setNull();
+			return;
+		} else if (ItemInstance::isStackable(slotItem, item)) {
+			const int maxStack = std::min(getMaxStackSize(), static_cast<int>(slotItem->getMaxStackSize()));
+			if (slotItem->getStackSize() < maxStack) {
+				int newStackSize = slotItem->getStackSize() + item->getStackSize();
+				if (newStackSize > maxStack) {
+					item->setStackSize(static_cast<byte>(newStackSize - maxStack));
+					slotItem->setStackSize(static_cast<byte>(maxStack));
+				} else {
+					item->setStackSize(0);
+					item->setNull();
+					slotItem->setStackSize(static_cast<byte>(newStackSize));
+				}
+				setContainerChanged(i);
+			}
+		}
+	}
 }
 
 bool Container::addItemToFirstEmptySlot(ItemInstance* item) {
-// 	int size = getContainerSize();
-// 	for (int i : range(size)) {
-// 		ItemInstance* slotItem = getItem(i);
-// 		if (slotItem == nullptr || slotItem->isNull()) {
-// 			setItem(i, item);
-// 			return true;
-// 		}
-// 	}
+	if (!item || item->isNull()) return false;
+	int size = getContainerSize();
+	for (int i = 0; i < size; ++i) {
+		ItemInstance* slotItem = getItem(i);
+		if (slotItem == nullptr || slotItem->isNull()) {
+			setItem(i, item);
+			return true;
+		}
+	}
 
 	return false;
 }
@@ -92,12 +98,12 @@ int Container::getRandomEmptySlot(Random& random) {
 	int replaceSlot = -1;
 	int replaceOdds = 1;
 
-// 	for (int i = 0; i < getContainerSize(); i++) {
-// 		ItemInstance* item = getItem(i);
-// 		if (!item->isNull() && random.nextInt(replaceOdds++) == 0) {
-// 			replaceSlot = i;
-// 		}
-// 	}
+	for (int i = 0; i < getContainerSize(); i++) {
+		ItemInstance* item = getItem(i);
+		if (item && !item->isNull() && random.nextInt(replaceOdds++) == 0) {
+			replaceSlot = i;
+		}
+	}
 
 	return replaceSlot;
 }
@@ -136,12 +142,12 @@ void Container::dropContents(BlockSource& region, const Vec3& pos) {
 
 std::vector<ItemInstance> Container::getSlotCopies() const {
 	std::vector<ItemInstance> items;
-// 	ItemInstance NullItem;
-// 
-// 	for (int i = 0; i < getContainerSize(); ++i) {
-// 		ItemInstance* item = getItem(i);
-// 		items.push_back( item ? *item : NullItem );
-// 	}
+	ItemInstance NullItem;
+
+	for (int i = 0; i < getContainerSize(); ++i) {
+		ItemInstance* item = getItem(i);
+		items.push_back(item ? *item : NullItem);
+	}
 	return items;
 }
 
@@ -157,20 +163,22 @@ std::vector<ItemInstance*> Container::getSlots() {
 int Container::getItemCount(int itemId) {
 	int itemCount = 0;
 
-// 	for (int i = 0; i < getContainerSize(); ++i) {
-// 		ItemInstance* item = getItem(i);
-// 		if (item != nullptr && item->getId() == itemId) {
-// 			itemCount += item->getStackSize();
-// 		}
-// 	}
+	for (int i = 0; i < getContainerSize(); ++i) {
+		ItemInstance* item = getItem(i);
+		if (item != nullptr && !item->isNull() && item->getId() == itemId) {
+			itemCount += item->getStackSize();
+		}
+	}
 	return itemCount;
 }
 
 bool Container::canPushInItem(BlockSource& region, int slot, int face, ItemInstance* item) {
+	UNUSED_PARAMETER(region, slot, face, item);
 	return true;
 }
 
 bool Container::canPullOutItem(BlockSource& region, int slot, int face, ItemInstance* item) {
+	UNUSED_PARAMETER(region, slot, face, item);
 	return true;
 }
 
@@ -180,17 +188,21 @@ ContainerType Container::getContainerType() {
 
 int Container::getRedstoneSignalFromContainer() {
 	int count = 0;
-	float totalPct = 0;
+	float totalPct = 0.0f;
+	const int containerSize = getContainerSize();
+	if (containerSize <= 0) {
+		return 0;
+	}
 
-// 	for (int i = 0; i < getContainerSize(); i++) {
-// 		auto item = getItem(i);
-// 		if (item != nullptr && item->getStackSize() > 0) {
-// 			totalPct += item->getStackSize() / (float)Math::min(getMaxStackSize(), item->getMaxStackSize());
-// 			count++;
-// 		}
-// 	}
+	for (int i = 0; i < containerSize; i++) {
+		auto item = getItem(i);
+		if (item != nullptr && !item->isNull() && item->getStackSize() > 0) {
+			totalPct += item->getStackSize() / (float)Math::min(getMaxStackSize(), static_cast<int>(item->getMaxStackSize()));
+			count++;
+		}
+	}
 
-	totalPct /= getContainerSize();
+	totalPct /= static_cast<float>(containerSize);
 	return Math::floor(totalPct * (Redstone::SIGNAL_MAX - 1)) + (count > 0 ? 1 : 0);
 }
 

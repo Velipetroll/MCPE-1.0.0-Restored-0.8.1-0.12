@@ -86,5 +86,13 @@ bool BlockTickingQueue::tickPendingTicks(BlockSource& bs, Tick currentTick, int 
 }
 
 void BlockTickingQueue::tickAllPendingTicks(BlockSource& bs) {
-	tickPendingTicks(bs, mCurrentTick, static_cast<int>(mQueue.size()), true);
+	int totalRan = 0;
+	constexpr int kMaxTotalTicks = 512;
+	while (!mQueue.empty() && totalRan < kMaxTotalTicks) {
+		int batch = std::min(static_cast<int>(mQueue.size()), kMaxTotalTicks - totalRan);
+		if (!tickPendingTicks(bs, mCurrentTick, batch, true)) {
+			break;
+		}
+		totalRan += batch;
+	}
 }

@@ -5,18 +5,18 @@
 #include "common_header.h"
 
 #include "world/level/block/DispenserBlock.h"
-// #include "world/level/block/entity/DispenserBlockEntity.h"
+#include "world/level/block/entity/DispenserBlockEntity.h"
 #include "world/level/material/Material.h"
 #include "world/level/BlockSource.h"
-// #include "world/level/BlockTickingQueue.h"
+#include "world/level/BlockTickingQueue.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/Container.h"
 #include "world/level/Level.h"
 #include "world/entity/player/Player.h"
 // #include "world/entity/item/ItemEntity.h"
 #include "world/item/Item.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
 #include "world/redstone/Redstone.h"
 // #include "world/level/Spawner.h"
 #include "world/Facing.h"
@@ -69,47 +69,39 @@ void DispenserBlock::onPlace(BlockSource& region, const BlockPos& pos) const {
 }
 
 void DispenserBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 		if (consumer) {
-// 			consumer->setPropagatePower(true);
-// 			consumer->setAcceptHalfPulse(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+		if (consumer) {
+			consumer->setPropagatePower(true);
+			consumer->setAcceptHalfPulse(true);
+		}
+	}
 }
 
 void DispenserBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		Container *container = static_cast<DispenserBlockEntity*>(region.getBlockEntity(pos));
-// 		if (container != nullptr) {
-// 			Random& random = region.getLevel().getRandom();
-// 
-// 			for (int i = 0; i < container->getContainerSize(); i++) {
-// 				ItemInstance *item = container->getItem(i);
-// 				if (item != nullptr && !item->isNull() && item->getStackSize() > 0) {
-// 					Vec3 randomOffset = (random.nextVec3() * 0.8f) + 0.1f;
-// 
-// 					while (item->getStackSize() > 0) {
-// 						int count = random.nextInt(21) + 10;
-// 						if (count > item->getStackSize()) {
-// 							count = item->getStackSize();
-// 						}
-// 
-// 						item->setStackSize(item->getStackSize() - count);
-// 
-// 						auto itemEntity = region.getLevel().getSpawner().spawnItem(region, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr), nullptr, Vec3(pos) + randomOffset, 10);
-// 						float pow = 0.05f;
-// 						itemEntity->mPosDelta.x = static_cast<float>(random.nextGaussian()) * pow;
-// 						itemEntity->mPosDelta.y = static_cast<float>(random.nextGaussian()) * pow + 0.2f;
-// 						itemEntity->mPosDelta.z = static_cast<float>(random.nextGaussian()) * pow;
-// 					}
-// 				}
-// 			}
-// 		}
-// 
-// 		region.getDimension().getCircuitSystem().removeComponents(pos);
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		Container *container = static_cast<DispenserBlockEntity*>(region.getBlockEntity(pos));
+		if (container != nullptr) {
+			Random& random = region.getLevel().getRandom();
+
+			for (int i = 0; i < container->getContainerSize(); i++) {
+				ItemInstance *item = container->getItem(i);
+				if (item != nullptr && !item->isNull() && item->getStackSize() > 0) {
+					while (item->getStackSize() > 0) {
+						int count = random.nextInt(21) + 10;
+						if (count > item->getStackSize()) {
+							count = item->getStackSize();
+						}
+						item->setStackSize(item->getStackSize() - count);
+						popResource(region, pos, ItemInstance(item->getItem(), count, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr));
+					}
+				}
+			}
+		}
+
+		region.getDimension().getCircuitSystem().removeComponents(pos);
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
@@ -182,10 +174,10 @@ bool DispenserBlock::hasComparatorSignal() const {
 }
 
 int DispenserBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	DispenserBlockEntity* container = static_cast<DispenserBlockEntity*>(region.getBlockEntity(pos));
-// 	if (container != nullptr) {
-// 		return container->getRedstoneSignalFromContainer();
-// 	}
+	BlockEntity* be = region.getBlockEntity(pos);
+	if (be != nullptr && (be->isType(BlockEntityType::Dispenser) || be->isType(BlockEntityType::Dropper))) {
+		return static_cast<DispenserBlockEntity*>(be)->getRedstoneSignalFromContainer();
+	}
 
 	return EntityBlock::getComparatorSignal(region, pos, dir, data);
 }
@@ -240,32 +232,16 @@ void DispenserBlock::ejectItem(BlockSource& region, const Vec3& pos, FacingID fa
 	ejectItem(region, pos, face, item);
 
 	container.removeItem(slot, 1);
-// 	region.getLevel().broadcastLevelEvent(LevelEvent::SoundClick, pos, 1000);
+	region.getLevel().broadcastLevelEvent(LevelEvent::SoundClick, pos, 1000);
 }
 
 void DispenserBlock::ejectItem(BlockSource& region, const Vec3& pos, FacingID face, ItemInstance* item) {
-// 	Vec3 offset = Vec3::ZERO;
-// 	Vec3 direction = Vec3((float)Facing::STEP_X[face], (float)Facing::STEP_Y[face], (float)Facing::STEP_Z[face]);
-// 
-// 	if (face == Facing::UP || face == Facing::DOWN) {
-// 		offset.y -= 0.25f / 2;
-// 	}
-// 	else {
-// 		offset.y -= 2.5f / 16;
-// 	}
-// 
-// 	ItemInstance newItem(*item);
-// 	newItem.setStackSize(1);
-// 
-// 	ItemEntity *ejectedItem = region.getLevel().getSpawner().spawnItem(region, newItem, nullptr, pos + offset, SharedConstants::TicksPerSecond * 2);
-// 
-// 	Random& random = region.getLevel().getRandom();
-// 	float pow = random.nextFloat() * 0.1f + 0.2f;
-// 
-// 	ejectedItem->mPosDelta = Vec3(direction.x * pow, 0.2f, direction.z * pow);
-// 	ejectedItem->mPosDelta.x += random.nextGaussian() * 0.0075f * 6;
-// 	ejectedItem->mPosDelta.y += random.nextGaussian() * 0.0075f * 6;
-// 	ejectedItem->mPosDelta.z += random.nextGaussian() * 0.0075f * 6;
+	UNUSED_PARAMETER(face);
+	if (item && !item->isNull() && Block::mDispenser) {
+		ItemInstance newItem(*item);
+		newItem.setStackSize(1);
+		Block::mDispenser->popResource(region, BlockPos(pos), newItem);
+	}
 }
 
 Vec3 DispenserBlock::getDispensePosition(BlockSource& region, const Vec3& pos) const {

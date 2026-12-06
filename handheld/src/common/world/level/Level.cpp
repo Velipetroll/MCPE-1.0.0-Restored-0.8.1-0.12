@@ -100,7 +100,7 @@
 //#include "world/Minecraft.h"
 #include "world/phys/AABB.h"
 #include "world/phys/HitResult.h"
-//#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/CircuitSystem.h"
 #include "util/StringByteInput.h"
 #include "util/StringByteOutput.h"
 #include "nbt/NbtIo.h"
@@ -1306,18 +1306,21 @@ void Level::saveDirtyChunks(bool sync) {
 //	return (PathFinder(&from.getRegion(), canPassDoors, canOpenDoors, avoidWater, canFloat, avoidPortals)).findPath(&from, xBest, yBest, zBest, maxDist);
 //}
 
+static Level::LevelEventCallback sLevelEventCallback = nullptr;
+
+void Level::setLevelEventCallback(LevelEventCallback cb) {
+	sLevelEventCallback = cb;
+}
+
 void Level::broadcastLevelEvent(LevelEvent type, Vec3 const& pos, int data, Player* p) {
+	UNUSED_PARAMETER(p);
 	if (mIsClientSide) {
 		return;
 	}
-
-	// 	LevelEventPacket packet((int)type, pos, data);
-	// 	if (p) {
-	// 		mPacketSender->sendBroadcast(p->mOwner, packet);
-	// 	}
-	// 	else {
-	// 		mPacketSender->send(packet);
-	// 	}
+	handleLevelEvent(type, pos, data);
+	if (sLevelEventCallback) {
+		sLevelEventCallback(type, pos, data);
+	}
 }
 
 //void Level::playSound(BlockSource& region, LevelSoundEvent type, Vec3 const& pos, int blockID, EntityType entityType, bool isBabyMob, bool isGlobal) {
@@ -1364,14 +1367,14 @@ void Level::broadcastLevelEvent(LevelEvent type, Vec3 const& pos, int data, Play
 //}
 
 void Level::broadcastDimensionEvent(BlockSource& region, LevelEvent type, Vec3 const& pos, int data, Player* except) {
+	UNUSED_PARAMETER(region, except);
 	if (mIsClientSide) {
 		return;
 	}
-
-	// Same handler as broadcastLevelEvent, but only goes to players in same dimension as sender.
-	//
-// 	LevelEventPacket packet((int)type, pos, data);
-// 	region.getDimension().sendBroadcast(packet, except);
+	handleLevelEvent(type, pos, data);
+	if (sLevelEventCallback) {
+		sLevelEventCallback(type, pos, data);
+	}
 }
 
 void Level::handleLevelEvent(LevelEvent type, Vec3 const& pos, int data) {
@@ -1387,9 +1390,32 @@ void Level::handleLevelEvent(LevelEvent type, Vec3 const& pos, int data) {
 //}
 //
 static Level::ParticleCallback sParticleCallback = nullptr;
+static Level::SoundCallback sSoundCallback = nullptr;
+static Level::HopperPullItemCallback sHopperPullItemCallback = nullptr;
 
 void Level::setParticleCallback(ParticleCallback cb) {
 	sParticleCallback = cb;
+}
+
+void Level::setSoundCallback(SoundCallback cb) {
+	sSoundCallback = cb;
+}
+
+void Level::playSoundAt(const std::string& name, const Vec3& pos, float volume, float pitch) {
+	if (sSoundCallback) {
+		sSoundCallback(name, pos, volume, pitch);
+	}
+}
+
+void Level::setHopperPullItemCallback(HopperPullItemCallback cb) {
+	sHopperPullItemCallback = cb;
+}
+
+bool Level::pullWorldItemForHopper(const BlockPos& hopperPos, ItemInstance& outSingleItem) {
+	if (sHopperPullItemCallback) {
+		return sHopperPullItemCallback(hopperPos, outSingleItem);
+	}
+	return false;
 }
 
 Particle* Level::addParticle(ParticleType id, const Vec3& pos, const Vec3& dir, int data /* = 0*/) {
@@ -2509,6 +2535,21 @@ void Level::forEachPlayer(std::function<bool(const Player&)> callback) const {
 		if (!callback(*player)) {
 			break;
 		}
+	}
+}
+
+void Level::registerActivePlayer(Player* player) {
+	if (!player) return;
+	if (std::find(mActivePlayers.begin(), mActivePlayers.end(), player) == mActivePlayers.end()) {
+		mActivePlayers.push_back(player);
+	}
+}
+
+void Level::unregisterActivePlayer(Player* player) {
+	if (!player) return;
+	auto it = std::find(mActivePlayers.begin(), mActivePlayers.end(), player);
+	if (it != mActivePlayers.end()) {
+		mActivePlayers.erase(it);
 	}
 }
 

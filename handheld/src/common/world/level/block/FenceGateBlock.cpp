@@ -14,8 +14,8 @@
 #include "world/level/Level.h"
 #include "world/level/dimension/Dimension.h"
 #include "world/level/block/LevelEvent.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ConsumerComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ConsumerComponent.h"
 #include "world/redstone/Redstone.h"
 
 FenceGateBlock::FenceGateBlock(const std::string& nameId, int id, WoodBlockType woodType) :
@@ -26,16 +26,16 @@ FenceGateBlock::FenceGateBlock(const std::string& nameId, int id, WoodBlockType 
 }
 
 void FenceGateBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto &circuit = region.getDimension().getCircuitSystem();
-// 		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
-// 		if (consumer) {
-// 			auto t = region.getBlockAndData(pos);
-// 			bool wasOpen = getBlockState(BlockState::OpenBit).getBool(t.data);
-// 			consumer->setStrength(wasOpen ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
-// 			consumer->setAllowPowerUp(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto &circuit = region.getDimension().getCircuitSystem();
+		auto consumer = circuit.create<ConsumerComponent>(pos, &region, Facing::DOWN);
+		if (consumer) {
+			auto t = region.getBlockAndData(pos);
+			bool wasOpen = getBlockState(BlockState::OpenBit).getBool(t.data);
+			consumer->setStrength(wasOpen ? Redstone::SIGNAL_MAX : Redstone::SIGNAL_MIN);
+			consumer->setAllowPowerUp(true);
+		}
+	}
 }
 
 

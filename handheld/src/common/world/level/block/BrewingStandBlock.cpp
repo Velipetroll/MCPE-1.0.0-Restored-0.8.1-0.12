@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/BrewingStandBlock.h"
-// #include "world/level/block/entity/BrewingStandBlockEntity.h"
+#include "world/level/block/entity/BrewingStandBlockEntity.h"
 #include "world/level/material/Material.h"
 // #include "world/entity/item/ItemEntity.h"
 #include "world/entity/player/Player.h"
@@ -78,31 +78,20 @@ bool BrewingStandBlock::use(Player& player, const BlockPos& pos) const {
 }
 
 void BrewingStandBlock::onRemove(BlockSource& region, const BlockPos& pos) const {
-// 	auto& level = region.getLevel();
-// 	if(!mNoDrop && !level.isClientSide()) {
-// 		BrewingStandBlockEntity* container = (BrewingStandBlockEntity*)region.getBlockEntity(pos);
-// 		if(container != nullptr) {
-// 			for(int i = 0; i < container->getContainerSize(); i++) {
-// 				ItemInstance* item = container->getItem(i);
-// 				if(item) {
-// 					Random random;
-// 					const float xo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float yo = random.nextFloat() * 0.8f + 0.1f;
-// 					const float zo = random.nextFloat() * 0.8f + 0.1f;
-// 
-// 					if(!item->isEmptyStack()) {
-// 						auto stackSize = item->getStackSize();
-// 						ItemEntity *newItem = region.getLevel().getSpawner().spawnItem(region, ItemInstance(item->getItem(), stackSize, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr), nullptr, Vec3(pos.x + xo, pos.y + yo, pos.z + zo), 10);
-// 						const float pow = 0.05f;
-// 						newItem->mPosDelta.x = random.nextGaussian() * pow;
-// 						newItem->mPosDelta.y = random.nextGaussian() * pow + 0.2f;
-// 						newItem->mPosDelta.z = random.nextGaussian() * pow;
-// 						item->remove(stackSize);
-// 					}
-// 				}
-// 			}
-// 		}
-// 	}
+	auto& level = region.getLevel();
+	if (!mNoDrop && !level.isClientSide()) {
+		BrewingStandBlockEntity* container = static_cast<BrewingStandBlockEntity*>(region.getBlockEntity(pos));
+		if (container != nullptr) {
+			for (int i = 0; i < container->getContainerSize(); i++) {
+				ItemInstance* item = container->getItem(i);
+				if (item && !item->isNull() && !item->isEmptyStack()) {
+					auto stackSize = item->getStackSize();
+					popResource(region, pos, ItemInstance(item->getItem(), stackSize, item->getAuxValue(), item->hasUserData() ? item->getUserData().get() : nullptr));
+					item->remove(stackSize);
+				}
+			}
+		}
+	}
 
 	EntityBlock::onRemove(region, pos);
 }
@@ -120,10 +109,10 @@ bool BrewingStandBlock::hasComparatorSignal() const {
 }
 
 int BrewingStandBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	auto container = (BrewingStandBlockEntity*)region.getBlockEntity(pos);
-// 	if (container != nullptr) {
-// 		return container->getRedstoneSignalFromContainer();
-// 	}
+	auto container = static_cast<BrewingStandBlockEntity*>(region.getBlockEntity(pos));
+	if (container != nullptr) {
+		return container->getRedstoneSignalFromContainer();
+	}
 
 	return EntityBlock::getComparatorSignal(region, pos, dir, data);
 }

@@ -14,9 +14,9 @@
 #include "world/redstone/Redstone.h"
 #include "world/entity/Entity.h"
 // #include "world/entity/projectile/Arrow.h"
-// #include "world/level/BlockTickingQueue.h"
-// #include "world/redstone//circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ProducerComponent.h"
+#include "world/level/BlockTickingQueue.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ProducerComponent.h"
 
 bool ButtonBlock::isButtonPressed(int data) const {
 	return getBlockState(BlockState::ButtonPressedBit).getBool(data);
@@ -45,14 +45,14 @@ void ButtonBlock::onLoaded(BlockSource& region, const BlockPos& pos) const {
 	getBlockState(BlockState::FacingDirection).set(fb.data, dir);
 	region.setBlockAndData(pos, fb, Block::UPDATE_ALL);
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::OPPOSITE_FACING[facing]);
-// 		if (producer) {
-// 			producer->setStrength(Redstone::SIGNAL_NONE);
-// 			producer->allowAttachments(true);
-// 			producer->setAllowPowerUp(true);
-// 		}
-// 	}
+	if (!region.getLevel().isClientSide()) {
+		auto producer = region.getDimension().getCircuitSystem().create<ProducerComponent>(pos, &region, Facing::OPPOSITE_FACING[facing]);
+		if (producer) {
+			producer->setStrength(Redstone::SIGNAL_NONE);
+			producer->allowAttachments(true);
+			producer->setAllowPowerUp(true);
+		}
+	}
 }
 
 int ButtonBlock::getVariant(int data) const {
@@ -123,13 +123,15 @@ bool ButtonBlock::_checkCanSurvive(BlockSource &region, const BlockPos& pos) con
 
 
 bool ButtonBlock::use(Player& player, const BlockPos& pos) const {
-// 	BlockSource& region = player.getRegion();
-// 
-// 	FullBlock fullBlock = region.getBlockAndData(pos);
-// 	if (!isButtonPressed(fullBlock.data)) {
-// 		_buttonPressed(region, fullBlock, pos, &player);
-// 		region.getTickQueue(pos)->add(region, pos, mID, getTickDelay());
-// 	}
+	BlockSource& region = player.getRegion();
+
+	FullBlock fullBlock = region.getBlockAndData(pos);
+	if (!isButtonPressed(fullBlock.data)) {
+		_buttonPressed(region, fullBlock, pos, &player);
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->add(region, pos, mID, getTickDelay());
+		}
+	}
 
 	return true;
 }
@@ -181,31 +183,33 @@ void ButtonBlock::_checkPressed(BlockSource &region, const BlockPos& pos) const 
 		_buttonUnpressed(region, fullBlock, pos);
 	}
 
-// 	if (shouldBePressed) {
-// 		region.getTickQueue(pos)->add(region, pos, mID, getTickDelay());
-// 	}
+	if (shouldBePressed) {
+		if (auto* tq = region.getTickQueue(pos)) {
+			tq->add(region, pos, mID, getTickDelay());
+		}
+	}
 }
 
 void ButtonBlock::_buttonPressed(BlockSource& region, FullBlock fb, const Vec3& pos, Entity* presser) const {
-// 	getBlockState(BlockState::ButtonPressedBit).set(fb.data, true);
-// 	region.setBlockAndData(pos, fb, Block::UPDATE_ALL, presser);
-// 
-// 	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f), 600);
-// 
-// 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().setStrength(pos, Redstone::SIGNAL_MAX);
-// 	}
+	getBlockState(BlockState::ButtonPressedBit).set(fb.data, true);
+	region.setBlockAndData(pos, fb, Block::UPDATE_ALL, presser);
+
+	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f), 600);
+
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().setStrength(pos, Redstone::SIGNAL_MAX);
+	}
 }
 
 void ButtonBlock::_buttonUnpressed(BlockSource& region, FullBlock fb, const Vec3& pos) const {
-// 	getBlockState(BlockState::ButtonPressedBit).set(fb.data, false);
-// 	region.setBlockAndData(pos, fb, Block::UPDATE_ALL);
-// 
-// 	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f), 500);
-// 
-// 	if (!region.getLevel().isClientSide()) {
-// 		region.getDimension().getCircuitSystem().setStrength(pos, Redstone::SIGNAL_NONE);
-// 	}
+	getBlockState(BlockState::ButtonPressedBit).set(fb.data, false);
+	region.setBlockAndData(pos, fb, Block::UPDATE_ALL);
+
+	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f), 500);
+
+	if (!region.getLevel().isClientSide()) {
+		region.getDimension().getCircuitSystem().setStrength(pos, Redstone::SIGNAL_NONE);
+	}
 }
 
 void ButtonBlock::_getShape(AABB& bufferAABB, DataID data, bool ignorePressedState) const {

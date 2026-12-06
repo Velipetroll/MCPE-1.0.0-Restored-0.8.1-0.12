@@ -23,6 +23,13 @@ public:
 	void update(const MobEffectInstance& takeOver);
 	bool tick(Mob* mob);
 
+	int getSplashDuration() const;
+	int getLingerDuration() const;
+	int getArrowDuration() const;
+	MobEffectInstance getSplashEffect() const;
+	MobEffectInstance getLingerEffect() const;
+	MobEffectInstance getArrowEffect() const;
+
 	bool operator==(const MobEffectInstance& rhs) const {
 		return mId == rhs.mId && mDuration == rhs.mDuration && mAmplifier == rhs.mAmplifier;
 	}

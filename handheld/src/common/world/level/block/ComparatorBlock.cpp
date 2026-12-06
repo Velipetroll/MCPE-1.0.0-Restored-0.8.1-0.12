@@ -5,7 +5,7 @@
 #include "common_header.h"
 
 #include "world/level/block/ComparatorBlock.h"
-// #include "world/level/block/entity/ComparatorBlockEntity.h"
+#include "world/level/block/entity/ComparatorBlockEntity.h"
 #include "world/level/block/entity/BlockEntity.h"
 #include "world/item/Item.h"
 #include "world/level/BlockSource.h"
@@ -17,8 +17,8 @@
 #include "world/entity/player/Player.h"
 #include "world/Direction.h"
 #include "world/redstone/Redstone.h"
-// #include "world/redstone/circuit/CircuitSystem.h"
-// #include "world/redstone/circuit/components/ComparatorCapacitor.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/ComparatorCapacitor.h"
 #include "world/Facing.h"
 #include "world/item/ItemInstance.h"
 
@@ -50,26 +50,30 @@ bool ComparatorBlock::use(Player& player, const BlockPos& pos) const {
 
 	DataID data = region.getData(pos);
 	bool subtractBit = getBlockState(BlockState::OutputSubtractBit).getBool(data);
-	bool litBit = getBlockState(BlockState::OutputLitBit).getBool(data);
+	bool newSubtract = !subtractBit;
 
-	getBlockState(BlockState::OutputSubtractBit).set(data, !subtractBit);
+	getBlockState(BlockState::OutputSubtractBit).set(data, newSubtract);
 
-// 	if (!region.getLevel().isClientSide()) {
-// 		auto& circuit = region.getDimension().getCircuitSystem();
-// 		auto component = circuit.getComponent<ComparatorCapacitor>(pos);
-// 		if (component != nullptr) {
-// 			circuit.lockGraph(true);
-// 			bool isLit = component->getStrength() > 0 || litBit;
-// 			getBlockState(BlockState::OutputLitBit).set(data, isLit);
-// 
-// 			component->setMode(subtractBit ? ComparatorCapacitor::Mode::COMPARE_MODE : ComparatorCapacitor::Mode::SUBTRACT_MODE);
-// 			_refreshOutputState(region, pos, component->getStrength());
-// 			circuit.lockGraph(false);
-// 		}
-// 	}
-// 
-// 	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, pos + Vec3(0.5f, 0.5f, 0.5f), subtractBit ? 500 : 550);
-	region.setBlockAndData(pos, {mID, data}, UPDATE_ALL, &player);
+	if (!region.getLevel().isClientSide()) {
+		auto& circuit = region.getDimension().getCircuitSystem();
+		auto component = circuit.getComponent<ComparatorCapacitor>(pos);
+		if (component != nullptr) {
+			circuit.lockGraph(true);
+			region.setBlockAndData(pos, { region.getBlockID(pos), data }, UPDATE_ALL, &player);
+			component->setMode(newSubtract ? ComparatorCapacitor::Mode::SUBTRACT_MODE : ComparatorCapacitor::Mode::COMPARE_MODE);
+			component->setNeedsUpdate(true);
+			component->cacheValues(circuit, pos);
+			component->evaluate(circuit, pos);
+			_refreshOutputState(region, pos, component->getStrength());
+			circuit.lockGraph(false);
+		} else {
+			region.setBlockAndData(pos, { region.getBlockID(pos), data }, UPDATE_ALL, &player);
+		}
+	} else {
+		region.setBlockAndData(pos, { region.getBlockID(pos), data }, UPDATE_ALL, &player);
+	}
+
+	region.getLevel().broadcastDimensionEvent(region, LevelEvent::ActivateBlock, Vec3(pos) + Vec3(0.5f, 0.5f, 0.5f), subtractBit ? 500 : 550);
 
 	return true;
 }
@@ -168,51 +172,55 @@ bool ComparatorBlock::isSubtractMode(BlockSource& region, const BlockPos& pos) c
 }
 
 void ComparatorBlock::_installCircuit(BlockSource &region, const BlockPos& pos, bool bLoading) const {
-// 	if (!region.getLevel().isClientSide()) {
-// 		int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
-// 
-// 		auto& circuit = region.getDimension().getCircuitSystem();
-// 		auto component = static_cast<ComparatorCapacitor*>(circuit.create<ComparatorCapacitor>(pos, &region, dir));
-// 		if (component) {
-// 
-// 			if ((bLoading == true) && (mID == Block::mPoweredComparator->mID)) {
-// 				auto be = region.getBlockEntity(pos);
-// 				if (be != nullptr && be->getType() == BlockEntityType::Comparator) {
-// 					auto comparator = static_cast<ComparatorBlockEntity*>(be);
-// 					component->setCachedStrength(comparator->getOutputSignal());
-// 				}
-// 			}
-// 
-// 			component->allowAttachments(true);
-// 			component->setMode(isSubtractMode(region, pos) ? ComparatorCapacitor::Mode::SUBTRACT_MODE : ComparatorCapacitor::Mode::COMPARE_MODE);
-// 		}
-// 	}
+	UNUSED_PARAMETER(bLoading);
+	if (!region.getLevel().isClientSide()) {
+		int dir = Direction::DIRECTION_FACING[getBlockState(BlockState::Direction).get<int>(region.getData(pos))];
+
+		auto& circuit = region.getDimension().getCircuitSystem();
+		auto component = static_cast<ComparatorCapacitor*>(circuit.create<ComparatorCapacitor>(pos, &region, dir));
+		if (component) {
+
+			if ((bLoading == true) && (mID == Block::mPoweredComparator->mID)) {
+				auto be = region.getBlockEntity(pos);
+				if (be != nullptr && be->getType() == BlockEntityType::Comparator) {
+					auto comparator = static_cast<ComparatorBlockEntity*>(be);
+					component->setCachedStrength(comparator->getOutputSignal());
+				}
+			}
+
+			component->allowAttachments(true);
+			component->setMode(isSubtractMode(region, pos) ? ComparatorCapacitor::Mode::SUBTRACT_MODE : ComparatorCapacitor::Mode::COMPARE_MODE);
+		}
+	}
 }
 
 void ComparatorBlock::_refreshOutputState(BlockSource& region, const BlockPos& pos, int strength) const {
-// 	DataID data = region.getData(pos);
-// 	auto& circuit = region.getDimension().getCircuitSystem();
-// 	auto component = circuit.getComponent<ComparatorCapacitor>(pos);
-// 	if (component != nullptr) {
-// 		circuit.lockGraph(true);
-// 		int oldStrength = component->getOldStrength();
-// 		if (strength != oldStrength || !component->isSubtractMode()) {
-// 			if (oldStrength > 0 && strength == 0) {
-// 				getBlockState(BlockState::OutputLitBit).set(data, false);
-// 				region.setBlockAndData(pos, Block::mUnpoweredComparator->mID, data, UPDATE_ALL);
-// 			}
-// 			else if (oldStrength == 0 && strength > 0) {
-// 				getBlockState(BlockState::OutputLitBit).set(data, true);
-// 				region.setBlockAndData(pos, Block::mPoweredComparator->mID, data, UPDATE_ALL);
-// 			}
-// 
-// 			//	Let the comparator block entity know it's strength for when we load/save.
-// 			auto be = region.getBlockEntity(pos);
-// 			if (be != nullptr && be->getType() == BlockEntityType::Comparator) {
-// 				auto comparator = static_cast<ComparatorBlockEntity*>(be);
-// 				comparator->setOutputSignal(strength);
-// 			}
-// 		}
-// 		circuit.lockGraph(false);
-// 	}
+	DataID data = region.getData(pos);
+	auto& circuit = region.getDimension().getCircuitSystem();
+	auto component = circuit.getComponent<ComparatorCapacitor>(pos);
+	if (component != nullptr) {
+		const bool wasLocked = circuit.isLocked();
+		circuit.lockGraph(true);
+		const BlockID currentId = region.getBlockID(pos);
+		const bool litBit = getBlockState(BlockState::OutputLitBit).getBool(data);
+		if (strength == 0) {
+			if (currentId != Block::mUnpoweredComparator->mID || litBit) {
+				getBlockState(BlockState::OutputLitBit).set(data, false);
+				region.setBlockAndData(pos, Block::mUnpoweredComparator->mID, data, UPDATE_ALL);
+			}
+		} else {
+			if (currentId != Block::mPoweredComparator->mID || !litBit) {
+				getBlockState(BlockState::OutputLitBit).set(data, true);
+				region.setBlockAndData(pos, Block::mPoweredComparator->mID, data, UPDATE_ALL);
+			}
+		}
+
+		//	Let the comparator block entity know it's strength for when we load/save.
+		auto be = region.getBlockEntity(pos);
+		if (be != nullptr && be->getType() == BlockEntityType::Comparator) {
+			auto comparator = static_cast<ComparatorBlockEntity*>(be);
+			comparator->setOutputSignal(strength);
+		}
+		circuit.lockGraph(wasLocked);
+	}
 }

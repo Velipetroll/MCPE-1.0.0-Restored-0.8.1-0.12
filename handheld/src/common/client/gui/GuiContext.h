@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+class BlockSource;
 class Font;
 class Options;
 class Player;
@@ -73,6 +74,7 @@ struct GuiContext {
 	int guiHeight = 240;
 	int guiScale = 2;
 	float deltaTime = 0.016f;
+	bool shiftDown = false;
 
 	std::array<ItemInstance, 36> inventorySlots;
 	std::array<ItemInstance, 4> armorSlots;
@@ -83,6 +85,7 @@ struct GuiContext {
 	int xpLevel = 0;
 	float xpProgress = 0.0f;
 	int xpTotal = 0;
+	uint32_t enchantSeed = 0x1337BEEF;
 	Player* localPlayer = nullptr;
 	int hudTickCount = 0;
 	float hurtFlashTimer = 0.0f;
@@ -110,6 +113,16 @@ struct GuiContext {
 	int bedSpawnZ = 0;
 	std::string statusBannerText;
 	float statusBannerTimer = 0.0f;
+	bool hasBossBar = false;
+	std::string bossName;
+	float bossHealthFrac = 0.0f;
+	bool playerHasWither = false;
+	bool playerHasPoison = false;
+	bool isRidingMount = false;
+	bool isRidingJumpableMount = false;
+	int riddenMobHealth = 0;
+	int riddenMobMaxHealth = 0;
+	float horseJumpCharge = 0.0f;
 
 	std::string activeWorldDir = "./restore";
 	std::string activeWorldName = "My World";
@@ -124,9 +137,12 @@ struct GuiContext {
 	float playerZ = 0.5f;
 	double playerYaw = 0.0;
 	double playerPitch = 0.0;
+	int playerDimension = 0;
 
 	std::unordered_map<BlockCoordKey, ChestData, BlockCoordHash> chests;
 	std::unordered_map<BlockCoordKey, FurnaceData, BlockCoordHash> furnaces;
+	BlockSource* activeRegion = nullptr;
+	int nextMapId = 1;
 
 	bool pendingTeleport = false;
 	float pendingTpX = 0.0f;

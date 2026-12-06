@@ -123,7 +123,7 @@ int AnvilBlock::getVariant(int data) const {
 
 int AnvilBlock::getDataForSide(int data) {
 	// Only the lower two bits from data (the rotation), plus the higher two bits which ensures the side variation is rendered (3, check getVariant)
-	return Block::mAnvil->getBlockState(BlockState::Direction).get<int>(data);
+	return (Block::mAnvil->getBlockState(BlockState::Direction).get<int>(data) & 0x3) | 0xC;
 }
 
 int AnvilBlock::getContainerSize() const {

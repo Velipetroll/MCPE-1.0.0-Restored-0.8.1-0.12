@@ -1,7 +1,5 @@
 #include "CreateWorldScreen.h"
-#include "ProgressScreen.h"
-#include "SelectWorldScreen.h"
-#include "PlayScreen.h"
+#include "ScreenFactory.h"
 #include "TouchControls.h"
 #include "WorldPersistence.h"
 #include "GuiContext.h"
@@ -311,24 +309,14 @@ void CreateWorldScreen::buttonClicked(Button* button) {
 		context->resetXp();
 		context->respawnRequested = true;
 		context->worldOpenRequested = true;
-		context->setScreen(new ProgressScreen());
+		ScreenFactory::openProgress(context);
 	} else if (button->id == 3) {
-		bool touch = context->options && context->options->useTouchUI;
-		if (touch) {
-			context->setScreen(new PlayScreen(true));
-		} else {
-			context->setScreen(new SelectWorldScreen());
-		}
+		ScreenFactory::openPlay(context, true);
 	}
 }
 
 bool CreateWorldScreen::handleBackEvent(bool /*isDown*/) {
 	if (!context) return false;
-	bool touch = context->options && context->options->useTouchUI;
-	if (touch) {
-		context->setScreen(new PlayScreen(true));
-	} else {
-		context->setScreen(new SelectWorldScreen());
-	}
+	ScreenFactory::openPlay(context, true);
 	return true;
 }

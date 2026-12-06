@@ -25,12 +25,13 @@ This project aims to restore leaked MCPE 1.0.2.0 code from Minecraft Dungeons to
 ## What Works (Current Progress)
 
 - **Native Desktop Ports:** CMake + GLFW + GLAD support for Linux and Windows (`--console` mode for CLI).
-- **Chunk Pipeline & Optimization:** Optimized chunk loading/unloading, meshing, lighting calculation (`WorldLighting`), database storage, and chunk pooling pipeline.
-- **Rendering & Shaders:** Textured chunk rendering, transparent water, and loading real MCPE shaders + materials.
-- **Dual GUI / UI System:** Live hot-switching (`useTouchUI`) supporting 1:1 MCPE 0.8.1 Touch layout and Classic PC layout (menus, world management, options, pause, chat, HUD/hotbar).
-- **Crafting & Inventory:** Fully functional crafting & inventory systems for both PC (2x2 / 3x3 grids) and Touch MATTIS 0.8.1 (`PaneCraftingScreen`, `StonecutterScreen`, `ArmorScreen` with 3D Steve, `FurnaceScreen`, `ChestScreen`), including 3D isometric block rendering and 2D item rendering.
-- **Gameplay & Physics:** Raycast block selection, breaking/placing blocks, player physics, AABB collisions, gravity, jump, fall damage, Creative flight toggle, and dropped `ItemEntity` physics/pickup.
-- **Persistence & Options:** World, player, container, and modified chunk persistence (`WorldPersistence`), with full options persistence (`options.txt`, mouse sensitivity, render distance, difficulty, fancy skies/clouds).
+- **Chunk Pipeline, Lighting & Shaders:** Optimized chunk loading/unloading, meshing, world lighting (`WorldLighting`), smooth lighting, transparent liquids, and native MCPE shaders/materials.
+- **Multi-Style UI & Native 1.0.2.1 JSON-UI Engine:** Live switching across **PC**, **MCPE 0.8.1**, **MCPE 1.0.2.1 Pocket**, and **MCPE 1.0.2.1 Classic** interfaces, powered by a Bedrock JSON-UI engine with full menus, dual HUDs, `.lang` localization, Skin & Cape Picker (including custom PNG skins/capes), Achievements, Store, and World/Seed screens.
+- **Items, Crafting & Containers:** Full 1.0.2.1 item, potion, and enchantment roster with functional UIs for `Crafting Table`, `Chest`/`Ender Chest`, `Furnace`, `Anvil`, `Enchanting Table`, `Brewing Stand`, `Beacon`, `Dispenser`/`Dropper`/`Hopper`, `Sign`, and `Chalkboard`.
+- **Redstone & Block Entities:** Native 20 Hz `CircuitSystem` redstone simulation (repeaters, comparators, pistons, rails, lamps, detectors) and 25 `BlockEntity` types with 3D renderers and world lighting.
+- **Mobs, AI & Bosses:** All 42 MCPE 1.0.2.1 mobs with data-driven AI/loot tables, natural spawning, taming/riding/breeding, and boss fights (`Wither`, `Ender Dragon` + `EndDragonFight`).
+- **Dimensions & Gameplay:** Overworld, Nether, and The End (`PortalForcer`, End Gateways), Elytra gliding and cape physics, 3 camera perspectives (First Person, Third Person Back & Front), combat, projectiles, fishing, TNT, status effects, dropped `ItemEntity` physics, and NameTags.
+- **Full Persistence:** LevelDB persistence for worlds, chunks, entities/mobs, `BlockEntity` containers, `EndDragonFight` state, and player data (inventory, Ender Chest, effects, spawn, dimension), plus persistent options, skins, and capes (`options.txt`).
 
 ---
 
@@ -78,6 +79,7 @@ The Dungeons codebase contained part of Pocket Edition 1.0.2.0 (dating to 2016-2
 - **Chunk Builder Pipeline:** Re-engineered `RenderChunkBuilder` and `RenderChunk` to optimize vertex generation, meshing, and prioritize chunk updates around the player.
 - **World Lighting:** Refactored light propagation (`WorldLighting`) to eliminate redundant calculations and reduce lag spikes during world generation and block updates.
 - **Block Tessellator Cache:** Expanded `BlockTessellatorCache` to reuse geometry data and avoid recalculating identical block faces.
+- **JSON-UI Engine (`ui_1021`):** Pre-indexed `O(1)` definition resolution, prototype grid cloning, lazy instantiation for hidden tabs, texture/path caching, and viewport culling.
 - **Rendering & Batching:** Improved mesh buffering and shader batching via `Mesh` and `renderer.cpp`, backed by `PerfTimer` telemetry.
 
 ---

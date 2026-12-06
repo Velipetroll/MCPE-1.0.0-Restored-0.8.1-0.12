@@ -11,8 +11,8 @@
 #include "world/level/BlockSource.h"
 #include "world/level/Level.h"
 #include "world/entity/Mob.h"
-//#include "world/redstone/circuit/CircuitSystem.h"
-//#include "world/redstone/circuit/components/PoweredBlockComponent.h"
+#include "world/redstone/circuit/CircuitSystem.h"
+#include "world/redstone/circuit/components/PoweredBlockComponent.h"
 #include "world/level/material/Material.h"
 
 const int StairBlock::DEAD_SPACES[8][2] = {

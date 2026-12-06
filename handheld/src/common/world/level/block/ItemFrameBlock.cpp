@@ -6,7 +6,7 @@
 
 // #include "network/packet/EventPacket.h"
 #include "world/level/block/ItemFrameBlock.h"
-// #include "world/level/block/entity/ItemFrameBlockEntity.h"
+#include "world/level/block/entity/ItemFrameBlockEntity.h"
 #include "world/entity/player/Player.h"
 // #include "world/entity/player/PlayerInventoryProxy.h"
 #include "world/item/ItemInstance.h"
@@ -113,9 +113,9 @@ bool ItemFrameBlock::isInteractiveBlock() const {
 }
 
 void ItemFrameBlock::spawnResources(BlockSource& region, const BlockPos& pos, int data, float odds, int bonusLootLevel) const {
-// 	if (auto itemFrame = _getItemFrame(region, pos)) {
-// 		itemFrame->dropFramedItem(region);
-// 	}
+	if (auto itemFrame = _getItemFrame(region, pos)) {
+		itemFrame->dropFramedItem(region);
+	}
 
 	EntityBlock::spawnResources(region, pos, data, 1.0f, bonusLootLevel);
 }
@@ -125,12 +125,12 @@ int ItemFrameBlock::getResource(Random& random, int data, int bonusLootLevel) co
 }
 
 ItemInstance ItemFrameBlock::asItemInstance(BlockSource& region, const BlockPos& pos, int blockData) const {
-// 	if (auto itemFrame = _getItemFrame(region, pos)) {
-// 		auto& framedItem = itemFrame->getFramedItem();
-// 		if (!framedItem.isNull()) {
-// 			return ItemInstance(framedItem);
-// 		}
-// 	}
+	if (auto itemFrame = _getItemFrame(region, pos)) {
+		auto& framedItem = itemFrame->getFramedItem();
+		if (!framedItem.isNull()) {
+			return ItemInstance(framedItem);
+		}
+	}
 	
 	return ItemInstance(Item::mItemFrame, 1, blockData);
 }
@@ -140,29 +140,27 @@ bool ItemFrameBlock::canBeSilkTouched() const {
 }
 
 bool ItemFrameBlock::playerWillDestroy(Player& player, const BlockPos& pos, int data) const {
-// 	auto& region = player.getRegion();
-// 	if (region.checkBlockPermissions(player, pos)) {
-// 		if (auto itemFrame = _getItemFrame(region, pos)) {
-// 			if (!itemFrame->getFramedItem().isNull()) {
-// 				itemFrame->dropFramedItem(region, player.isSurvival());
-// 				region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRemoveItem, pos, 0);
-// 				return true;
-// 			}
-// 		}
-// 	}
+	auto& region = player.getRegion();
+	if (auto itemFrame = _getItemFrame(region, pos)) {
+		if (!itemFrame->getFramedItem().isNull()) {
+			itemFrame->dropFramedItem(region, player.isSurvival());
+			region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRemoveItem, pos, 0);
+			return true;
+		}
+	}
 
 	return EntityBlock::playerWillDestroy(player, pos, data);
 }
 
 bool ItemFrameBlock::attack(Player* player, const BlockPos& pos) const {
-// 	auto& region = player->getRegion();
-// 	if (auto itemFrame = _getItemFrame(region, pos)) { 
-// 		if (!itemFrame->getFramedItem().isNull()) {
-// 			itemFrame->dropFramedItem(region);
-// 			region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRemoveItem, pos, 0);
-// 			return false;
-// 		}
-// 	}
+	auto& region = player->getRegion();
+	if (auto itemFrame = _getItemFrame(region, pos)) { 
+		if (!itemFrame->getFramedItem().isNull()) {
+			itemFrame->dropFramedItem(region);
+			region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRemoveItem, pos, 0);
+			return false;
+		}
+	}
 
 	return EntityBlock::attack(player, pos);
 }
@@ -195,48 +193,41 @@ bool ItemFrameBlock::hasComparatorSignal() const {
 }
 
 int ItemFrameBlock::getComparatorSignal(BlockSource& region, const BlockPos& pos, FacingID dir, int data) const {
-// 	if (_getFacingID(getBlockState(BlockState::Direction).get<int>(data)) == dir) {
-// 		if (auto itemFrame = _getItemFrame(region, pos)) {
-// 			ItemInstance& framedItem = itemFrame->getFramedItem();
-// 			if (!framedItem.isNull()) {
-// 				return Math::min(itemFrame->getRotation() + 1, Redstone::SIGNAL_MAX);
-// 			}
-// 		}
-// 	}
+	if (_getFacingID(getBlockState(BlockState::Direction).get<int>(data)) == dir) {
+		if (auto itemFrame = _getItemFrame(region, pos)) {
+			ItemInstance& framedItem = itemFrame->getFramedItem();
+			if (!framedItem.isNull()) {
+				return Math::min(itemFrame->getRotation() + 1, Redstone::SIGNAL_MAX);
+			}
+		}
+	}
 
 	return EntityBlock::getComparatorSignal(region, pos, dir, data);
 }
 
 bool ItemFrameBlock::use(Player& player, const BlockPos& pos) const {
-// 	BlockSource& region = player.getRegion();
-// 	
-// 	if (!region.getLevel().isClientSide() && region.checkBlockPermissions(player, pos)) {
-// 		if (auto itemFrame = _getItemFrame(region, pos)) {
-// 			ItemInstance& framedItem = itemFrame->getFramedItem();
-// 			// Place Item.
-// 			if (framedItem.isNull()) {
-// 				ItemInstance* heldItem = player.getSelectedItem();
-// 				if (heldItem != nullptr) {
-// 					itemFrame->setItem(region, *heldItem);
-// 					region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameAddItem, pos, 0);
-// 
-// 					// Check for "Map Room" achievement
-// 					_checkAchievements(player, pos);
-// 
-// 					if (!player.mAbilities.mInstabuild) {
-// 						heldItem->remove(1);
-// 						if (!player.isLocalPlayer()) {
-// 							ReplaceItemInSlotPacket packet(*heldItem, player.getSupplies().getSelectedSlot().mSlot);
-// 							player.getRegion().getLevel().getPacketSender()->send(player.mOwner, packet);
-// 						}
-// 					}
-// 				}
-// 			} else {
-// 				itemFrame->rotateFramedItem();
-// 				region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRotateItem, pos, 0);
-// 			}
-// 		}
-// 	}
+	BlockSource& region = player.getRegion();
+	
+	if (!region.getLevel().isClientSide()) {
+		if (auto itemFrame = _getItemFrame(region, pos)) {
+			ItemInstance& framedItem = itemFrame->getFramedItem();
+			// Place Item.
+			if (framedItem.isNull()) {
+				ItemInstance* heldItem = player.getSelectedItem();
+				if (heldItem != nullptr) {
+					itemFrame->setItem(region, *heldItem);
+					region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameAddItem, pos, 0);
+
+					if (!player.mAbilities.mInstabuild) {
+						heldItem->remove(1);
+					}
+				}
+			} else {
+				itemFrame->rotateFramedItem(region);
+				region.getLevel().broadcastLevelEvent(LevelEvent::SoundItemFrameRotateItem, pos, 0);
+			}
+		}
+	}
 	
 	return true;
 }
@@ -382,11 +373,11 @@ void ItemFrameBlock::_checkAchievements(Player& player, const BlockPos& currentP
 }
 
 ItemFrameBlockEntity* ItemFrameBlock::_getItemFrame(BlockSource& region, const BlockPos& pos) const {
-// 	auto blockEntity = region.getBlockEntity(pos);
-// 
-// 	if (blockEntity != nullptr && blockEntity->isType(BlockEntityType::ItemFrame)) {
-// 		return static_cast<ItemFrameBlockEntity*>(blockEntity);
-// 	}
+	auto blockEntity = region.getBlockEntity(pos);
+
+	if (blockEntity != nullptr && blockEntity->isType(BlockEntityType::ItemFrame)) {
+		return static_cast<ItemFrameBlockEntity*>(blockEntity);
+	}
 
 	return nullptr;
 }
