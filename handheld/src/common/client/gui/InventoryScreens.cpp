@@ -602,11 +602,33 @@ namespace {
 	}
 
 	void renderSteve3D(const Screen* s, int boxX, int boxY, int boxW, int boxH, int mouseX, int mouseY, bool followMouse) {
-		if (!s->bindTexture("textures/entity/steve.png")) return;
+		GuiTextureInfo skinTex{};
+		if (s && s->context && s->context->options && !s->context->options->selectedSkinTexture.empty()) {
+			skinTex = GuiComponent::loadTexture(s->context->options->selectedSkinTexture);
+		}
+		if (skinTex.id == 0) {
+			skinTex = GuiComponent::loadTexture("textures/entity/steve.png");
+		}
+		if (skinTex.id == 0) return;
+
+		const bool modern64 = (skinTex.height >= 64);
+		const bool useSlim = modern64 && s && s->context && s->context->options && s->context->options->selectedSkinSlim;
+		const float texH = modern64 ? 64.0f : 32.0f;
+		const int armIW = useSlim ? 3 : 4;
+		const float armW = static_cast<float>(armIW);
+		const float armHalf = armW * 0.5f;
+		const float armPivotX = 4.0f + armHalf;
 
 		float centerX = static_cast<float>(boxX) + static_cast<float>(boxW) * 0.5f;
 		float bottomY = static_cast<float>(boxY + boxH) - static_cast<float>(boxH) * 0.08f;
 		float scale = std::min(static_cast<float>(boxW) / 24.0f, static_cast<float>(boxH) / 38.0f);
+
+		using clock = std::chrono::steady_clock;
+		static const auto startTime = clock::now();
+		float t = std::chrono::duration<float>(clock::now() - startTime).count();
+		const float bob = t * 20.0f;
+		const float armSplayZ = (std::cos(bob * 0.09f) * 0.05f + 0.05f) * 57.2957795f;
+		const float armBreathX = std::sin(bob * 0.067f) * 0.05f * 57.2957795f;
 
 		float bodyYaw = 0.0f;
 		float bodyPitch = 0.0f;
@@ -624,9 +646,6 @@ namespace {
 			headPitch = lookPitch * 20.0f;
 			bodyPitch = -10.0f + lookPitch * 5.0f;
 		} else {
-			using clock = std::chrono::steady_clock;
-			static const auto startTime = clock::now();
-			float t = std::chrono::duration<float>(clock::now() - startTime).count();
 			float v17 = std::sin(t) * 10.0f;
 			float v18 = std::cos(t * 0.05f) * 10.0f;
 			bodyYaw = std::atan(v17 / 40.0f) * 20.0f;
@@ -641,6 +660,7 @@ namespace {
 		glClear(GL_DEPTH_BUFFER_BIT);
 		glDisable(GL_CULL_FACE);
 		glEnable(GL_TEXTURE_2D);
+		glBindTexture(GL_TEXTURE_2D, skinTex.id);
 		glEnable(GL_ALPHA_TEST);
 		glAlphaFunc(GL_GREATER, 0.1f);
 		glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
@@ -655,33 +675,48 @@ namespace {
 		glPushMatrix();
 		glTranslatef(-2.0f, 12.0f, 0.0f);
 		glRotatef(-limbSwing, 1.0f, 0.0f, 0.0f);
-		drawTexturedBox3D(-2.0f, -12.0f, -2.0f, 4.0f, 12.0f, 4.0f, 0, 16);
+		drawTexturedBox3D(-2.0f, -12.0f, -2.0f, 4.0f, 12.0f, 4.0f, 0, 16, 64.0f, texH);
+		if (modern64) {
+			drawTexturedBox3DUV(-2.25f, -12.25f, -2.25f, 4.5f, 12.5f, 4.5f, 0, 32, 4, 12, 4, 64.0f, 64.0f);
+		}
 		glPopMatrix();
 
 		// Left Leg (pivot at hip y = 12)
 		glPushMatrix();
 		glTranslatef(2.0f, 12.0f, 0.0f);
 		glRotatef(limbSwing, 1.0f, 0.0f, 0.0f);
-		drawTexturedBox3D(-2.0f, -12.0f, -2.0f, 4.0f, 12.0f, 4.0f, 16, 48);
+		drawTexturedBox3D(-2.0f, -12.0f, -2.0f, 4.0f, 12.0f, 4.0f, modern64 ? 16 : 0, modern64 ? 48 : 16, 64.0f, texH);
+		if (modern64) {
+			drawTexturedBox3DUV(-2.25f, -12.25f, -2.25f, 4.5f, 12.5f, 4.5f, 0, 48, 4, 12, 4, 64.0f, 64.0f);
+		}
 		glPopMatrix();
 
 		// Torso (x: -4..4, y: 12..24, z: -2..2)
-		drawTexturedBox3D(-4.0f, 12.0f, -2.0f, 8.0f, 12.0f, 4.0f, 16, 16);
+		drawTexturedBox3D(-4.0f, 12.0f, -2.0f, 8.0f, 12.0f, 4.0f, 16, 16, 64.0f, texH);
+		if (modern64) {
+			drawTexturedBox3DUV(-4.25f, 11.75f, -2.25f, 8.5f, 12.5f, 4.5f, 16, 32, 8, 12, 4, 64.0f, 64.0f);
+		}
 
 		// Right Arm (pivot at shoulder y = 22)
 		glPushMatrix();
-		glTranslatef(-6.0f, 22.0f, 0.0f);
-		glRotatef(limbSwing, 1.0f, 0.0f, 0.0f);
-		glRotatef(4.0f, 0.0f, 0.0f, -1.0f);
-		drawTexturedBox3D(-2.0f, -10.0f, -2.0f, 4.0f, 12.0f, 4.0f, 40, 16);
+		glTranslatef(-armPivotX, 22.0f, 0.0f);
+		glRotatef(limbSwing + armBreathX, 1.0f, 0.0f, 0.0f);
+		glRotatef(-armSplayZ, 0.0f, 0.0f, 1.0f);
+		drawTexturedBox3DUV(-armHalf, -10.0f, -2.0f, armW, 12.0f, 4.0f, 40, 16, armIW, 12, 4, 64.0f, texH);
+		if (modern64) {
+			drawTexturedBox3DUV(-armHalf - 0.25f, -10.25f, -2.25f, armW + 0.5f, 12.5f, 4.5f, 40, 32, armIW, 12, 4, 64.0f, 64.0f);
+		}
 		glPopMatrix();
 
 		// Left Arm (pivot at shoulder y = 22)
 		glPushMatrix();
-		glTranslatef(6.0f, 22.0f, 0.0f);
-		glRotatef(-limbSwing, 1.0f, 0.0f, 0.0f);
-		glRotatef(4.0f, 0.0f, 0.0f, 1.0f);
-		drawTexturedBox3D(-2.0f, -10.0f, -2.0f, 4.0f, 12.0f, 4.0f, 32, 48);
+		glTranslatef(armPivotX, 22.0f, 0.0f);
+		glRotatef(-limbSwing - armBreathX, 1.0f, 0.0f, 0.0f);
+		glRotatef(armSplayZ, 0.0f, 0.0f, 1.0f);
+		drawTexturedBox3DUV(-armHalf, -10.0f, -2.0f, armW, 12.0f, 4.0f, modern64 ? 32 : 40, modern64 ? 48 : 16, armIW, 12, 4, 64.0f, texH);
+		if (modern64) {
+			drawTexturedBox3DUV(-armHalf - 0.25f, -10.25f, -2.25f, armW + 0.5f, 12.5f, 4.5f, 48, 48, armIW, 12, 4, 64.0f, 64.0f);
+		}
 		glPopMatrix();
 
 		// Head (x: -4..4, y: 24..32, z: -4..4)
@@ -689,7 +724,8 @@ namespace {
 		glTranslatef(0.0f, 24.0f, 0.0f);
 		glRotatef(-headYaw, 0.0f, 1.0f, 0.0f);
 		glRotatef(-headPitch, 1.0f, 0.0f, 0.0f);
-		drawTexturedBox3D(-4.0f, 0.0f, -4.0f, 8.0f, 8.0f, 8.0f, 0, 0);
+		drawTexturedBox3D(-4.0f, 0.0f, -4.0f, 8.0f, 8.0f, 8.0f, 0, 0, 64.0f, texH);
+		drawTexturedBox3DUV(-4.3f, -0.3f, -4.3f, 8.6f, 8.6f, 8.6f, 32, 0, 8, 8, 8, 64.0f, texH);
 
 		if (s && s->context) {
 			std::string helmTex = getArmorModelTexturePath(s->context->armorSlots[0], false);
@@ -707,15 +743,15 @@ namespace {
 
 				glPushMatrix();
 				glTranslatef(-6.0f, 22.0f, 0.0f);
-				glRotatef(limbSwing, 1.0f, 0.0f, 0.0f);
-				glRotatef(4.0f, 0.0f, 0.0f, -1.0f);
+				glRotatef(limbSwing + armBreathX, 1.0f, 0.0f, 0.0f);
+				glRotatef(-armSplayZ, 0.0f, 0.0f, 1.0f);
 				drawTexturedBox3DUV(-2.5f, -10.5f, -2.5f, 5.0f, 13.0f, 5.0f, 40, 16, 4, 12, 4, 64.0f, 32.0f);
 				glPopMatrix();
 
 				glPushMatrix();
 				glTranslatef(6.0f, 22.0f, 0.0f);
-				glRotatef(-limbSwing, 1.0f, 0.0f, 0.0f);
-				glRotatef(4.0f, 0.0f, 0.0f, 1.0f);
+				glRotatef(-limbSwing - armBreathX, 1.0f, 0.0f, 0.0f);
+				glRotatef(armSplayZ, 0.0f, 0.0f, 1.0f);
 				drawTexturedBox3DUV(-2.5f, -10.5f, -2.5f, 5.0f, 13.0f, 5.0f, 40, 16, 4, 12, 4, 64.0f, 32.0f);
 				glPopMatrix();
 			}

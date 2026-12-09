@@ -787,16 +787,18 @@ void MinecraftUIRenderContext::renderPaperDoll(
 	const float lookPitch = std::atan(dy * 0.025f);
 
 	// Exact MCPE 1.0.2.1 PaperDollRenderer::render (0x00e2f430) + PlayerModel::renderGui (0x0113c130) +
-	// HumanoidModel::setupAnim(0.0f, 0.01f, 0.0f, headYaw, headPitch, 1.0f):
-	//   - Body stays upright (yaw only from horizontal drag); ONLY the head tracks the cursor (atan(d*0.025)*20°).
-	//   - Both arms splay outward by 0.10 rad (5.73°) from the idle breathing baseline (cos(0)*0.05 + 0.05).
-	//   - Subtle standing limb stance from r = 0.01f: arms ±0.57°, legs ±0.80°.
-	(void)timeSec;
+	// LivePlayerRenderer / HumanoidModel::setupAnim(0.0f, 0.01f, bob, headYaw, headPitch, 1.0f):
+	//   - Body stays upright (yaw only from horizontal drag); ONLY the head tracks the cursor.
+	//   - In live Inventory (showArmor=true), bob = timeSec * 20.0f drives the continuous idle breathing arm loop:
+	//     zRot = cos(bob * 0.09) * 0.05 + 0.05 (0°..5.73° outward), xRot = sin(bob * 0.067) * 0.05 (±2.86°).
+	//   - In static PaperDoll (Start/SkinPicker, showArmor=false), bob = 0 -> static 5.73° outward pose.
+	const float bob = showArmor ? (timeSec * 20.0f) : 0.0f;
 	const float bodyYaw = extraYawDeg;
 	const float bodyPitch = 0.0f;
 	const float headYaw = trackCursor ? std::max(-70.0f, std::min(70.0f, lookYaw * (showArmor ? 40.0f : 20.0f))) : 0.0f;
 	const float headPitch = trackCursor ? std::max(-45.0f, std::min(45.0f, lookPitch * 20.0f)) : 0.0f;
-	const float armSplayZ = 5.729578f;  // 0.10 rad outward from torso
+	const float armSplayZ = (std::cos(bob * 0.09f) * 0.05f + 0.05f) * 57.2957795f;
+	const float armBreathX = showArmor ? (std::sin(bob * 0.067f) * 0.05f * 57.2957795f) : 0.0f;
 	const float armStanceX = 0.572958f; // 0.01 rad from PlayerModel::renderGui r=0.01f
 	const float legStanceX = 0.802141f; // 0.014 rad from HumanoidModel::setupAnim (1.4 * 0.01f)
 
@@ -854,7 +856,7 @@ void MinecraftUIRenderContext::renderPaperDoll(
 	glPushMatrix();
 	glTranslatef(-armPivotX, 22.0f, 0.0f);
 	glRotatef(-armSplayZ, 0.0f, 0.0f, 1.0f);
-	glRotatef(-armStanceX, 1.0f, 0.0f, 0.0f);
+	glRotatef(-armStanceX + armBreathX, 1.0f, 0.0f, 0.0f);
 	drawBox3DUV(-armHalf, -10.0f, -2.0f, armW, 12.0f, 4.0f, 40, 16, armIW, 12, 4, texW, texH);
 	if (modern64) {
 		drawBox3DUV(-armHalf - 0.25f, -10.25f, -2.25f, armW + 0.5f, 12.5f, 4.5f, 40, 32, armIW, 12, 4, texW, texH);
@@ -865,7 +867,7 @@ void MinecraftUIRenderContext::renderPaperDoll(
 	glPushMatrix();
 	glTranslatef(armPivotX, 22.0f, 0.0f);
 	glRotatef(armSplayZ, 0.0f, 0.0f, 1.0f);
-	glRotatef(armStanceX, 1.0f, 0.0f, 0.0f);
+	glRotatef(armStanceX - armBreathX, 1.0f, 0.0f, 0.0f);
 	const bool useSepLeftArm = modern64 && !traits.mirrorLeftArm;
 	drawBox3DUV(-armHalf, -10.0f, -2.0f, armW, 12.0f, 4.0f, useSepLeftArm ? 32 : 40, useSepLeftArm ? 48 : 16, armIW, 12, 4, texW, texH);
 	if (useSepLeftArm) {
@@ -912,13 +914,13 @@ void MinecraftUIRenderContext::renderPaperDoll(
 					glPushMatrix();
 					glTranslatef(-6.0f, 22.0f, 0.0f);
 					glRotatef(-armSplayZ, 0.0f, 0.0f, 1.0f);
-					glRotatef(-armStanceX, 1.0f, 0.0f, 0.0f);
+					glRotatef(-armStanceX + armBreathX, 1.0f, 0.0f, 0.0f);
 					drawBox3DUV(-2.6f, -10.6f, -2.6f, 5.2f, 13.2f, 5.2f, 40, 16, 4, 12, 4, aw, ah, t[0], t[1], t[2]);
 					glPopMatrix();
 					glPushMatrix();
 					glTranslatef(6.0f, 22.0f, 0.0f);
 					glRotatef(armSplayZ, 0.0f, 0.0f, 1.0f);
-					glRotatef(armStanceX, 1.0f, 0.0f, 0.0f);
+					glRotatef(armStanceX - armBreathX, 1.0f, 0.0f, 0.0f);
 					drawBox3DUV(-2.6f, -10.6f, -2.6f, 5.2f, 13.2f, 5.2f, 40, 16, 4, 12, 4, aw, ah, t[0], t[1], t[2]);
 					glPopMatrix();
 				}

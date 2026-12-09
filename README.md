@@ -102,3 +102,10 @@ The Dungeons codebase contained part of Pocket Edition 1.0.2.0 (dating to 2016-2
 
 ## Contributing
 Contributions are welcome! Create a pull request fixing an issue or restoring a feature. Try to reference Android builds near 1.0.2.0 with debug information when decompiling.
+
+---
+
+## Credits
+- **Original Restoration (MCPE 1.0.0):** https://github.com/theaperturecat/MCPE-1.0.0-Restored
+- **MCPE 0.8.1:** https://github.com/oldminecraftcommunity/MCPE-0.8.1
+- **MCPE 0.12 HAL:** https://github.com/BrentDaMage/mcpe-engine

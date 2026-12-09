@@ -5221,12 +5221,27 @@ void renderFirstPersonHand(const Camera& c, const ItemInstance& held, float aspe
 	float swDoubleSin = std::sin(std::sqrt(sw) * 2.0f * 3.14159265f);
 
 	if (held.isNull() || held.getStackSize() <= 0) {
-		if (GuiComponent::bindTexture("textures/entity/steve.png")) {
+		GuiTextureInfo skinTex{};
+		if (!gGuiOptions.selectedSkinTexture.empty()) {
+			skinTex = GuiComponent::loadTexture(gGuiOptions.selectedSkinTexture);
+		}
+		if (skinTex.id == 0) {
+			skinTex = GuiComponent::loadTexture("textures/entity/steve.png");
+		}
+		if (skinTex.id != 0) {
+			glBindTexture(GL_TEXTURE_2D, skinTex.id);
+			const bool modern64 = (skinTex.height >= 64);
+			const bool useSlim = modern64 && gGuiOptions.selectedSkinSlim;
+			const int armIW = useSlim ? 3 : 4;
+			const float armW = static_cast<float>(armIW);
+			const float armHalf = armW * 0.5f;
+			const float texH = modern64 ? 64.0f : 32.0f;
+
 			glTranslatef(-swSqrtSin * 0.30f, swDoubleSin * 0.40f, -swSin * 0.40f);
 			glTranslatef(0.64f, -0.60f, -0.72f);
 			glRotatef(45.0f + swSqrtSin * 70.0f, 0.0f, 1.0f, 0.0f);
 			glRotatef(-swSqSin * 20.0f, 0.0f, 0.0f, 1.0f);
-			// Match MCPE 0.8.1 ItemInHandRenderer::render() empty arm pose
+			// Match MCPE 1.0.2.1 PlayerRenderer::renderRightHand (0x0123609c) + slim/classic arm & right sleeve
 			glTranslatef(-1.0f, 3.6f, 3.5f);
 			glRotatef(120.0f, 0.0f, 0.0f, 1.0f);
 			glRotatef(200.0f, 1.0f, 0.0f, 0.0f);
@@ -5236,7 +5251,10 @@ void renderFirstPersonHand(const Camera& c, const ItemInstance& held, float aspe
 			glScalef(0.0625f, 0.0625f, 0.0625f);
 			glTranslatef(-1.0f, 4.0f, 0.0f);
 			glRotatef(180.0f, 1.0f, 0.0f, 0.0f);
-			drawPlayerBox3D(-2.0f, -6.0f, -2.0f, 4.0f, 12.0f, 4.0f, 40, 16, 4, 12, 4, 64.0f, 64.0f, lightShade);
+			drawPlayerBox3D(-armHalf, -6.0f, -2.0f, armW, 12.0f, 4.0f, 40, 16, armIW, 12, 4, 64.0f, texH, lightShade);
+			if (modern64) {
+				drawPlayerBox3D(-armHalf - 0.25f, -6.25f, -2.25f, armW + 0.5f, 12.5f, 4.5f, 40, 32, armIW, 12, 4, 64.0f, 64.0f, lightShade);
+			}
 		}
 	} else {
 		bool isPullingBow = (Item::mBow && held.getItem() == Item::mBow && gBowPulling && gBowPullTime > 0.0f);
